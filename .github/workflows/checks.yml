@@ -106,7 +106,7 @@ jobs:
 
   app:
     runs-on: ubuntu-latest
-    timeout-minutes: 30 # the browser steps alone take 12-17 min on a slow runner
+    timeout-minutes: 45 # the browser steps take 25-30 min on a slow runner (PR #42 took 27 min, PR #43 hit 30 min on the last step)
     steps:
       - uses: actions/checkout@v4
         with:
