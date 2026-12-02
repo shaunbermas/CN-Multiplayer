@@ -247,7 +247,9 @@ function splitBlock(w: AgawanWall, rand: () => number): Unit[] {
   return units;
 }
 
-export interface StreetBuild { solid: Kit; glow: Kit; decals: Decals; lit: Decals; bulbs: Dots; halos: Dots; wires: number[]; pools: { x: number; z: number; r: number; color: string }[] }
+export interface StreetBuild { solid: Kit; glow: Kit; decals: Decals; lit: Decals; bulbs: Dots; halos: Dots; wires: number[]; pools: { x: number; z: number; r: number; color: string }[];
+  /** Decision 055: glossy wet surfaces (gutters). */
+  wet: Kit; poles: PoleInfo[] }
 
 function houses(k: StreetBuild, rand: () => number): void {
   for (const w of layout.walls) {
@@ -377,6 +379,8 @@ const SMALL_STAR = starGeometry(0.32, 0.05);
 const PAROL_STAR = starGeometry(0.55, 0.08);
 const PAROL_RING = new THREE.TorusGeometry(0.62, 0.035, 4, 24);
 const CYL = new THREE.CylinderGeometry(1, 1, 1, 10);
+const OCT = new THREE.CylinderGeometry(1, 1, 1, 8);
+const CONE14 = new THREE.ConeGeometry(1, 1, 14);
 const SPHERE = new THREE.IcosahedronGeometry(1, 1);
 const CONE = new THREE.ConeGeometry(1, 1, 10);
 
@@ -454,54 +458,243 @@ function overhead(k: StreetBuild, rand: () => number): void {
   }
 }
 
-/** Plaza: the Christmas tree with spiral lights and a star; strands from its top to the plaza's edge. */
+/** Where the plaza tree's light strands start (just under its star); utility poles read it too. */
+export const TREE_TOP = new THREE.Vector3(0, 9.0, 0);
+
+/**
+ * Plaza (decision 055, owner 2 Dec 2026: "the center of attention ... move the biggest christmas tree there then
+ * connect the lights ... so that all decorations starts from the middle"). The biggest tree stands on a stepped
+ * octagonal planter in the middle of the round plaza, dressed in a spiral of bulbs, ornaments, little parols and a
+ * big star. Light strands fan out from just under the star to every house around the plaza and to the first utility
+ * pole of each street, and a ring of flush ground lights traces the plaza's edge.
+ */
 function plaza(k: StreetBuild, rand: () => number): void {
   const t = layout.walls.find((w) => w.kind === 'tree')!;
-  const tx = (t.minX + t.maxX) / 2, tz = (t.minZ + t.maxZ) / 2;
-  // planter
-  k.solid.box(tx, 0.3, tz, 2.4, 0.6, 2.4, '#8c8577');
-  k.solid.box(tx, 0.62, tz, 2.5, 0.06, 2.5, '#b9b1a1');
-  k.solid.add(CYL, new THREE.Matrix4().compose(new THREE.Vector3(tx, 0.9, tz), new THREE.Quaternion(), new THREE.Vector3(0.18, 0.8, 0.18)), '#5a3b26');
-  const tiers = [[1.65, 2.1, 1.9], [1.35, 1.8, 3.2], [1.05, 1.6, 4.4], [0.7, 1.3, 5.4]] as const;
-  for (const [r, h, y] of tiers) k.solid.add(CONE, new THREE.Matrix4().compose(new THREE.Vector3(tx, y, tz), new THREE.Quaternion(), new THREE.Vector3(r, h, r)), '#1f5a33');
-  // spiral of bulbs
-  for (let i = 0; i < 260; i++) {
-    const f = i / 260, y = 1.1 + f * 5.0, rr = 1.7 * (1 - f) + 0.15;
-    const a = f * Math.PI * 2 * 9.5;
-    k.bulbs.add(tx + Math.cos(a) * rr, y, tz + Math.sin(a) * rr, BULB[i % BULB.length], 0.2);
+  const tx = (t.minX + t.maxX) / 2, tz = (t.minZ + t.maxZ) / 2, half = (t.maxX - t.minX) / 2;
+  TREE_TOP.set(tx, 9.0, tz);
+  // stepped octagonal planter that fills the collision box (flat sides face the axes)
+  const oct = (r: number, h: number, y: number, col: string) =>
+    k.solid.add(OCT, new THREE.Matrix4().compose(new THREE.Vector3(tx, y, tz), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 8, 0)), new THREE.Vector3(r, h, r)), col);
+  const R = half / Math.cos(Math.PI / 8); // circumradius whose flats touch the box
+  oct(R, 0.5, 0.25, '#8c8577');
+  oct(R + 0.04, 0.06, 0.53, '#d8cfbd');
+  oct(R * 0.78, 0.45, 0.78, '#a2402f');   // the red upper step
+  oct(R * 0.8, 0.05, 1.02, '#e6dcc6');
+  for (let i = 0; i < 8; i++) { // gold trim band on the upper step
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    k.glow.box(tx + Math.cos(a) * R * 0.74, 0.8, tz + Math.sin(a) * R * 0.74, 0.9, 0.06, 0.02, '#ffcf6a', -a + Math.PI / 2);
+  }
+  k.solid.add(CYL, new THREE.Matrix4().compose(new THREE.Vector3(tx, 1.4, tz), new THREE.Quaternion(), new THREE.Vector3(0.26, 0.9, 0.26)), '#5a3b26');
+  // the tree: five tiers, the lowest well above head height so contestants at the planter never clip it
+  const tiers = [[2.3, 3.0, 3.0], [1.95, 2.6, 4.6], [1.6, 2.3, 6.0], [1.2, 2.0, 7.2], [0.8, 1.6, 8.2]] as const;
+  tiers.forEach(([r, h, y], i) => {
+    k.solid.add(CONE14, new THREE.Matrix4().compose(new THREE.Vector3(tx, y, tz), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, i * 0.4, 0)), new THREE.Vector3(r, h, r)), i % 2 ? '#1f5a33' : '#235f37');
+  });
+  const radiusAt = (y: number) => {
+    let r = 0;
+    for (const [tr, th, ty] of tiers) { const lo = ty - th / 2, hi = ty + th / 2; if (y >= lo && y <= hi) r = Math.max(r, tr * (1 - (y - lo) / th)); }
+    return r;
+  };
+  // spiral of bulbs (two interleaved spirals, warm and coloured)
+  for (const [n, turns, phase, pal] of [[420, 11, 0, BULB], [300, 9, Math.PI, ['#fff1cf', '#ffd27a']]] as const) {
+    for (let i = 0; i < n; i++) {
+      const f = i / n, y = 1.65 + f * 7.2, rr = radiusAt(y) * 0.92 + 0.08;
+      const a = f * Math.PI * 2 * turns + phase;
+      k.bulbs.add(tx + Math.cos(a) * rr, y, tz + Math.sin(a) * rr, pal[i % pal.length], 0.2);
+    }
   }
   // ornaments
-  for (let i = 0; i < 26; i++) {
-    const f = rand() * 0.85, y = 1.2 + f * 4.6, rr = 1.6 * (1 - f) + 0.2, a = rand() * Math.PI * 2;
-    k.solid.add(SPHERE, new THREE.Matrix4().compose(new THREE.Vector3(tx + Math.cos(a) * rr, y, tz + Math.sin(a) * rr), new THREE.Quaternion(), new THREE.Vector3(0.11, 0.11, 0.11)), ['#c9302c', '#e8b923', '#2f6fb3', '#c0c0c0'][i % 4]);
+  for (let i = 0; i < 64; i++) {
+    const y = 1.8 + rand() * 6.6, rr = radiusAt(y) * 0.9 + 0.06, a = rand() * Math.PI * 2;
+    k.solid.add(SPHERE, new THREE.Matrix4().compose(new THREE.Vector3(tx + Math.cos(a) * rr, y, tz + Math.sin(a) * rr), new THREE.Quaternion(), new THREE.Vector3(0.14, 0.14, 0.14)), ['#c9302c', '#e8b923', '#2f6fb3', '#c0c0c0', '#b23a8a'][i % 5]);
   }
-  const top = new THREE.Vector3(tx, 6.55, tz);
-  k.glow.add(starGeometry(0.5, 0.1), new THREE.Matrix4().compose(top, new THREE.Quaternion(), new THREE.Vector3(1, 1, 1)), '#ffe066');
-  k.halos.add(top.x, top.y, top.z, '#ffd84a', 4.5);
-  k.pools.push({ x: tx, z: tz, r: 5, color: '#ffcf70' });
-  // little parols hung on the tree's tiers (decision 050: more lights)
-  for (let i = 0; i < 14; i++) {
-    const f = 0.1 + (i / 14) * 0.75, y = 1.3 + f * 4.4, rr = 1.75 * (1 - f) + 0.25, a = i * 2.4;
+  // little parols hung all over the tree
+  for (let i = 0; i < 28; i++) {
+    const y = 2.0 + (i / 28) * 6.2, rr = radiusAt(y) + 0.12, a = i * 2.4;
     const col = PAROL[i % PAROL.length];
-    k.glow.add(SMALL_STAR, new THREE.Matrix4().compose(new THREE.Vector3(tx + Math.cos(a) * rr, y, tz + Math.sin(a) * rr), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -a + Math.PI / 2, 0)), new THREE.Vector3(0.7, 0.7, 0.7)), col);
-    k.halos.add(tx + Math.cos(a) * rr, y, tz + Math.sin(a) * rr, col, 1.1);
+    k.glow.add(SMALL_STAR, new THREE.Matrix4().compose(new THREE.Vector3(tx + Math.cos(a) * rr, y, tz + Math.sin(a) * rr), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -a + Math.PI / 2, 0)), new THREE.Vector3(0.85, 0.85, 0.85)), col);
+    k.halos.add(tx + Math.cos(a) * rr, y, tz + Math.sin(a) * rr, col, 1.3);
   }
-  // presents under the tree
-  for (let i = 0; i < 7; i++) {
-    const a = i * 0.9 + 0.3, s = 0.35 + rand() * 0.25, h = 0.3 + rand() * 0.25;
-    present(k, tx + Math.cos(a) * 1.55, 0.6 + h / 2 + 0.02, tz + Math.sin(a) * 1.55, s, h, rand(), rand);
+  // the big star, with a ring parol behind it
+  const top = new THREE.Vector3(tx, 9.75, tz);
+  for (const ry of [0, Math.PI / 2]) k.glow.add(starGeometry(0.85, 0.14), new THREE.Matrix4().compose(top, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(1, 1, 1)), '#ffe066');
+  k.glow.add(new THREE.TorusGeometry(1.05, 0.05, 4, 32), new THREE.Matrix4().compose(top, new THREE.Quaternion(), new THREE.Vector3(1, 1, 1)), '#fff2c0');
+  k.halos.add(top.x, top.y, top.z, '#ffd84a', 8);
+  k.pools.push({ x: tx, z: tz, r: 4.2, color: '#ffcf70' });
+  // presents on the planter's ledge, all the way round
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + 0.2, sz = 0.32 + rand() * 0.22, h = 0.26 + rand() * 0.24;
+    present(k, tx + Math.cos(a) * R * 0.88, 0.56 + h / 2, tz + Math.sin(a) * R * 0.88, sz, h, rand(), rand);
   }
-  // Strands from the tree top fanning out over the plaza to the nearest houses.
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * Math.PI * 2 + 0.2;
-    const hit = rayToHouse(tx, tz, Math.cos(a), Math.sin(a), 24);
-    if (!hit || hit.d < 4) continue;
-    strand(k, top.clone().add(new THREE.Vector3(0, -0.4, 0)), new THREE.Vector3(hit.x, 5.4, hit.z), 0.9, rand, { parols: hit.d > 10 ? 1 : 0 });
+  // Strands from under the star fanning out to every house around the plaza (the canopy over the plaza).
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * Math.PI * 2 + 0.1;
+    const hit = rayToHouse(tx, tz, Math.cos(a), Math.sin(a), 30);
+    if (!hit || hit.d < 6) continue;
+    const from = TREE_TOP.clone().add(new THREE.Vector3(Math.cos(a) * 0.5, -0.3 * (i % 3), Math.sin(a) * 0.5));
+    strand(k, from, new THREE.Vector3(hit.x, 5.2 + rand() * 0.8, hit.z), 0.8 + hit.d * 0.035, rand, { parols: hit.d > 9 ? 2 : 1, drops: i % 2 === 0 });
   }
-  // A ring of paving around the plaza.
-  for (let i = 0; i < 48; i++) {
-    const a = (i / 48) * Math.PI * 2;
-    k.solid.box(Math.cos(a) * 8, 0.012, Math.sin(a) * 8, 1.0, 0.02, 0.25, '#8d8678', -a);
+  // flush ground lights tracing the plaza's edge, and a warm ring of light on the paving
+  for (let i = 0; i < 40; i++) {
+    const a = (i / 40) * Math.PI * 2;
+    const x = tx + Math.cos(a) * 8.1, z = tz + Math.sin(a) * 8.1;
+    k.glow.box(x, 0.012, z, 0.22, 0.02, 0.22, i % 2 ? '#fff1cf' : '#ffd27a', -a);
+    k.halos.add(x, 0.12, z, '#ffd8a0', 0.9);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Utility poles (decision 055, owner 2 Dec 2026: "Add some street lights. Since philippines has does wherein we have
+// electricity wire cable poles across the street"). Concrete poles stand along every main street, just inside the
+// house fronts (so they add no collision), each with crossarms and insulators, some with a transformer can, and a
+// street light on an arm over the road. Power lines and a sagging bundle of telecom cables run pole to pole, service
+// drops cross the street to the houses opposite, and Christmas strands from the plaza tree reach the first pole of
+// each street. Everything joins the existing merged meshes and the one line set: no extra draw calls.
+
+export interface PoleInfo { x: number; z: number; ry: number; out: [number, number] }
+
+function utilityPoles(k: StreetBuild, rand: () => number): PoleInfo[] {
+  const all: PoleInfo[] = [];
+  const nearBase = (x: number, z: number) => TEAM_SLOTS.some((t) => Math.hypot(x - layout.bases[t].x, z - layout.bases[t].z) < 6.5);
+  for (const r of layout.routes) {
+    // one side per street (alternating by street), stations every 12.5 m along the whole route
+    const pts = r.points;
+    const segs: { x0: number; z0: number; ux: number; uz: number; len: number; at: number }[] = [];
+    let total = 0;
+    for (let s = 0; s < pts.length - 1; s++) {
+      const len = Math.hypot(pts[s + 1][0] - pts[s][0], pts[s + 1][1] - pts[s][1]);
+      segs.push({ x0: pts[s][0], z0: pts[s][1], ux: (pts[s + 1][0] - pts[s][0]) / len, uz: (pts[s + 1][1] - pts[s][1]) / len, len, at: total });
+      total += len;
+    }
+    const chain: PoleInfo[] = [];
+    for (let d = 6; d < total - 4; d += 12.5) {
+      const sg = segs.find((g) => d >= g.at && d < g.at + g.len) ?? segs[segs.length - 1];
+      const px = sg.x0 + sg.ux * (d - sg.at), pz = sg.z0 + sg.uz * (d - sg.at);
+      if (nearBase(px, pz)) continue;
+      // the side towards the plaza first (inside the triangle of streets), the other side if it has no house
+      const nx = -sg.uz, nz = sg.ux, toPlaza = nx * -px + nz * -pz > 0 ? 1 : -1;
+      let hit = null as ReturnType<typeof rayToHouse>, side = toPlaza;
+      for (const sd of [toPlaza, -toPlaza]) { hit = rayToHouse(px, pz, nx * sd, nz * sd, 9); if (hit) { side = sd; break; } }
+      if (!hit) continue;
+      // step back out to the house front (rayToHouse stops up to 0.25 m inside), then 0.15 m in
+      const ox = -nx * side, oz = -nz * side; // outward = towards the street
+      let x = hit.x, z = hit.z;
+      for (let i = 0; i < 6 && insideSolid(x + ox * 0.05, z + oz * 0.05); i++) { x += ox * 0.05; z += oz * 0.05; }
+      x -= ox * 0.15; z -= oz * 0.15;
+      if (all.some((p) => Math.hypot(p.x - x, p.z - z) < 6)) continue;
+      const info: PoleInfo = { x, z, ry: Math.atan2(ox, oz), out: [ox, oz] };
+      pole2(k, info, chain.length, rand);
+      chain.push(info); all.push(info);
+    }
+    // power lines and telecom cables from pole to pole
+    for (let i = 0; i < chain.length - 1; i++) span(k, chain[i], chain[i + 1], rand);
+    // service drops across the street to the houses opposite
+    for (const p of chain) {
+      for (const along of [-1.6, 1.4]) {
+        const ax = p.out[1] * along, az = -p.out[0] * along; // along the street
+        const hit = rayToHouse(p.x + p.out[0] * 1 + ax, p.z + p.out[1] * 1 + az, p.out[0], p.out[1], 16);
+        if (!hit || hit.d < 3) continue;
+        cable(k, new THREE.Vector3(p.x + p.out[0] * 0.3, 7.55, p.z + p.out[1] * 0.3), new THREE.Vector3(hit.x, 4.6 + rand() * 0.6, hit.z), 0.35 + rand() * 0.3, 8);
+      }
+    }
+  }
+  // Christmas strands from the plaza tree to the first pole of each street (and the nearest pole in every direction).
+  const fromTree = [...all].sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z)).slice(0, 6);
+  for (const p of fromTree) {
+    strand(k, TREE_TOP.clone(), new THREE.Vector3(p.x + p.out[0] * 0.3, 6.4, p.z + p.out[1] * 0.3), 1.4, rand, { parols: 2, palette: ['#fff4d6', '#ffd27a', '#ff6b6b'] });
+  }
+  return all;
+}
+
+/** A sagging cable (no bulbs) in the shared line set: n segments of a catenary-like curve. */
+function cable(k: StreetBuild, a: THREE.Vector3, b: THREE.Vector3, sag: number, n = 10): void {
+  let px = a.x, py = a.y, pz = a.z;
+  for (let i = 1; i <= n; i++) {
+    const t = i / n;
+    const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t - sag * 4 * t * (1 - t), z = a.z + (b.z - a.z) * t;
+    k.wires.push(px, py, pz, x, y, z);
+    px = x; py = y; pz = z;
+  }
+}
+
+/** Wires between two neighbouring poles: three power lines on the top arm, two on the lower arm, a telecom bundle. */
+function span(k: StreetBuild, a: PoleInfo, b: PoleInfo, rand: () => number): void {
+  const at = (p: PoleInfo, across: number, y: number) => new THREE.Vector3(p.x + p.out[0] * (0.35 + across), y, p.z + p.out[1] * (0.35 + across));
+  for (const off of [-0.7, 0, 0.7]) cable(k, at(a, off, 8.62), at(b, off, 8.62), 0.32, 12);
+  for (const off of [-0.45, 0.45]) cable(k, at(a, off, 7.78), at(b, off, 7.78), 0.42, 12);
+  // the telecom bundle: four cables sagging more, slightly apart (the familiar tangle)
+  for (let i = 0; i < 4; i++) cable(k, at(a, 0.15 + i * 0.05, 6.15 + i * 0.07), at(b, 0.15 + i * 0.04, 6.1 + i * 0.08), 0.65 + i * 0.12 + rand() * 0.1, 12);
+}
+
+/** One concrete utility pole with crossarms, insulators, a street light over the road and sometimes a transformer. */
+function pole2(k: StreetBuild, p: PoleInfo, i: number, rand: () => number): void {
+  const { x, z, ry } = p, [ox, oz] = p.out;
+  const H = 9.1;
+  k.solid.box(x, H * 0.3, z, 0.34, H * 0.6, 0.34, '#9d9a92', ry);           // tapered concrete pole: thick base
+  k.solid.box(x, H * 0.8, z, 0.26, H * 0.4, 0.26, '#a8a59d', ry);           // thinner top
+  k.solid.box(x, 0.9, z, 0.36, 0.12, 0.36, '#d8b84a', ry);                  // painted reflective band
+  k.decals.face(x + ox * 0.18, 2.3, z + oz * 0.18, 0.22, 0.32, ry, 'plaster', '#f2f2f2'); // pole number plate
+  // crossarms across the street direction... the wires run along the street, so the arms point across it
+  for (const [y, w] of [[8.55, 1.8], [7.7, 1.2]] as const) {
+    k.solid.box(x + ox * 0.35, y, z + oz * 0.35, 0.1, 0.1, w, '#6f5a43', ry);
+    // insulators
+    const n = y > 8 ? 3 : 2;
+    for (let j = 0; j < n; j++) {
+      const off = n === 3 ? (j - 1) * 0.7 : (j - 0.5) * 0.9;
+      k.solid.box(x + ox * (0.35 + off), y + 0.1, z + oz * (0.35 + off), 0.07, 0.12, 0.07, '#e6e2d6', ry);
+    }
+  }
+  k.solid.box(x + ox * 0.35, 8.1, z + oz * 0.35, 0.05, 0.9, 0.05, '#55534f', ry, Math.PI / 5); // arm brace
+  // telecom junction box and the cable bundle's clamp
+  k.solid.box(x + ox * 0.2, 5.6, z + oz * 0.2, 0.3, 0.42, 0.18, '#5d6366', ry);
+  // transformer can on every third pole
+  if (i % 3 === 1) {
+    k.solid.add(CYL, new THREE.Matrix4().compose(new THREE.Vector3(x - oz * 0.35 + ox * 0.1, 6.9, z + ox * 0.35 + oz * 0.1), new THREE.Quaternion(), new THREE.Vector3(0.3, 1.0, 0.3)), '#7d858a');
+    k.solid.add(CYL, new THREE.Matrix4().compose(new THREE.Vector3(x - oz * 0.35 + ox * 0.1, 7.43, z + ox * 0.35 + oz * 0.1), new THREE.Quaternion(), new THREE.Vector3(0.32, 0.06, 0.32)), '#5f666a');
+  }
+  // street light: an arm reaching out over the road, a cobra-head lamp with a warm sodium glow
+  const L = 2.4, ay = 7.1;
+  k.solid.box(x + ox * L / 2, ay, z + oz * L / 2, 0.08, 0.08, L, '#6b6a66', ry);
+  k.solid.box(x + ox * 0.45, ay - 0.35, z + oz * 0.45, 0.06, 0.8, 0.06, '#6b6a66', ry, -0.6);
+  const hx = x + ox * (L + 0.2), hz = z + oz * (L + 0.2);
+  k.solid.box(hx, ay - 0.02, hz, 0.34, 0.14, 0.62, '#4f5256', ry);
+  k.glow.box(hx, ay - 0.11, hz, 0.26, 0.04, 0.5, '#ffd08a', ry);
+  k.halos.add(hx, ay - 0.2, hz, '#ffb45a', 3.4);
+  k.pools.push({ x: hx + ox * 0.4, z: hz + oz * 0.4, r: 4.4, color: '#ffb257' });
+  // a parol hung on the pole under the light (it is Christmas)
+  if (rand() < 0.7) {
+    const col = PAROL[Math.floor(rand() * PAROL.length)];
+    k.glow.add(PAROL_STAR, new THREE.Matrix4().compose(new THREE.Vector3(x + ox * 0.28, 4.6, z + oz * 0.28), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(0.75, 0.75, 0.75)), col);
+    k.halos.add(x + ox * 0.28, 4.6, z + oz * 0.28, col, 2.2);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Gutters (decision 055): a dark, wet concrete channel along every kerb that faces a street, with drain grates. They
+// go into their own merged mesh with a glossy wet material (one draw call).
+
+function gutters(k: StreetBuild): void {
+  for (const w of layout.walls) {
+    if (w.kind !== 'house') continue;
+    const e0 = 0.9, gw = 0.42, e = e0 + gw / 2;
+    const cx = (w.minX + w.maxX) / 2, cz = (w.minZ + w.maxZ) / 2, sx = w.maxX - w.minX + (e0 + gw) * 2, sz = w.maxZ - w.minZ + (e0 + gw) * 2;
+    const sides = [
+      { f: 'n' as const, x: cx, z: w.minZ - e, lx: sx, lz: gw, along: true },
+      { f: 's' as const, x: cx, z: w.maxZ + e, lx: sx, lz: gw, along: true },
+      { f: 'w' as const, x: w.minX - e, z: cz, lx: gw, lz: sz, along: false },
+      { f: 'e' as const, x: w.maxX + e, z: cz, lx: gw, lz: sz, along: false },
+    ];
+    for (const g of sides) {
+      if (isShellEdge(w, g.f)) continue;
+      k.wet.box(g.x, 0.006, g.z, g.lx, 0.012, g.lz, '#3b3a37');
+      // drain grates every 6 m
+      const L = g.along ? g.lx : g.lz;
+      for (let d = -L / 2 + 2.5; d < L / 2 - 1; d += 6) {
+        const x = g.along ? g.x + d : g.x, z = g.along ? g.z : g.z + d;
+        if (insideSolid(x, z, 0.2)) continue;
+        k.decals.ground(x, z, g.along ? 0.8 : 0.4, g.along ? 0.4 : 0.8, 0, 'grate', 0.016);
+      }
+    }
   }
 }
 
@@ -744,7 +937,7 @@ function hoop(k: StreetBuild, cx: number, cz: number): void {
 // streets, Maligayang Pasko banners across the streets near the plaza, chalk piko squares where kids play.
 
 function lightPoles(k: StreetBuild, rand: () => number): void {
-  const placed: [number, number][] = [];
+  const placed: [number, number][] = k.poles.map((p) => [p.x, p.z]); // keep clear of the utility poles (decision 055)
   for (const w of layout.walls) {
     if (w.kind !== 'house') continue;
     const faces: { f: 'n' | 's' | 'w' | 'e'; a: [number, number]; b: [number, number]; nx: number; nz: number }[] = [
@@ -984,12 +1177,14 @@ function roadPaint(k: StreetBuild): void {
 /** Builds everything once (deterministic). */
 export function buildStreet(opts: { colors?: Record<TeamSlot, string> } = {}): StreetBuild {
   const rand = rng(0x5ea50202);
-  const k: StreetBuild = { solid: new Kit(), glow: new Kit(), decals: new Decals(), lit: new Decals(), bulbs: new Dots(), halos: new Dots(), wires: [], pools: [] };
+  const k: StreetBuild = { solid: new Kit(), glow: new Kit(), decals: new Decals(), lit: new Decals(), bulbs: new Dots(), halos: new Dots(), wires: [], pools: [], wet: new Kit(), poles: [] };
   houses(k, rand);
   props(k, rand);
   bases(k, opts.colors ?? TEAMS.colors);
   roadPaint(k);
+  gutters(k);
   plaza(k, rand);
+  k.poles = utilityPoles(k, rand);
   overhead(k, rand);
   lightPoles(k, rand);
   banners(k);
@@ -1026,7 +1221,7 @@ export function bakeLight(k: StreetBuild): void {
       }
     }
   }
-  for (const g of [k.solid.build(), k.decals.build()]) {
+  for (const g of [k.solid.build(), k.decals.build(), k.wet.build()]) {
     if (g.getAttribute('bake')) continue; // already baked (the build is cached)
     const pos = g.getAttribute('position'), nor = g.getAttribute('normal');
     if (!pos || !nor) continue;

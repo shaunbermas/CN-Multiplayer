@@ -20,6 +20,8 @@ INITIAL PRE-PRODUCTION SPECIFICATION
 | Primary implementation | Claude Code + React / Three.js + Cloudflare Workers and Durable Objects (v0.4; was Colyseus) |
 | 3D production | Blender, with web-ready GLB / glTF exports |
 
+> **PLACEMENT POINTS (2 Dec 2026, decision 055, APPROVED)** Every stage now awards placement points: with N players in the stage, 1st scores N, 2nd N-1, down to 1 for last. This replaces the 2 / 1 / 0 points described below and in the stage documents.
+
 > **STAGE 01 REFINEMENT (24 Nov 2026, decision 033, PROPOSED)** On the refinement branch, Stage 01 plays as a points match (first finisher 2, other finishers 1, others 0; spotted players continue to the next stage) with server bots, player collisions and shorter timings. The approved sections below are unchanged until the owner signs off; see `docs/STAGE_01_REFINEMENT_IMPLEMENTATION.md` and `docs/STAGE_01_SCORING_SYSTEM.md`.
 
 > **STAGE ORDER (25 Nov 2026, decision 045, APPROVED)** 01 Red Light, Green Light, 02 Agawan Base (three teams: tag, prison, rescue, base raid on a Philippine Christmas street; in production behind a switch), 03 The Hunt (moved from Stage 02, rules unchanged: `docs/STAGE_03_THE_HUNT.md`). The Naughty Run and the Stage 01 replay stand-in are retired. The overall winner becomes a team champion when Agawan Base is switched on.

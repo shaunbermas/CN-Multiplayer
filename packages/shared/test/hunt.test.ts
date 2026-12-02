@@ -277,13 +277,14 @@ describe('scoring and the end of the stage', () => {
     const pts = Object.fromEntries(res.map((r) => [r.id, r.points]));
     expect(pts[h.id]).toBe(2); // 3 captures, capped at 2
     for (const v of hiders) expect(pts[v.id]).toBe(v.status === 'captured' ? 0 : 2);
-    expect(res.every((r) => (r.points ?? 0) <= MATCH.points.first)).toBe(true);
+    expect(res.every((r) => (r.points ?? 0) <= 2)).toBe(true);
     // Recorded in the match exactly once.
     const m = new Match(['A', 'B']);
     const refs = players.map((p) => ({ id: p.id, name: p.name, joinOrder: p.joinOrder }));
     expect(m.record(9, res, refs)).not.toBeNull();
     expect(m.record(9, res, refs)).toBeNull();
-    expect(m.standings().find((s) => s.id === h.id)!.points).toBe(2);
+    // Decision 055: match points are placement points. Two survivors rank first, the hunter third of six: 4 points.
+    expect(m.standings().find((s) => s.id === h.id)!.points).toBe(4);
   });
 
   it('ends early when every hider is captured, with no survival points', () => {

@@ -1,5 +1,9 @@
 # CN TRIAL: Stage 01 scoring system (match points)
 
+> **Decision 055 (owner, 2 Dec 2026):** points are now placement points in every stage. With N players in the stage,
+> 1st scores N, 2nd N-1, ... and last 1 (`placementPoints` in `packages/shared/src/match.ts`). The 2 / 1 / 0 table in
+> §2 is history; the tie-breakers in §3 still apply.
+
 Stage 01 refinement, Phase 08 (owner brief, 24 Nov 2026; decision 033). Code: `packages/shared/src/match.ts`
 (rules, pure), `apps/server/src/room.ts` (records each stage once), `apps/web/src/ui/GameHud.tsx` (screens).
 Tests: `packages/shared/test/match.test.ts`, `tests/integration/round.mjs` (two-stage match on the real server).

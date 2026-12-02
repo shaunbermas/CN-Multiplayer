@@ -822,62 +822,181 @@ def _grain(rng, S_h, S_w, base, amp):
 
 def concrete_road(seed: int = 2505) -> np.ndarray:
     """A Philippine barangay road: Portland-cement concrete slabs (the usual street surface, not asphalt), 7 m across
-    and two 4.5 m slabs along (512 x 656 px). Broom marks across, a centre joint, sealed transverse joints, gutters
-    at both edges, wheel-track wear, oil drips, hairline cracks and one newer patched panel. Tiles along v."""
-    W, H = 512, 656
+    and two 4.5 m slabs along (1024 x 1312 px, about 146 px per metre; decision 055 doubled the detail). Exposed
+    aggregate, broom marks across, a centre joint, sealed transverse joints with spalled edges, deep gutter channels
+    at both edges (damp, mossy, with leaves and grit), wheel-track polish, tyre marks, oil drips, a crack network and
+    one newer patched panel. Tiles along v."""
+    W, H = 1024, 1312
     rng = np.random.default_rng(seed)
-    out = _grain(rng, H, W, (178, 175, 166), 0.16)
-    # wheel-track wear: slightly darker, smoother bands
+    out = _grain(rng, H, W, (176, 173, 164), 0.15)
+    # exposed aggregate: many small pebbles, lighter and darker than the paste
+    agg = rng.random((H, W)) < 0.012
+    tone = rng.uniform(-0.16, 0.12, (H, W)).astype(np.float32)
+    out[..., :3] *= (1 + np.where(agg, tone, 0))[..., None]
+    # wheel-track wear: darker, smoother, slightly polished bands
     u = np.linspace(0, 1, W)[None, :]
-    wear = np.exp(-((u - 0.27) / 0.06) ** 2) + np.exp(-((u - 0.73) / 0.06) ** 2)
-    out[..., :3] *= (1 - 0.08 * wear)[..., None]
-    img = Image.fromarray((out * 255).astype(np.uint8), "RGBA")
+    wear = np.exp(-((u - 0.27) / 0.055) ** 2) + np.exp(-((u - 0.73) / 0.055) ** 2)
+    out[..., :3] *= (1 - 0.1 * wear)[..., None]
+    # large soft stains (tileable along v)
+    st = tile_noise(rng, H, W, 6.0)
+    out[..., :3] *= (1 - 0.12 * np.clip((st - 0.55) * 3, 0, 1))[..., None]
+    img = Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8), "RGBA")
     d = ImageDraw.Draw(img)
     # broom (tine) marks across the slab
-    for y in range(0, H, 3):
-        if rng.random() < 0.55:
-            x0 = rng.uniform(0, W * 0.2)
-            d.line([(x0, y), (rng.uniform(W * 0.8, W), y + rng.uniform(-1, 1))], fill=(160, 157, 150, 255), width=1)
-    # one newer patched panel (lighter, smoother)
-    px0 = 0.52 * W
-    py0 = rng.uniform(0.55, 0.62) * H
+    for y in range(0, H, 4):
+        if rng.random() < 0.5:
+            x0 = rng.uniform(0.06 * W, W * 0.2)
+            d.line([(x0, y), (rng.uniform(W * 0.8, 0.94 * W), y + rng.uniform(-1.5, 1.5))], fill=(158, 155, 148, 255), width=1)
+    # one newer patched panel (lighter, smoother) with a sealed edge
+    px0, py0 = 0.52 * W, rng.uniform(0.55, 0.62) * H
+    pw, ph = 0.35 * W, 0.22 * H
     patch = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    ImageDraw.Draw(patch).rectangle([px0, py0, px0 + 0.35 * W, py0 + 0.22 * H], fill=(186, 184, 178, 90))
-    img.alpha_composite(patch.filter(ImageFilter.GaussianBlur(3)))
+    ImageDraw.Draw(patch).rectangle([px0, py0, px0 + pw, py0 + ph], fill=(190, 188, 182, 110))
+    img.alpha_composite(patch.filter(ImageFilter.GaussianBlur(4)))
     d = ImageDraw.Draw(img)
-    d.rectangle([px0, py0, px0 + 0.35 * W, py0 + 0.22 * H], outline=(150, 148, 142, 255), width=1)
-    # oil drips in the middle of the lane
-    for _ in range(9):
-        x, y, r = rng.choice([0.38, 0.62]) * W + rng.uniform(-30, 30), rng.uniform(0, H), rng.uniform(6, 18)
-        d.ellipse([x - r, y - r * 0.6, x + r, y + r * 0.6], fill=(146, 142, 136, 255))
-    # hairline cracks
-    for _ in range(7):
-        x, y = rng.uniform(20, W - 20), rng.uniform(0, H)
+    d.rectangle([px0, py0, px0 + pw, py0 + ph], outline=(132, 130, 124, 255), width=3)
+    # tyre marks: long faint dark streaks in the wheel tracks
+    for _ in range(6):
+        x = rng.choice([0.27, 0.73]) * W + rng.uniform(-40, 40)
+        y0 = rng.uniform(0, H)
+        L = rng.uniform(200, 520)
+        tm = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        ImageDraw.Draw(tm).line([(x, y0), (x + rng.uniform(-14, 14), y0 + L)], fill=(60, 58, 56, 46), width=int(rng.uniform(10, 18)))
+        img.alpha_composite(tm.filter(ImageFilter.GaussianBlur(3)))
+    d = ImageDraw.Draw(img)
+    # oil drips in the middle of the lane: dark core, soft halo
+    for _ in range(14):
+        x, y, r = rng.choice([0.38, 0.62, 0.5]) * W + rng.uniform(-60, 60), rng.uniform(30, H - 30), rng.uniform(8, 30)
+        oil = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        od = ImageDraw.Draw(oil)
+        od.ellipse([x - r * 1.5, y - r, x + r * 1.5, y + r], fill=(70, 66, 62, 60))
+        od.ellipse([x - r * 0.7, y - r * 0.45, x + r * 0.7, y + r * 0.45], fill=(52, 50, 48, 120))
+        img.alpha_composite(oil.filter(ImageFilter.GaussianBlur(r * 0.35)))
+    d = ImageDraw.Draw(img)
+    # a crack network: branching hairlines, darker where they open up
+    def crack(x, y, a, steps, width):
         pts = [(x, y)]
-        a = rng.uniform(0, math.tau)
-        for _k in range(8):
-            a += rng.uniform(-0.7, 0.7)
-            x += math.cos(a) * 10; y += math.sin(a) * 10
+        for k in range(steps):
+            a += rng.uniform(-0.6, 0.6)
+            x += math.cos(a) * 9; y += math.sin(a) * 9
             pts.append((x, y))
-        d.line(pts, fill=(128, 125, 120, 255), width=1)
-    # joints: centre (longitudinal) and transverse every 4.5 m, sealed dark with a little spalling
-    d.line([(W / 2, 0), (W / 2, H)], fill=(96, 94, 90, 255), width=3)
-    for y in (0, H / 2):
-        d.rectangle([0, y - 2, W, y + 2], fill=(84, 82, 78, 255))
-        for _ in range(10):
+            if k > 2 and rng.random() < 0.12 and width > 1:
+                crack(x, y, a + rng.choice([-1, 1]) * rng.uniform(0.6, 1.2), steps // 2, width - 1)
+        d.line(pts, fill=(112, 109, 104, 255), width=width)
+    for _ in range(9):
+        crack(rng.uniform(0.1 * W, 0.9 * W), rng.uniform(0, H), rng.uniform(0, math.tau), int(rng.uniform(10, 26)), 2)
+    # joints: centre (longitudinal) and transverse every 4.5 m, sealed dark with spalled edges
+    d.rectangle([W / 2 - 2, 0, W / 2 + 2, H], fill=(92, 90, 86, 255))
+    for y in (0, H / 2, H):
+        d.rectangle([0, y - 4, W, y + 4], fill=(78, 76, 72, 255))
+        for _ in range(26):
             x = rng.uniform(0, W)
-            d.ellipse([x - 3, y - 4, x + 5, y + 4], fill=(120, 118, 112, 255))
-    d.rectangle([0, H - 2, W, H], fill=(84, 82, 78, 255))
-    # gutters: a darker cement channel with a little moss at both edges
-    for x0, x1 in ((0, 0.055 * W), (0.945 * W, W)):
-        d.rectangle([x0, 0, x1, H], fill=(128, 126, 118, 255))
-        for _ in range(60):
+            r = rng.uniform(3, 8)
+            d.ellipse([x - r, y - r, x + r * 1.4, y + r], fill=(118, 116, 110, 255))
+    # gutters: a deep cement channel at both edges, darker and damp, with a lip, moss, grit and fallen leaves
+    gw = 0.075 * W
+    for x0, x1 in ((0, gw), (W - gw, W)):
+        inner = x1 if x0 == 0 else x0
+        d.rectangle([x0, 0, x1, H], fill=(104, 102, 96, 255))
+        damp = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        dd = ImageDraw.Draw(damp)
+        for _ in range(40):
             yy = rng.uniform(0, H)
-            xx = rng.uniform(x0, x1)
-            d.ellipse([xx - 1.5, yy - 2, xx + 1.5, yy + 2], fill=(112, 120, 96, 255))
-        edge = x1 if x0 == 0 else x0
-        d.line([(edge, 0), (edge, H)], fill=(100, 98, 92, 255), width=2)
-    return np.asarray(img.filter(ImageFilter.GaussianBlur(0.5)), np.float32) / 255.0
+            dd.ellipse([x0 - 10, yy - 50, x1 + 10, yy + 50], fill=(50, 54, 46, 40))
+        img.alpha_composite(damp.filter(ImageFilter.GaussianBlur(8)))
+        d = ImageDraw.Draw(img)
+        for _ in range(260):  # moss and grit
+            yy, xx = rng.uniform(0, H), rng.uniform(x0, x1)
+            c = (96, 116, 78, 255) if rng.random() < 0.6 else (138, 128, 112, 255)
+            r = rng.uniform(1, 3)
+            d.ellipse([xx - r, yy - r, xx + r, yy + r], fill=c)
+        for _ in range(16):  # fallen leaves
+            yy, xx, a = rng.uniform(0, H), rng.uniform(x0 + 6, x1 - 6), rng.uniform(0, math.tau)
+            L = rng.uniform(8, 14)
+            pts = [(xx + math.cos(a) * L, yy + math.sin(a) * L), (xx + math.cos(a + 1.9) * L * 0.4, yy + math.sin(a + 1.9) * L * 0.4),
+                   (xx - math.cos(a) * L, yy - math.sin(a) * L), (xx + math.cos(a - 1.9) * L * 0.4, yy + math.sin(a - 1.9) * L * 0.4)]
+            d.polygon(pts, fill=tuple(int(v) for v in rng.choice([(122, 94, 52), (98, 82, 46), (140, 110, 60)])) + (255,))
+        d.line([(inner, 0), (inner, H)], fill=(196, 192, 182, 255), width=3)   # the channel's lit lip
+        d.line([(inner + (3 if x0 == 0 else -3), 0), (inner + (3 if x0 == 0 else -3), H)], fill=(70, 68, 64, 255), width=2)
+    return np.asarray(img.filter(ImageFilter.GaussianBlur(0.6)), np.float32) / 255.0
+
+
+def wet_mask(seed: int = 2808) -> np.ndarray:
+    """Decision 055: where the street is wet after the rain (grey, tileable, 512 px = 16 m). 0 = damp concrete,
+    1 = standing water. The game uses it for the gloss of every ground surface, the light reflections and the
+    footstep splashes, so all three agree."""
+    S = 512
+    rng = np.random.default_rng(seed)
+    big = tile_noise(rng, S, S, 36.0)
+    mid = tile_noise(rng, S, S, 12.0)
+    n = 0.75 * big + 0.25 * mid
+    n = (n - n.min()) / (n.max() - n.min())
+    puddles = np.clip((n - 0.62) * 6.0, 0, 1)
+    damp = np.clip((n - 0.35) * 1.6, 0, 1) * 0.45
+    m = np.maximum(puddles, damp)
+    out = np.ones((S, S, 4), np.float32)
+    out[..., 0] = out[..., 1] = out[..., 2] = m
+    return out
+
+
+def plaza_mosaic(seed: int = 2909) -> np.ndarray:
+    """Decision 055: the round plaza's floor, the centre of attention: a big eight-point parol star in clay and cream
+    tiles around the tree, rays in Christmas red and green, rings of tiles and a dark granite border. 1024 px spans
+    the 17 m circle (the plaza disc is 8.5 m in radius)."""
+    S = 1024
+    rng = np.random.default_rng(seed)
+    yy, xx = np.mgrid[0:S, 0:S].astype(np.float32)
+    cx = cy = (S - 1) / 2
+    dx, dy = xx - cx, yy - cy
+    r = np.hypot(dx, dy) / (S / 2) * 8.5          # metres from the centre
+    a = np.arctan2(dy, dx)
+    col = np.zeros((S, S, 3), np.float32)
+    cream = np.array([222, 208, 182]) / 255
+    clay = np.array([176, 100, 74]) / 255
+    red = np.array([168, 44, 44]) / 255
+    green = np.array([44, 112, 70]) / 255
+    gold = np.array([214, 168, 70]) / 255
+    granite = np.array([70, 66, 64]) / 255
+    col[:] = cream
+    # rings of tiles: alternate cream / clay bands outside the star
+    band = (np.floor((r - 6.2) / 0.55) % 2 == 0) & (r > 6.2)
+    col[band] = clay
+    # eight rays alternating red / green, reaching to 6.2 m
+    ray = (np.floor((a + math.pi) / (math.pi / 8)) % 2 == 0)
+    inray = r < 6.2
+    col[inray & ray] = red * 0.95
+    col[inray & ~ray] = green
+    # eight-point parol star (gold with a cream inner star) over the rays
+    k = 8
+    def star_r(ang, outer, inner):
+        t = (ang * k / (2 * math.pi)) % 1.0
+        t = np.abs(t - 0.5) * 2   # 1 at the points, 0 between
+        return inner + (outer - inner) * t ** 1.6
+    rs = star_r(a + math.pi / 8, 5.6, 2.4)
+    col[r < rs] = gold
+    rs2 = star_r(a + math.pi / 8, 4.0, 2.0)
+    col[r < rs2] = cream
+    # a ring of tiles under the planter and a thin gold ring at the star's tips
+    col[(r > 5.9) & (r < 6.2)] = gold
+    col[r < 2.0] = clay
+    # granite border
+    col[r > 8.0] = granite
+    col[(r > 7.85) & (r <= 8.0)] = gold * 0.9
+    # grout lines: radial joints in the rings and a square grid inside the star
+    grid = ((xx % 24) < 1.6) | ((yy % 24) < 1.6)
+    radial = (np.abs(((a / (2 * math.pi) * 96) % 1) - 0.5) > 0.46) & (r > 6.2) & (r < 7.85)
+    rings = (np.abs(((r - 6.2) / 0.55) % 1) < 0.05) & (r > 6.2) & (r < 7.85)
+    grout = (grid & (r < 6.2)) | radial | rings
+    col[grout] *= 0.62
+    # wear, tile-to-tile tone and grime
+    n = tile_noise(rng, S, S, 6.0)
+    n2 = tile_noise(rng, S, S, 40.0)
+    tone = 0.88 + 0.16 * n + 0.08 * (n2 - 0.5)
+    col *= tone[..., None]
+    out = np.ones((S, S, 4), np.float32)
+    out[..., :3] = np.clip(col, 0, 1)
+    img = Image.fromarray((out * 255).astype(np.uint8), "RGBA").filter(ImageFilter.GaussianBlur(0.7))
+    return np.asarray(img, np.float32) / 255.0
 
 
 def cement_yard(seed: int = 2707) -> np.ndarray:
@@ -949,7 +1068,8 @@ def main() -> None:
                          "lit": ["capiz", "capizParol", "curtain", "sari", "banner", "lanterns", "bakery", "transom"]}
     print("atlas", info["runtime_bytes"])
     # repeat: road = metres per tile along the road (u spans the road's width); yard and plaza = metres per tile
-    for gid, build, rep in (("T02_ConcreteRoad", concrete_road, [7, 9]), ("T02_CementYard", cement_yard, [3, 3]), ("T02_PlazaTiles", plaza_tiles, [2.4, 2.4])):
+    for gid, build, rep in (("T02_ConcreteRoad", concrete_road, [7, 9]), ("T02_CementYard", cement_yard, [3, 3]), ("T02_PlazaTiles", plaza_tiles, [2.4, 2.4]),
+                            ("T02_WetMask", wet_mask, [16, 16]), ("T02_PlazaMosaic", plaza_mosaic, [17, 17])):
         info = save(gid, build(), quality=82)
         manifest["ground"][gid] = {"repeat": rep, **info}
         print(gid, info["runtime_bytes"])

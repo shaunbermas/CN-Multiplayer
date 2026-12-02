@@ -3,10 +3,9 @@
 // stage, each stage awards points, and the overall winner has the most points after the last stage.
 // Pure and server-owned: the room records each stage's frozen placings exactly once.
 //
-// Points per stage (docs/STAGE_01_SCORING_SYSTEM.md):
-//   first player to finish (decided by the server's finish order)  2
-//   every other player who finishes                                1
-//   eliminated (spotted), or did not finish in time                0
+// Points per stage (decision 055, owner 2 Dec 2026): placement points in every stage. With N players in the stage,
+// 1st place scores N, 2nd N-1, ... and last place 1. The order comes from each stage's own ranking (Stage 01: finish
+// order, then progress; Agawan Base: team place, then contribution; The Hunt: its stage score).
 //
 // Tie-breaker for the overall ranking, in order:
 //   1. more points
@@ -26,7 +25,6 @@ export const MATCH = {
    * while Agawan Base is switched off, Stage 01 then The Hunt). No stage is replayed as a stand-in.
    */
   stages: MATCH_ORDER.length,
-  points: { first: 2, finished: 1, eliminated: 0, unfinished: 0 },
   /** Timings come from ROUND (round.ts), the one block where every game length is tuned. */
   stageResultsS: ROUND.stageResultsS,
   finalResultsS: ROUND.finalResultsS,
@@ -52,22 +50,24 @@ export interface StageScore {
   first: boolean;
 }
 
-/** Points for one stage from placings already in finish order (rankPlayers). Exactly one first-place award. */
+/** Decision 055: placement points. 1st of N scores N, last scores 1 (0 for an invalid place). */
+export function placementPoints(place: number, players: number): number {
+  if (!(place >= 1) || place > players) return 0;
+  return players - Math.floor(place) + 1;
+}
+
+/** Points for one stage from placings already in rank order (each stage's own ranking). Exactly one stage win at most. */
 export function scoreStage(placings: Placing[]): StageScore[] {
-  // The first finisher is the finished player with the lowest server finish time (ties: rankPlayers order).
+  const n = placings.length;
+  // Stages with their own rules (Agawan Base) name the stage win; otherwise it is the first finisher by server time.
+  const ruled = placings.some((p) => typeof p.points === 'number' || typeof p.first === 'boolean');
   let firstId: string | null = null;
-  let best = Infinity;
-  for (const p of placings) if (p.status === 'finished' && p.finishTime < best) { best = p.finishTime; firstId = p.id; }
-  // Stage 02 (and later stages with their own scoring) hand over points already decided by their rules.
-  if (placings.some((p) => typeof p.points === 'number')) {
-    return placings.map((p) => ({ id: p.id, place: p.place, status: p.status, finishTime: p.finishTime, points: Math.max(0, Math.min(MATCH.points.first, p.points ?? 0)), first: !!p.first }));
+  if (ruled) firstId = placings.find((p) => p.first)?.id ?? null;
+  else {
+    let best = Infinity;
+    for (const p of placings) if (p.status === 'finished' && p.finishTime < best) { best = p.finishTime; firstId = p.id; }
   }
-  return placings.map((p) => {
-    const first = p.id === firstId;
-    const points = p.status === 'finished' ? (first ? MATCH.points.first : MATCH.points.finished)
-      : p.status === 'spotted' ? MATCH.points.eliminated : MATCH.points.unfinished;
-    return { id: p.id, place: p.place, status: p.status, finishTime: p.finishTime, points, first };
-  });
+  return placings.map((p, i) => ({ id: p.id, place: i + 1, status: p.status, finishTime: p.finishTime, points: placementPoints(i + 1, n), first: p.id === firstId }));
 }
 
 export interface Standing {

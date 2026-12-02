@@ -21,7 +21,7 @@ An asymmetric hide-and-hunt in an abandoned industrial facility. Everybody uses 
 | Hiders | Sprint (`Shift`, ×1.55 for 1.6 s, 8 s cooldown), crouch (`C`, slower, quieter, weaker pulse reading), hide (`E` on a yellow floor mark): up to 10 s, then 15 s cooldown. Lockers, crates and tarps hold one hider; containers hold two. Hunters can search a spot by holding `E` at its mark. |
 | Threat warning | A hider is told "a hunter is nearby" within 14 m and "DANGER" within 7 m, with no direction (pack: restrained cue). The heartbeat speeds up to match. |
 | Captured | The player turns grey with a CAUGHT tag and spectates (`Tab` switches). They return in the next stage with their points. |
-| Scoring | A hider who survives gets 2 points and a captured hider gets 0. A hunter with 1 capture gets 1 point and a hunter with 2 or more captures gets 2. Points add to the match standings, alongside Stage 01 (first finisher 2, other finishers 1, others 0). |
+| Scoring | Players are ranked by the stage score: a surviving hider and a hunter with 2 or more captures 2, a hunter with 1 capture 1, captured hiders and hunters without a capture 0 (survivors first within a score). Match points are placement points on that order (decision 055): with N players, 1st scores N and last 1. |
 
 **Match order** (decision 042, owner's card answer): Stage 01 → Stage 02 → Stage 01 again as a stand-in for stage 3
 until The Naughty Run exists. The landing page lets the host start from Stage 01 or Stage 02. Stage 03 is shown

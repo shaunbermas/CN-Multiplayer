@@ -248,13 +248,15 @@ export function AgawanResultsBoard({ room }: { room: TrialRoom }) {
       {why && <p className="ag-ended" data-testid="agawan-ended">{why}</p>}
       <ol className="ag-rank">
         {teams.map((t) => {
-          const pts = rows.find((r) => r.team === t.slot)?.points ?? 0;
+          // Decision 055: placement points per player, so a team shows its members' range.
+          const mine = rows.filter((r) => r.team === t.slot).map((r) => r.points);
+          const pts = mine.length ? (Math.min(...mine) === Math.max(...mine) ? `${mine[0]}` : `${Math.min(...mine)}–${Math.max(...mine)}`) : '0';
           return (
             <li key={t.slot} className={`p${place(t.slot)}${t.slot === room.agawan?.team ? ' mine' : ''}`} style={teamVar(room, t.slot)} data-testid={`agawan-rank-${t.slot}`}>
               <span className="pl">{place(t.slot)}</span><TeamChip room={room} slot={t.slot} />
               <div className="nm"><b>{teamName(room, t.slot)}</b><small className="num">{t.baseCaptures} bases taken · {t.held} held at the end · {t.captures} captures · {t.rescues} rescues</small></div>
               <span className="sc num">{t.score}<small>score</small></span>
-              <span className="gain num">+{pts}<small>each</small></span>
+              <span className="gain num">+{pts}<small>pts</small></span>
             </li>
           );
         })}

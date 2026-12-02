@@ -1,22 +1,31 @@
 // Stage 01 refinement: accumulated points across stages (packages/shared/src/match.ts).
 import { describe, expect, it } from 'vitest';
-import { MATCH, Match, matchOrder, scoreStage, tieBreakReason, type Placing } from '../src/index.ts';
+import { MATCH, Match, matchOrder, placementPoints, scoreStage, tieBreakReason, type Placing } from '../src/index.ts';
 
 const pl = (id: string, place: number, status: Placing['status'], finishTime = -1): Placing => ({ id, place, status, finishTime, progress: 0, qualified: false });
 const refs = (ids: string[]) => ids.map((id, i) => ({ id, name: id.toUpperCase(), joinOrder: i }));
 
 describe('stage points', () => {
-  it('first finisher 2, other finishers 1, eliminated and unfinished 0', () => {
+  it('decision 055: placement points, 1st of N scores N and last scores 1', () => {
     const s = scoreStage([pl('a', 1, 'finished', 40.1), pl('b', 2, 'finished', 44), pl('c', 3, 'active'), pl('d', 4, 'spotted')]);
-    expect(s.map((x) => [x.id, x.points, x.first])).toEqual([['a', 2, true], ['b', 1, false], ['c', 0, false], ['d', 0, false]]);
-    expect(MATCH.points).toEqual({ first: 2, finished: 1, eliminated: 0, unfinished: 0 });
+    expect(s.map((x) => [x.id, x.points, x.first])).toEqual([['a', 4, true], ['b', 3, false], ['c', 2, false], ['d', 1, false]]);
+    const ten = scoreStage(Array.from({ length: 10 }, (_, i) => pl(`p${i}`, i + 1, 'active')));
+    expect(ten.map((x) => x.points)).toEqual([10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
+    expect(placementPoints(1, 30)).toBe(30);
+    expect(placementPoints(30, 30)).toBe(1);
+    expect(placementPoints(31, 30)).toBe(0);
+  });
+
+  it('stages with their own ranking (Agawan Base, The Hunt) are scored by that order, not by their own point values', () => {
+    const s = scoreStage([{ ...pl('a', 1, 'finished'), points: 2, first: true }, { ...pl('b', 2, 'finished'), points: 2 }, { ...pl('c', 3, 'active'), points: 0 }]);
+    expect(s.map((x) => [x.id, x.points, x.first])).toEqual([['a', 3, true], ['b', 2, false], ['c', 1, false]]);
   });
 
   it('awards first place to exactly one player, by the server finish time', () => {
     const s = scoreStage([pl('b', 1, 'finished', 41), pl('a', 2, 'finished', 41.5), pl('c', 3, 'finished', 41.5)]);
     expect(s.filter((x) => x.first)).toHaveLength(1);
     expect(s.find((x) => x.first)!.id).toBe('b');
-    expect(scoreStage([pl('a', 1, 'spotted')]).every((x) => !x.first && x.points === 0)).toBe(true);
+    expect(scoreStage([pl('a', 1, 'spotted')]).every((x) => !x.first && x.points === 1)).toBe(true);
   });
 });
 
@@ -40,8 +49,9 @@ describe('match', () => {
     m.advance();
     m.record(3, [pl('c', 1, 'finished', 38), pl('a', 2, 'finished', 41), pl('b', 3, 'active')], refs(['a', 'b', 'c']));
     const st = m.standings();
-    expect(Object.fromEntries(st.map((s) => [s.id, s.points]))).toEqual({ a: 3, b: 3, c: 3 });
-    expect(st.find((s) => s.id === 'a')!.perStage).toEqual([2, 0, 1]);
+    // Three players each stage: 3 / 2 / 1 by place.
+    expect(Object.fromEntries(st.map((s) => [s.id, s.points]))).toEqual({ a: 7, b: 6, c: 5 });
+    expect(st.find((s) => s.id === 'a')!.perStage).toEqual([3, 2, 2]);
   });
 
   it('records a stage exactly once (no duplicate awards)', () => {
@@ -49,19 +59,18 @@ describe('match', () => {
     const placings = [pl('a', 1, 'finished', 40)];
     expect(m.record(7, placings, refs(['a']))).not.toBeNull();
     expect(m.record(7, placings, refs(['a']))).toBeNull();
-    expect(m.standings()[0].points).toBe(2);
+    expect(m.standings()[0].points).toBe(1);
   });
 
   it('breaks ties: points, then stage wins, finishes, total time, last place, join order', () => {
     const m = new Match(['S', 'S']);
-    // a: 2 + 0 (one win, one finish, 40 s). x: joins for stage 2 and wins it: 0 + 2 (one win, one finish, 30 s).
-    // b: 1 + 1 (no win, two finishes). c: 1 + 1, slower than b.
-    m.record(1, [pl('a', 1, 'finished', 40), pl('b', 2, 'finished', 41), pl('c', 3, 'finished', 42)], refs(['a', 'b', 'c']));
+    // Stage 1 (3 players): a 3, b 2, c 1. Stage 2 (4 players): x 4, c 3, b 2, a 1 (caught).
+    // Totals: a 4, x 4, b 4, c 4. a and x have one win each; x has the faster finish time; b beats c on time.
+    m.record(1, [pl('a', 1, 'finished', 40), pl('b', 2, 'finished', 41), pl('c', 3, 'finished', 43)], refs(['a', 'b', 'c']));
     m.advance();
-    m.record(2, [pl('x', 1, 'finished', 30), pl('b', 2, 'finished', 44), pl('c', 3, 'finished', 45), pl('a', 4, 'spotted')], refs(['a', 'b', 'c', 'x']));
+    m.record(2, [pl('x', 1, 'finished', 30), pl('c', 2, 'finished', 44), pl('b', 3, 'finished', 45), pl('a', 4, 'spotted')], refs(['a', 'b', 'c', 'x']));
     const st = m.standings();
-    // Everyone has 2 points. b and c have no win; a and x one each; x has the faster finish time.
-    expect(st.map((s) => s.points)).toEqual([2, 2, 2, 2]);
+    expect(st.map((s) => s.points)).toEqual([4, 4, 4, 4]);
     expect(st.map((s) => s.id)).toEqual(['x', 'a', 'b', 'c']);
     expect(tieBreakReason(st[0], st[1])).toBe('faster total finish time');
     expect(tieBreakReason(st[1], st[2])).toBe('more stage wins');
@@ -76,6 +85,6 @@ describe('match', () => {
     m.markLeft('a');
     const st = m.standings();
     expect(st.find((s) => s.id === 'late')).toMatchObject({ points: 0, perStage: [null, null] });
-    expect(st.find((s) => s.id === 'a')).toMatchObject({ points: 2, left: true });
+    expect(st.find((s) => s.id === 'a')).toMatchObject({ points: 1, left: true });
   });
 });

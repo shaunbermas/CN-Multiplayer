@@ -25,6 +25,7 @@ function active(players: AgawanBody[], teams: Record<string, TeamSlot>, opts: { 
 
 /** Put `a` right in front of `b`, facing them. */
 function face(a: AgawanBody, b: AgawanBody, d = 1) { a.x = b.x; a.z = b.z + d; a.yaw = 0; } // yaw 0 faces -Z
+// Decision 055: the plaza tree stands at the origin, so tests meet at an open spot of the plaza, 5 m south of it.
 
 function inRing(p: AgawanBody, slot: TeamSlot, i = 0) { const b = layout.bases[slot]; p.x = b.x + Math.cos(i) * 1.2; p.z = b.z + Math.sin(i) * 1.2; }
 
@@ -124,11 +125,11 @@ describe('hearts and hits (decision 047)', () => {
   it('each press on a rival in reach takes one heart; the third captures them into the attacker\'s pen, +1', () => {
     const a = body('a', 1), b = body('b', 2), c = body('c', 3);
     const { e, run } = active([a, b, c], { a: 'A', b: 'B', c: 'C' });
-    b.x = 0; b.z = 0; face(a, b);
+    b.x = 0; b.z = 5; face(a, b);
     expect(e.state.get('b')!.hp).toBe(AGAWAN.health.max);
     press(e, a, run); face(a, b);
     expect(e.state.get('b')!.hp).toBe(2);
-    expect(Math.hypot(b.x, b.z)).toBeGreaterThan(0.3); // knocked back
+    expect(Math.hypot(b.x, b.z - 5)).toBeGreaterThan(0.3); // knocked back
     press(e, a, run); face(a, b);
     expect(e.state.get('b')!.hp).toBe(1);
     expect(e.isImprisoned('b')).toBe(false);
@@ -145,7 +146,7 @@ describe('hearts and hits (decision 047)', () => {
   it('presses faster than the cooldown do not count; holding E keeps hitting, slower', () => {
     const a = body('a', 1), b = body('b', 2), c = body('c', 3);
     const { e, run } = active([a, b, c], { a: 'A', b: 'B', c: 'C' });
-    b.x = 0; b.z = 0; face(a, b);
+    b.x = 0; b.z = 5; face(a, b);
     e.setHold(a, true); run(DT); e.setHold(a, false); run(DT); e.setHold(a, true); run(DT); e.setHold(a, false); run(DT);
     expect(e.state.get('b')!.hp).toBe(2);
     run(1); face(a, b);
@@ -159,13 +160,13 @@ describe('hearts and hits (decision 047)', () => {
   it('refuses teammates, rivals behind you, out of reach or behind a wall', () => {
     const a = body('a', 1), b = body('b', 2), mate = body('m', 3), c = body('c', 4);
     const { e, run } = active([a, b, mate, c], { a: 'A', b: 'B', m: 'A', c: 'C' });
-    mate.x = 0; mate.z = 0; face(a, mate); b.x = 30; b.z = 30;
+    mate.x = 0; mate.z = 5; face(a, mate); b.x = 30; b.z = 30;
     press(e, a, run);
     expect(e.state.get('m')!.hp).toBe(AGAWAN.health.max);
-    b.x = 0; b.z = 0; a.x = 0; a.z = 1; a.yaw = Math.PI; // facing away
+    b.x = 0; b.z = 5; a.x = 0; a.z = 6; a.yaw = Math.PI; // facing away
     press(e, a, run);
     expect(e.state.get('b')!.hp).toBe(AGAWAN.health.max);
-    b.x = 0; b.z = 0; face(a, b, AGAWAN.health.reachM + 0.3);
+    b.x = 0; b.z = 5; face(a, b, AGAWAN.health.reachM + 0.3);
     press(e, a, run);
     expect(e.state.get('b')!.hp).toBe(AGAWAN.health.max);
     const w = layout.walls.find((x) => x.kind === 'house' && x.maxX - x.minX > 6)!;
@@ -180,7 +181,7 @@ describe('hearts and hits (decision 047)', () => {
     const a = body('a', 1), b = body('b', 2), c = body('c', 3);
     const { e, run } = active([a, b, c], { a: 'A', b: 'B', c: 'C' });
     e.state.get('b')!.protectUntil = e.now + 5;
-    b.x = 0; b.z = 0; face(a, b);
+    b.x = 0; b.z = 5; face(a, b);
     press(e, a, run);
     expect(e.state.get('b')!.hp).toBe(AGAWAN.health.max);
   });
@@ -194,7 +195,7 @@ describe('prison, rescue, release and healing', () => {
   it('a captured player stays in the pen with no timer until the stage ends (decision 049)', () => {
     const a = body('a', 1), b = body('b', 2), c = body('c', 3);
     const { e, run } = active([a, b, c], { a: 'A', b: 'B', c: 'C' });
-    b.x = 0; b.z = 0;
+    b.x = 0; b.z = 5;
     capture(e, a, b, run);
     expect(e.isImprisoned('b')).toBe(true);
     a.x = -40; a.z = -40;
@@ -209,7 +210,7 @@ describe('prison, rescue, release and healing', () => {
     const a = body('a', 1), b = body('b', 2), c = body('c', 3);
     const { e, run } = active([a, b, c], { a: 'A', b: 'B', c: 'C' });
     e.state.get('b')!.hp = 1;
-    b.x = 0; b.z = 0; a.x = 40; a.z = 40;
+    b.x = 0; b.z = 5; a.x = 40; a.z = 40;
     run(5);
     expect(e.state.get('b')!.hp).toBe(1);
     b.x = layout.bases.A.x; b.z = layout.bases.A.z; // an enemy base heals nothing
@@ -223,7 +224,7 @@ describe('prison, rescue, release and healing', () => {
   it('a teammate holding E beside the prisoner for 1 s frees them, +1', () => {
     const a = body('a', 1), b = body('b', 2), mate = body('m', 3), c = body('c', 4);
     const { e, run } = active([a, b, mate, c], { a: 'A', b: 'B', m: 'B', c: 'C' });
-    b.x = 0; b.z = 0; mate.x = 40; mate.z = 40;
+    b.x = 0; b.z = 5; mate.x = 40; mate.z = 40;
     capture(e, a, b, run);
     a.x = -40; a.z = -40;
     mate.x = b.x; mate.z = b.z + 1.2;
@@ -238,7 +239,7 @@ describe('prison, rescue, release and healing', () => {
   it('a rescue sends the prisoner home with 1 heart and 2 s of protection, and frees the slot once', () => {
     const a = body('a', 1), b = body('b', 2), mate = body('m', 3), c = body('c', 4);
     const { e, run } = active([a, b, mate, c], { a: 'A', b: 'B', m: 'B', c: 'C' });
-    b.x = 0; b.z = 0; mate.x = 40; mate.z = 40;
+    b.x = 0; b.z = 5; mate.x = 40; mate.z = 40;
     capture(e, a, b, run);
     a.x = -40; a.z = -40;
     run(30);
@@ -260,7 +261,7 @@ describe('prison, rescue, release and healing', () => {
     const { e, run } = active(ps, teams);
     const a = ps[0];
     for (let i = 1; i < 21; i++) {
-      const v = ps[i]; v.x = 0; v.z = 0;
+      const v = ps[i]; v.x = 0; v.z = 5;
       e.state.get(v.id)!.hp = 1; // one tap each, to keep the test short
       for (let k = 0; k < AGAWAN.health.max && !e.isImprisoned(v.id); k++) { face(a, v); press(e, a, run); }
       expect(e.isImprisoned(v.id)).toBe(true);
@@ -347,7 +348,7 @@ describe('match end', () => {
     const { e, run } = active([a, b, c], { a: 'A', b: 'B', c: 'C' }, { roundS: 30 });
     inRing(a, 'B'); b.x = 40; b.z = 40; c.x = -40; c.z = 40;
     run(AGAWAN.base.soloS + 0.3);
-    a.x = 0; a.z = 0;
+    a.x = 0; a.z = 5;
     const ev = run(30);
     expect(ev?.results).toBeTruthy();
     const t = e.publicState().teams;
@@ -404,7 +405,7 @@ describe('bots', () => {
     const bot = body('bot', 1), b = body('b', 2), c = body('c', 3);
     const { e } = active([bot, b, c], { bot: 'A', b: 'B', c: 'C' });
     const brain = makeBot(5);
-    bot.x = 0; bot.z = 0; b.x = 44; b.z = -38; c.x = -44; c.z = -38;
+    bot.x = 0; bot.z = 5; b.x = 44; b.z = -38; c.x = -44; c.z = -38;
     e.state.get('bot')!.hp = 1;
     let now = e.now;
     for (let i = 0; i < 30 * 30 && e.state.get('bot')!.hp < AGAWAN.health.max; i++) {
@@ -466,7 +467,7 @@ describe('early end and contribution ranking (decision 050)', () => {
   it('ends as soon as every rival is captured and the free team owns every base', () => {
     const a = body('a', 1), b = body('b', 2);
     const { e, run } = run2([a, b], { a: 'A', b: 'B' });
-    b.x = 0; b.z = 0;
+    b.x = 0; b.z = 5;
     capture(e, a, b, run);
     expect(e.isImprisoned('b')).toBe(true);
     expect(e.phase).toBe('active'); // base B is still B's: a base left to take
