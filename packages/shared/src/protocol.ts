@@ -178,7 +178,7 @@ export type ServerMessage =
   /** Overall standings (v7): after each stage and to a player joining mid-match. */
   | { t: 'standings'; match: MatchState; standings: Standing[]; teams?: TeamBoard }
   /** at = seconds since GO, on the server's clock. `other`: the second player of a collision (v7). */
-  | { t: 'event'; kind: 'spotted' | 'finished' | 'collision' | 'captured'; id: string; at: number; other?: string }
+  | { t: 'event'; kind: 'spotted' | 'finished' | 'collision' | 'captured' | 'hazard'; id: string; at: number; other?: string } // hazard: other = 'sweeper' | 'hammer' (decision 056)
   | { t: 'probe'; id: number }
   | { t: 'pong'; at: number }
   | { t: 'emote'; id: string; e: Emote }

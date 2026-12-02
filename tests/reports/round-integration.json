@@ -1,15 +1,15 @@
 {
   "result": "PASS",
   "errors": [],
-  "date": "2026-11-25T04:56:53.463Z",
+  "date": "2026-12-02T16:22:43.520Z",
   "seed": 12345,
   "round_s": 25,
   "first_red_s": 5.47,
   "reckless_spotted_at_s": 5.93,
   "placings": [
     "1. Careful (active)",
-    "2. Statue (active)",
-    "3. Reckless (spotted)"
+    "2. Reckless (active)",
+    "3. Statue (active)"
   ],
   "spawns": [
     1,
@@ -18,45 +18,44 @@
   ],
   "signals_seen": [
     "green",
-    "red",
-    "none"
+    "red"
   ],
   "match_two_stages": {
     "standings": [
       {
         "rank": 1,
         "name": "Careful",
-        "points": 0,
+        "points": 8,
         "perStage": [
-          0,
-          0
+          4,
+          4
         ]
       },
       {
         "rank": 2,
         "name": "Reckless",
-        "points": 0,
+        "points": 6,
         "perStage": [
-          0,
-          0
+          3,
+          3
         ]
       },
       {
         "rank": 3,
         "name": "Statue",
-        "points": 0,
+        "points": 4,
         "perStage": [
-          0,
-          0
+          2,
+          2
         ]
       },
       {
         "rank": 4,
         "name": "Late",
-        "points": 0,
+        "points": 2,
         "perStage": [
-          0,
-          0
+          1,
+          1
         ]
       }
     ]
@@ -70,12 +69,12 @@
       "players": 3
     },
     "names_sample": [
-      "Sprout",
+      "Orbit",
+      "Pebble",
       "Comet",
-      "Maple",
-      "Domino",
-      "Vesper",
-      "Dash"
+      "Dash",
+      "Nova",
+      "Yarrow"
     ]
   }
 }

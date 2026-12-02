@@ -1,0 +1,89 @@
+{
+  "scenarios": {
+    "E": {
+      "refusal": "Team C has no players. Team sizes differ by more than one: use Auto-balance"
+    },
+    "A": {
+      "players": 30,
+      "teams": [
+        [
+          "A",
+          10
+        ],
+        [
+          "B",
+          10
+        ],
+        [
+          "C",
+          10
+        ]
+      ]
+    },
+    "C": {
+      "id": "p3",
+      "team": "C"
+    },
+    "B": {
+      "tags": 23,
+      "rescues": 15,
+      "releases": 0,
+      "hits": 89,
+      "bases": 5,
+      "maxCapture": 0.99,
+      "maxPrisoners": 10
+    },
+    "D": {
+      "scores": {
+        "A": 26,
+        "B": 36,
+        "C": 41
+      },
+      "winners": [
+        "C"
+      ],
+      "sudden": false,
+      "points": {
+        "C": 30,
+        "B": 20,
+        "A": 10
+      }
+    },
+    "F": {
+      "room2Phase": "lobby",
+      "room2Teams": null
+    }
+  },
+  "health": {
+    "ok": true,
+    "room": "agawan-it-a",
+    "players": 30,
+    "humans": 3,
+    "bots": 27,
+    "running": true,
+    "phase": "lobby",
+    "match": {
+      "stage": 2,
+      "total": 2,
+      "final": true,
+      "champion": false
+    },
+    "knockdowns": 0,
+    "snapshot": {
+      "count": 5076,
+      "avgBytes": 2943
+    },
+    "ticks": 2622,
+    "tickMs": {
+      "avg": 0.495,
+      "p95": 1,
+      "max": 11
+    },
+    "inputs": {
+      "accepted": 0,
+      "dropped": 0
+    }
+  },
+  "errors": [],
+  "passed": true
+}

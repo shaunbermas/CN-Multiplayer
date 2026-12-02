@@ -1,8 +1,8 @@
 // Stage 01 obstacles against the real Worker + Durable Object (wrangler dev): the server, not the client,
 // enforces the barricades and the sliding gate. Obstacles are always on (decision 031), in the lobby too.
-//  - host starts a seeded test round WITH obstacles; a bot spawns, then walks straight down the course centre,
+//  - host starts a seeded test round WITH obstacles; a bot spawns, then walks straight down a lane 10 m right of the centre,
 //    only while the light is green (so it is never spotted)
-//  - expected: the server stops it at the first row whose centre is closed (row 2), it is never spotted, the
+//  - expected: the server stops it at the first row closed in that lane, it is never spotted, the
 //    round state publishes obstacles=true, and the gate's server-side position never changes during red
 //  - the lobby and a round started without any option both report obstacles on (the default)
 //  - a second round with obstacles:false (honoured only in test mode): the same walk passes that row
@@ -22,8 +22,12 @@ if (process.env.SKIP_BUILD !== '1') execSync('npm run build', { cwd: root, stdio
 const worker = startWorker(PORT);
 const geo = getStage('STAGE_01_RED_LIGHT').geometry;
 const obs = resolveObstacles(geo);
-// the first row (from the start) whose centre is closed: a walker going straight down the centre stops there
-const closedRow = obs.barricades.filter((r) => r.minX < obs.gate.centreX && r.maxX > obs.gate.centreX).sort((a, b) => b.maxZ - a.maxZ)[0];
+// The walker's lane: 10 m right of the centre line, between the sweepers (decision 056 put a sweeper post on the
+// centre line), so no hazard sits in front of the first row that is closed in this lane.
+const LANE_X = obs.gate.centreX + 10;
+// the first row (from the start) closed in that lane: a walker going straight down the lane stops there
+const closedRow = obs.barricades.filter((r) => r.minX < LANE_X && r.maxX > LANE_X).sort((a, b) => b.maxZ - a.maxZ)[0];
+if (obs.sweepers.some((s) => s.z > closedRow.maxZ && Math.abs(s.x - LANE_X) < s.radius + 1)) throw new Error('A sweeper stands in the walker lane before the closed row');
 const schedule = buildSchedule(SEED, ROUND_S);
 
 const waitFor = async (fn, label, ms = 90_000) => {
@@ -44,7 +48,7 @@ async function walkCentre(bot, untilZ, maxS) {
     const me = bot.self;
     const t = (Date.now() - goLocal) / 1000;
     const go = segmentAt(schedule, t)?.signal === 'green' && segmentAt(schedule, t + 0.5)?.signal === 'green';
-    const mx = go ? Math.max(-1, Math.min(1, (obs.gate.centreX - me.x) * 0.8)) : 0;
+    const mx = go ? Math.max(-1, Math.min(1, (LANE_X - me.x) * 0.8)) : 0;
     const mz = go ? -1 : 0;
     const len = Math.hypot(mx, mz) || 1;
     bot.send({ t: 'input', seq: seq++, mx: mx / len, mz: mz / len, yaw: 0 });

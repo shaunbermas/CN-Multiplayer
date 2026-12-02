@@ -1,7 +1,7 @@
 // Stage 1.5 obstacle twist (Prompt 05): fairness, clearance, safety on red, and authoritative collision.
 import { describe, expect, it } from 'vitest';
 import {
-  MOVEMENT, SIM_DT, STAGE01_OBSTACLES, buildSchedule, gateRect, getStage, greenTime, obstacleWalls, resolveObstacles, step, type Rect,
+  MOVEMENT, SIM_DT, STAGE01_OBSTACLES, buildSchedule, gateRect, getStage, greenTime, hammerX, obstacleWalls, resolveHazards, resolveObstacles, step, sweeperAngle, type Rect,
 } from '../src/index.ts';
 
 const geo = getStage('STAGE_01_RED_LIGHT').geometry;
@@ -112,5 +112,74 @@ describe('collision (the same step the server runs)', () => {
     const walls = [...geo.walls, ...obstacleWalls(o, 0)];
     for (let i = 0; i < 90; i++) s = step(s, { mx: 0, mz: -1 }, SIM_DT, walls);
     expect(s.z).toBeLessThan(rowZ - 2);
+  });
+});
+
+// Decision 056 (owner, 2 Dec 2026): knock-down hazards. They move on green time only and knock players over like a
+// collision (never an elimination, never during red).
+describe('knock-down hazards (decision 056)', () => {
+  const body = (x: number, z: number) => ({ id: 'p', x, z, vx: 0, vz: 0, downUntil: 0, immuneUntil: 0 });
+  const walls = () => [...geo.walls, ...obstacleWalls(o, 0)];
+
+  it('has three sweepers and four hammers, mirror-symmetric about the centre line', () => {
+    const cx = o.gate.centreX;
+    expect(o.sweepers).toHaveLength(3);
+    expect(o.hammers).toHaveLength(4);
+    for (const s of o.sweepers) {
+      const twin = o.sweepers.find((q) => Math.abs((q.x - cx) + (s.x - cx)) < 1e-6)!;
+      if (twin === s) continue; // the centre sweeper sits on the centre line
+      for (const gt of [0.3, 1.1, 2.9]) {
+        const a = sweeperAngle(s, gt), b = sweeperAngle(twin, gt);
+        expect(Math.cos(a) + Math.cos(b)).toBeCloseTo(0, 6); // mirrored in X
+        expect(Math.sin(a) - Math.sin(b)).toBeCloseTo(0, 6);
+      }
+    }
+    for (const h of o.hammers) {
+      const twin = o.hammers.find((q) => Math.abs((q.x - cx) + (h.x - cx)) < 1e-6)!;
+      for (const gt of [0.4, 1.7]) expect((hammerX(h, gt) - cx) + (hammerX(twin, gt) - cx)).toBeCloseTo(0, 6);
+    }
+  });
+
+  it('a sweeper arm knocks down a player it passes and throws them clear', () => {
+    const s = o.sweepers[1];
+    // find a green time where the arm points at (s.x + 4, s.z)
+    const gt = ((0 - s.phase) / s.dir) * s.period / (2 * Math.PI);
+    const t = ((gt % s.period) + s.period) % s.period;
+    const p = body(s.x + 4, s.z);
+    const hits = resolveHazards(o, t - 0.01, t, [p], 10, walls());
+    expect(hits).toEqual([expect.objectContaining({ id: 'p', kind: 'sweeper' })]);
+    expect(p.downUntil).toBeGreaterThan(10);
+    expect(p.immuneUntil).toBeGreaterThan(p.downUntil);
+    expect(Math.hypot(p.x - (s.x + 4), p.z - s.z)).toBeGreaterThan(1);
+  });
+
+  it('a hammer knocks down a player it swings into', () => {
+    const h = o.hammers[0];
+    const p = body(h.x, h.z);
+    const hits = resolveHazards(o, 0, 0.02, [p], 5, walls());
+    expect(hits.map((x) => x.kind)).toEqual(['hammer']);
+  });
+
+  it('nothing happens when green time does not advance (red light, lobby) or to a player already down or immune', () => {
+    const h = o.hammers[0];
+    expect(resolveHazards(o, 3, 3, [body(h.x, h.z)], 5, walls())).toEqual([]);
+    const down = { ...body(h.x, h.z), downUntil: 6 };
+    const immune = { ...body(h.x, h.z), immuneUntil: 6 };
+    expect(resolveHazards(o, 0, 0.02, [down, immune], 5, walls())).toEqual([]);
+  });
+
+  it('the sweeper posts are solid and nobody is thrown into a wall', () => {
+    const s = o.sweepers[0];
+    let st = { x: s.x, z: s.z + 2, vx: 0, vz: 0 };
+    for (let i = 0; i < 60; i++) st = step(st, { mx: 0, mz: -1 }, SIM_DT, walls());
+    expect(st.z).toBeGreaterThan(s.z + 0.4);
+    for (let gt = 0.05; gt < 9; gt += 0.05) {
+      for (const x of [-25, -12, 0, 12, 25]) {
+        const p = body(x, s.z + 0.5);
+        if (resolveHazards(o, gt - 0.05, gt, [p], 1, walls()).length) {
+          expect(walls().every((w) => !(p.x > w.minX && p.x < w.maxX && p.z > w.minZ && p.z < w.maxZ))).toBe(true);
+        }
+      }
+    }
   });
 });

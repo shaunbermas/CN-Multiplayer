@@ -256,7 +256,7 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
   const recentSpot = room.events.find((e) => e.kind === 'spotted' && e.id === room.id && now - e.at < 3000);
   const recentFinish = room.events.find((e) => e.kind === 'finished' && e.id === room.id && now - e.at < 3500);
   // Agawan Base has its own feed (tags, rescues, raids); bump toasts there would only be noise.
-  const feed = room.events.filter((e) => now - e.at < 3500 && e.id !== room.id && e.other !== room.id && !(room.round.agawan && e.kind === 'collision')).slice(-3);
+  const feed = room.events.filter((e) => now - e.at < 3500 && e.id !== room.id && (e.kind === 'hazard' || e.other !== room.id) && !(room.round.agawan && e.kind === 'collision')).slice(-3);
   const myStanding = room.standings.find((x) => x.id === room.id);
   const inMatch = r.phase !== 'lobby' && m.stage > 0;
   const stageNo = `STAGE ${pad2(stage.number)}`;
@@ -409,6 +409,7 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
           const text = e.kind === 'spotted' ? `${p?.name ?? 'Player'} was frozen`
             : e.kind === 'captured' ? captureText(room, e.id, e.other)
             : e.kind === 'finished' ? `${p?.name ?? 'Player'} finished${firstFinisherId(room) === e.id ? ' first' : ''}`
+            : e.kind === 'hazard' ? `${p?.name ?? 'Player'} got ${e.other === 'hammer' ? 'bopped by a hammer' : 'swept off their feet'}`
             : `${p?.name ?? 'Player'} and ${o?.name ?? 'someone'} collided`;
           return <div key={`${e.kind}${e.id}${e.at}`} className={`toast ${e.kind}`}>{text}</div>;
         })}
