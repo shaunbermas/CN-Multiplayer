@@ -40,14 +40,18 @@ try {
     await addBots(page, 2);
     await page.click('[data-testid=start]');
     // Decision 052: the ranking after Stage 01 (test rooms move on after 8 s; real rooms wait for the host).
-    await page.waitForSelector('[data-testid=stage-ranking] [data-testid=podium]', { timeout: 120_000 });
-    const after1 = await page.evaluate(() => ({
-      head: document.querySelector('[data-testid=stage-ranking-head]')?.textContent ?? '',
-      places: [1, 2, 3].map((i) => document.querySelector(`[data-testid=podium-${i}] .cer-pname`)?.textContent ?? ''),
-      next: !!document.querySelector('[data-testid=next-stage]'), menu: !!document.querySelector('[data-testid=exit]'),
-      countdown: /starts in|in \d+ s/i.test(document.querySelector('[data-testid=results]')?.textContent ?? ''),
-      reveal: !!document.querySelector('[data-testid=ceremony-reveal]'),
-    }));
+    // Read the screen in the same browser task that sees it: on a slow runner the 8 s test ranking can be gone by the
+    // time a separate evaluate runs (the next stage's street is built while it shows).
+    const after1 = await (await page.waitForFunction(() => {
+      if (!document.querySelector('[data-testid=stage-ranking] [data-testid=podium]')) return null;
+      return {
+        head: document.querySelector('[data-testid=stage-ranking-head]')?.textContent ?? '',
+        places: [1, 2, 3].map((i) => document.querySelector(`[data-testid=podium-${i}] .cer-pname`)?.textContent ?? ''),
+        next: !!document.querySelector('[data-testid=next-stage]'), menu: !!document.querySelector('[data-testid=exit]'),
+        countdown: /starts in|in \d+ s/i.test(document.querySelector('[data-testid=results]')?.textContent ?? ''),
+        reveal: !!document.querySelector('[data-testid=ceremony-reveal]'),
+      };
+    }, null, { timeout: 120_000, polling: 100 })).jsonValue();
     report.afterStage1 = after1;
     check(/Stage 01 complete/.test(after1.head) && /Ranking so far/.test(after1.head), `ranking after Stage 01: ${after1.head}`);
     check(after1.places.every((x) => x.length > 0), `podium after Stage 01: ${JSON.stringify(after1.places)}`);
