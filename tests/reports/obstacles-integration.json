@@ -1,23 +1,23 @@
 {
   "result": "PASS",
   "errors": [],
-  "date": "2026-11-25T04:58:16.522Z",
+  "date": "2026-12-02T16:33:59.281Z",
   "seed": 12345,
   "layout": "STG01_OBSTACLES_B",
-  "barricades": 41,
+  "barricades": 27,
   "lobby_obstacles": true,
   "with_obstacles": {
-    "z": -26.2,
-    "x": 0,
-    "minZ": -26.2,
+    "z": -43.9,
+    "x": 10,
+    "minZ": -43.9,
     "status": "active",
-    "closed_row_face_z": -26.5,
-    "expected_stop_z": -26.2
+    "closed_row_face_z": -44.2,
+    "expected_stop_z": -43.9
   },
   "without_obstacles": {
-    "z": -31.158,
-    "x": 0,
-    "minZ": -31.158,
+    "z": -48.497,
+    "x": 10,
+    "minZ": -48.497,
     "status": "active"
   }
 }

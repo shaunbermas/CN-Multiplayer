@@ -1,5 +1,10 @@
 # CN TRIAL · Stage 1.5 Prompt 05: Stage 01 obstacle twist (specification and report)
 
+> **Decision 056 (2 Dec 2026):** the rows at 0.17, 0.36 and 0.79 were removed and two knock-down hazards were added
+> (`STAGE01_OBSTACLES.sweepers` and `.hammers`, `resolveHazards` in `obstacles.ts`, run by the room each tick):
+> three padded sweeper arms at 0.36 and four swinging wrecking bags at 0.80. They move on green time only, like the
+> gate, and knock players down like a collision (never an elimination). See `docs/DECISIONS.md` row 056.
+
 Status: **PASS** (implemented and tested). The twist is **optional and off by default**. The host ticks "Obstacle twist" in the lobby; unticked is the rollback switch and plays the approved rules exactly as before. The core rule is unchanged: green you may move, red you must stop; spotting and elimination stay in the server's round engine.
 
 ## 1. Choice (two of the three candidates)

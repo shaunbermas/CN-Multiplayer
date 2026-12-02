@@ -1,0 +1,113 @@
+{
+  "passed": true,
+  "errors": [],
+  "date": "2026-12-02T16:19:26.742Z",
+  "machine": "cloud container, no GPU (SwiftShader); fps not meaningful",
+  "budget": {
+    "high": {
+      "calls": 260,
+      "triangles": 900000
+    },
+    "medium": {
+      "calls": 200,
+      "triangles": 600000
+    },
+    "low": {
+      "calls": 150,
+      "triangles": 400000
+    },
+    "main_ms": 12
+  },
+  "rows": [
+    {
+      "calls": 257,
+      "triangles": 489622,
+      "points": 1426,
+      "lines": 0,
+      "programs": 87,
+      "programs_compiled_during_play": 0,
+      "warmup": {
+        "key": "STAGE_01_RED_LIGHT:high:30",
+        "programs": 82,
+        "ms": 2696
+      },
+      "warmup_key_before": "STAGE_01_RED_LIGHT:high:30",
+      "new_programs": [],
+      "textures": 104,
+      "geometries": 119,
+      "lights": 13,
+      "shadowLights": 1,
+      "dpr": 1,
+      "main_ms_median": 11.6,
+      "main_ms_p95": 16.7,
+      "software_fps": 0.6,
+      "players": 30,
+      "playing": "STAGE_01_RED_LIGHT",
+      "tier": "high",
+      "heap_mb": 61,
+      "stage": "01",
+      "asked": "high",
+      "page_errors": 0
+    },
+    {
+      "calls": 142,
+      "triangles": 255112,
+      "points": 1426,
+      "lines": 0,
+      "programs": 34,
+      "programs_compiled_during_play": 0,
+      "warmup": {
+        "key": "STAGE_01_RED_LIGHT:medium:30",
+        "programs": 34,
+        "ms": 1638
+      },
+      "warmup_key_before": "STAGE_01_RED_LIGHT:medium:30",
+      "new_programs": [],
+      "textures": 86,
+      "geometries": 107,
+      "lights": 9,
+      "shadowLights": 0,
+      "dpr": 1,
+      "main_ms_median": 9.6,
+      "main_ms_p95": 14.5,
+      "software_fps": 1,
+      "players": 30,
+      "playing": "STAGE_01_RED_LIGHT",
+      "tier": "medium",
+      "heap_mb": 45.2,
+      "stage": "01",
+      "asked": "medium",
+      "page_errors": 0
+    },
+    {
+      "calls": 148,
+      "triangles": 246184,
+      "points": 1426,
+      "lines": 0,
+      "programs": 33,
+      "programs_compiled_during_play": 0,
+      "warmup": {
+        "key": "STAGE_01_RED_LIGHT:low:30",
+        "programs": 33,
+        "ms": 804
+      },
+      "warmup_key_before": "STAGE_01_RED_LIGHT:low:30",
+      "new_programs": [],
+      "textures": 85,
+      "geometries": 106,
+      "lights": 2,
+      "shadowLights": 0,
+      "dpr": 1,
+      "main_ms_median": 5.9,
+      "main_ms_p95": 11.7,
+      "software_fps": 2,
+      "players": 30,
+      "playing": "STAGE_01_RED_LIGHT",
+      "tier": "low",
+      "heap_mb": 54.2,
+      "stage": "01",
+      "asked": "low",
+      "page_errors": 0
+    }
+  ]
+}

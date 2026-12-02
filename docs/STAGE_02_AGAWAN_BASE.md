@@ -83,10 +83,12 @@ stays in `teamChampionship.ts` but is no longer enabled by the room.
   painted court, a gift pile and a garden.
 - `apps/web/src/stages/agawan/` contains the street, built in code from the shared layout (`streetKit.ts`):
   - row houses with lit windows, doors, awnings and eave lights
-  - parols and string lights on wires across the streets, plus light drops
+  - a few string lights with parols across the streets (decision 056: kept sparse and clean)
   - jeepney, tricycle, sari-sari kiosk, stall, food cart, jersey barriers and crates
   - the plaza tree with spiral lights, hanging parols and presents
-  - light-wrapped poles with stacked parols along the streets, Maligayang Pasko banners, piko squares
+  - concrete utility poles in the gutter corners (solid, from `layout.poles`) with power lines, telecom bundles,
+    service drops and street lights (decision 056 replaced the light-wrapped decorative poles), Maligayang Pasko
+    banners, piko squares; a few houses hang a parol from the eave or a wreath on the door
   - team arches and markers with big parols, and chain-link pens
 - Draw calls: all solids are merged into one vertex-coloured mesh, all self-lit surfaces into one unlit mesh, and
   bulbs and glows into two point clouds. Atlas details are two more meshes (lit by the scene, and self-lit for

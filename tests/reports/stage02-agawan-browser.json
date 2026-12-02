@@ -1,0 +1,91 @@
+{
+  "stage01Lobby": {
+    "teams": false,
+    "stage": "STAGE_01_RED_LIGHT"
+  },
+  "twoTeams": {
+    "cards": [
+      "team-A",
+      "team-B"
+    ],
+    "scores": [
+      "agawan-score-A",
+      "agawan-score-B"
+    ],
+    "bases": [
+      "A",
+      "B"
+    ]
+  },
+  "scene": {
+    "calls": 61,
+    "triangles": 102542,
+    "points": 4914,
+    "names": [
+      "STG02_AGAWAN_BASE",
+      "S02A_SKY",
+      "S02A_STARS",
+      "S02A_MATTE_LAYERS",
+      "S02A_GROUND",
+      "S02A_GROUND_CEMENT",
+      "S02A_ROADS",
+      "S02A_PLAZA",
+      "S02A_BASE_PAD_A",
+      "S02A_CAPTURE_ZONE_A",
+      "S02A_CAPTURE_FILL_A",
+      "S02A_PEN_FLOOR_A",
+      "S02A_BASE_PAD_B",
+      "S02A_CAPTURE_ZONE_B",
+      "S02A_CAPTURE_FILL_B",
+      "S02A_PEN_FLOOR_B",
+      "S02A_BASE_PAD_C",
+      "S02A_CAPTURE_ZONE_C",
+      "S02A_CAPTURE_FILL_C",
+      "S02A_PEN_FLOOR_C",
+      "S02A_STREET_SOLID",
+      "S02A_GUTTERS",
+      "S02A_WET_REFLECTIONS",
+      "S02A_STREET_GLOW",
+      "S02A_STREET_DETAILS",
+      "S02A_STREET_LIT_DETAILS",
+      "S02A_WIRES",
+      "S02A_LIGHT_POOLS",
+      "S02A_STRING_LIGHTS",
+      "S02A_GLOWS",
+      "S02A_PEN_FENCES",
+      "S02A_BASE_MARKERS",
+      "S02A_TEAM_RINGS",
+      "S02A_ENEMY_MARKERS",
+      "S02A_ENEMY_HEARTS"
+    ],
+    "rings": 11,
+    "players": 11
+  },
+  "hud": {
+    "signal": false,
+    "scores": [
+      true,
+      true,
+      true
+    ],
+    "team": "ATeam ABase A · yours1 of 3 bases held♥♥♥",
+    "timer": "Match time00:40"
+  },
+  "results": [
+    {
+      "id": "agawan-rank-A",
+      "place": 1
+    },
+    {
+      "id": "agawan-rank-B",
+      "place": 2
+    },
+    {
+      "id": "agawan-rank-C",
+      "place": 2
+    }
+  ],
+  "pageErrors": [],
+  "errors": [],
+  "passed": true
+}

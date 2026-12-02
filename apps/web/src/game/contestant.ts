@@ -193,10 +193,18 @@ export function contestantMaterial(asset: ContestantAsset, colorwayId: string): 
 /** Shared edge-light strength for every contestant (a dark stage sets it, and puts it back to 0 when it unmounts). */
 export const CONTESTANT_RIM = { value: 0 };
 
-export function setColorway(mat: THREE.MeshStandardMaterial, colorwayId: string): void {
+export function setColorway(mat: THREE.MeshStandardMaterial, colorwayId: string, teamCoat?: string | null): void {
   const cw = colorwayById(colorwayId) ?? CONTESTANT_COLORWAYS[0];
-  mat.userData.uniforms.uPalette.value = palette(cw);
+  const p = palette(cw);
+  // Owner, 2 Dec 2026: in a team stage the suit follows the team colour (red team = red suits). The coat takes the
+  // team colour and its secondary panels a darker shade of it; trim, belt and identifier stay the player's own.
+  if (teamCoat) {
+    p[REGIONS.coatBase] = linear(teamCoat).multiplyScalar(NIGHT_LIFT);
+    p[REGIONS.coatSecondary] = linear(teamCoat).multiplyScalar(NIGHT_LIFT * 0.62);
+  }
+  mat.userData.uniforms.uPalette.value = p;
   mat.userData.colorway = cw.id;
+  mat.userData.teamCoat = teamCoat ?? null;
 }
 
 // ------------------------------------------------------------------------------------------- instance

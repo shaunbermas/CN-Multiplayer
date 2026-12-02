@@ -320,6 +320,16 @@ function house(k: StreetBuild, u: Unit, rand: () => number): void {
         else k.decals.face(dx, 1.05, dz, 1.0, 2.1, F.ry, 'door', '#e8ddd0');
         const [lx, , lz] = at(t, 0, 0.06);
         k.lit.face(lx, 2.27, lz, 0.95, 0.26, F.ry, 'transom'); // transom light
+        // a Christmas wreath on some doors (owner, 2 Dec 2026: "not too much, make sure it's clean")
+        if (rand() < 0.4) {
+          const [wx0, , wz0] = at(t, 0, 0.11);
+          k.solid.add(WREATH, new THREE.Matrix4().compose(new THREE.Vector3(wx0, 1.55, wz0), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, F.ry, 0)), new THREE.Vector3(1, 1, 1)), '#2f6b3a');
+          k.solid.box(wx0 + nx * 0.03, 1.36, wz0 + nz * 0.03, 0.16, 0.08, 0.04, '#c9302c', F.ry);
+          for (let j = 0; j < 6; j++) {
+            const a = (j / 6) * Math.PI * 2;
+            k.bulbs.add(wx0 + F.tx * Math.cos(a) * 0.2 + nx * 0.05, 1.55 + Math.sin(a) * 0.2, wz0 + F.tz * Math.cos(a) * 0.2 + nz * 0.05, j % 2 ? '#ffd27a' : '#ff6b6b', 0.1);
+          }
+        }
         // awning over the door
         if (rand() < 0.65) {
           const [ax, , az] = at(t, 0, 0.55);
@@ -363,7 +373,15 @@ function house(k: StreetBuild, u: Unit, rand: () => number): void {
         }
       }
     }
-    // Christmas lights along the eaves of this facade.
+    // One parol hanging from the eave on a few facades, between two upper windows (owner, 2 Dec 2026: parols on the
+    // houses too, not only on the wires).
+    if (n >= 2 && h > 4.3 && rand() < 0.22) {
+      const [px, , pz] = at(-F.len / 2 + F.len / n, 0, 0.35);
+      k.solid.box(px, h - 0.35, pz, 0.03, 0.4, 0.03, '#3a3632');
+      parol(k, px, h - 1.0, pz, F.ry, PAROL[Math.floor(rand() * PAROL.length)], 0.6, rand);
+    }
+    // Christmas lights along the eaves of about half the facades (clean, not on every house).
+    if (rand() < 0.5) continue;
     const bulbs = Math.floor(F.len / 0.45);
     const palette = rand() < 0.5 ? BULB : ['#ffd27a', '#fff4d6'];
     for (let i = 0; i <= bulbs; i++) {
@@ -376,6 +394,7 @@ function house(k: StreetBuild, u: Unit, rand: () => number): void {
 }
 
 const SMALL_STAR = starGeometry(0.32, 0.05);
+const WREATH = new THREE.TorusGeometry(0.2, 0.06, 4, 12);
 const PAROL_STAR = starGeometry(0.55, 0.08);
 const PAROL_RING = new THREE.TorusGeometry(0.62, 0.035, 4, 24);
 const CYL = new THREE.CylinderGeometry(1, 1, 1, 10);
@@ -389,7 +408,7 @@ function parol(k: StreetBuild, x: number, y: number, z: number, ry: number, colo
   const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0));
   const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(scale, scale, scale));
   k.glow.add(PAROL_STAR, m, color);
-  if (rand() < 0.5) k.glow.add(PAROL_RING, m, '#fff2c0');
+  rand(); // (the ring parols were dropped: owner, 2 Dec 2026, too much hanging clutter)
   const right = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
   for (const t of [-0.18, 0, 0.18]) {
     const len = (t === 0 ? 0.9 : 0.7) * scale;
@@ -428,31 +447,22 @@ function strand(k: StreetBuild, a: THREE.Vector3, b: THREE.Vector3, sag: number,
 }
 
 function overhead(k: StreetBuild, rand: () => number): void {
-  // Cross-street wires every ~7 m along the three main streets, anchored on the houses either side.
+  // A few cross-street light strands along the three main streets (owner, 2 Dec 2026: "reduce the hanging clutter"):
+  // one every ~16 m, one parol each on every other strand, no drop columns and no zig-zag strands. The utility poles'
+  // wires carry the rest of the overhead look.
   for (const r of layout.routes) {
+    let n = 0;
     for (let s = 0; s < r.points.length - 1; s++) {
       const [x0, z0] = r.points[s], [x1, z1] = r.points[s + 1];
       const len = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / len, uz = (z1 - z0) / len;
-      for (let d = 5; d < len - 3; d += 7) {
+      for (let d = 7; d < len - 4; d += 16) {
         const px = x0 + ux * d, pz = z0 + uz * d;
-        if (Math.hypot(px - layout.bases.A.x, pz - layout.bases.A.z) < 7 || Math.hypot(px - layout.bases.B.x, pz - layout.bases.B.z) < 7 || Math.hypot(px - layout.bases.C.x, pz - layout.bases.C.z) < 7) continue;
+        if (TEAM_SLOTS.some((t) => Math.hypot(px - layout.bases[t].x, pz - layout.bases[t].z) < 8)) continue;
+        if (k.poles.some((p) => Math.hypot(p.x - px, p.z - pz) < 4.5)) continue; // a pole's wires already cross here
         const L = rayToHouse(px, pz, -uz, ux, 16), R = rayToHouse(px, pz, uz, -ux, 16);
         if (!L || !R) continue;
-        const ya = 5.6 + rand() * 0.8, yb = 5.6 + rand() * 0.8;
-        strand(k, new THREE.Vector3(L.x, ya, L.z), new THREE.Vector3(R.x, yb, R.z), 0.6 + rand() * 0.5, rand, { parols: 2 + Math.floor(rand() * 2), drops: rand() < 0.6 });
-      }
-    }
-  }
-  // Long zig-zag strands along each street (photo 3: lanterns strung above the lane).
-  for (const r of layout.routes) {
-    for (let s = 0; s < r.points.length - 1; s++) {
-      const [x0, z0] = r.points[s], [x1, z1] = r.points[s + 1];
-      const len = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / len, uz = (z1 - z0) / len;
-      for (let d = 2; d < len - 6; d += 9) {
-        const off = (d / 9) % 2 ? 2.2 : -2.2;
-        const a = new THREE.Vector3(x0 + ux * d - uz * off, 6.6, z0 + uz * d + ux * off);
-        const b = new THREE.Vector3(x0 + ux * (d + 9) + uz * off, 6.6, z0 + uz * (d + 9) - ux * off);
-        strand(k, a, b, 0.5, rand, { palette: ['#fff4d6', '#ffd27a'], parols: rand() < 0.5 ? 1 : 0 });
+        const ya = 5.6 + rand() * 0.6, yb = 5.6 + rand() * 0.6;
+        strand(k, new THREE.Vector3(L.x, ya, L.z), new THREE.Vector3(R.x, yb, R.z), 0.6 + rand() * 0.4, rand, { parols: n++ % 2 ? 0 : 1 });
       }
     }
   }
@@ -509,8 +519,8 @@ function plaza(k: StreetBuild, rand: () => number): void {
     k.solid.add(SPHERE, new THREE.Matrix4().compose(new THREE.Vector3(tx + Math.cos(a) * rr, y, tz + Math.sin(a) * rr), new THREE.Quaternion(), new THREE.Vector3(0.14, 0.14, 0.14)), ['#c9302c', '#e8b923', '#2f6fb3', '#c0c0c0', '#b23a8a'][i % 5]);
   }
   // little parols hung all over the tree
-  for (let i = 0; i < 28; i++) {
-    const y = 2.0 + (i / 28) * 6.2, rr = radiusAt(y) + 0.12, a = i * 2.4;
+  for (let i = 0; i < 14; i++) {
+    const y = 2.0 + (i / 14) * 6.2, rr = radiusAt(y) + 0.12, a = i * 2.4;
     const col = PAROL[i % PAROL.length];
     k.glow.add(SMALL_STAR, new THREE.Matrix4().compose(new THREE.Vector3(tx + Math.cos(a) * rr, y, tz + Math.sin(a) * rr), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -a + Math.PI / 2, 0)), new THREE.Vector3(0.85, 0.85, 0.85)), col);
     k.halos.add(tx + Math.cos(a) * rr, y, tz + Math.sin(a) * rr, col, 1.3);
@@ -527,12 +537,12 @@ function plaza(k: StreetBuild, rand: () => number): void {
     present(k, tx + Math.cos(a) * R * 0.88, 0.56 + h / 2, tz + Math.sin(a) * R * 0.88, sz, h, rand(), rand);
   }
   // Strands from under the star fanning out to every house around the plaza (the canopy over the plaza).
-  for (let i = 0; i < 18; i++) {
-    const a = (i / 18) * Math.PI * 2 + 0.1;
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + 0.35;
     const hit = rayToHouse(tx, tz, Math.cos(a), Math.sin(a), 30);
     if (!hit || hit.d < 6) continue;
-    const from = TREE_TOP.clone().add(new THREE.Vector3(Math.cos(a) * 0.5, -0.3 * (i % 3), Math.sin(a) * 0.5));
-    strand(k, from, new THREE.Vector3(hit.x, 5.2 + rand() * 0.8, hit.z), 0.8 + hit.d * 0.035, rand, { parols: hit.d > 9 ? 2 : 1, drops: i % 2 === 0 });
+    const from = TREE_TOP.clone().add(new THREE.Vector3(Math.cos(a) * 0.5, -0.3 * (i % 2), Math.sin(a) * 0.5));
+    strand(k, from, new THREE.Vector3(hit.x, 5.2 + rand() * 0.8, hit.z), 0.8 + hit.d * 0.035, rand, { parols: i % 2 ? 0 : 1 });
   }
   // flush ground lights tracing the plaza's edge, and a warm ring of light on the paving
   for (let i = 0; i < 40; i++) {
@@ -553,55 +563,49 @@ function plaza(k: StreetBuild, rand: () => number): void {
 
 export interface PoleInfo { x: number; z: number; ry: number; out: [number, number] }
 
-function utilityPoles(k: StreetBuild, rand: () => number): PoleInfo[] {
-  const all: PoleInfo[] = [];
-  const nearBase = (x: number, z: number) => TEAM_SLOTS.some((t) => Math.hypot(x - layout.bases[t].x, z - layout.bases[t].z) < 6.5);
-  for (const r of layout.routes) {
-    // one side per street (alternating by street), stations every 12.5 m along the whole route
-    const pts = r.points;
-    const segs: { x0: number; z0: number; ux: number; uz: number; len: number; at: number }[] = [];
-    let total = 0;
-    for (let s = 0; s < pts.length - 1; s++) {
-      const len = Math.hypot(pts[s + 1][0] - pts[s][0], pts[s + 1][1] - pts[s][1]);
-      segs.push({ x0: pts[s][0], z0: pts[s][1], ux: (pts[s + 1][0] - pts[s][0]) / len, uz: (pts[s + 1][1] - pts[s][1]) / len, len, at: total });
-      total += len;
-    }
-    const chain: PoleInfo[] = [];
-    for (let d = 6; d < total - 4; d += 12.5) {
-      const sg = segs.find((g) => d >= g.at && d < g.at + g.len) ?? segs[segs.length - 1];
-      const px = sg.x0 + sg.ux * (d - sg.at), pz = sg.z0 + sg.uz * (d - sg.at);
-      if (nearBase(px, pz)) continue;
-      // the side towards the plaza first (inside the triangle of streets), the other side if it has no house
-      const nx = -sg.uz, nz = sg.ux, toPlaza = nx * -px + nz * -pz > 0 ? 1 : -1;
-      let hit = null as ReturnType<typeof rayToHouse>, side = toPlaza;
-      for (const sd of [toPlaza, -toPlaza]) { hit = rayToHouse(px, pz, nx * sd, nz * sd, 9); if (hit) { side = sd; break; } }
-      if (!hit) continue;
-      // step back out to the house front (rayToHouse stops up to 0.25 m inside), then 0.15 m in
-      const ox = -nx * side, oz = -nz * side; // outward = towards the street
-      let x = hit.x, z = hit.z;
-      for (let i = 0; i < 6 && insideSolid(x + ox * 0.05, z + oz * 0.05); i++) { x += ox * 0.05; z += oz * 0.05; }
-      x -= ox * 0.15; z -= oz * 0.15;
-      if (all.some((p) => Math.hypot(p.x - x, p.z - z) < 6)) continue;
-      const info: PoleInfo = { x, z, ry: Math.atan2(ox, oz), out: [ox, oz] };
-      pole2(k, info, chain.length, rand);
-      chain.push(info); all.push(info);
-    }
-    // power lines and telecom cables from pole to pole
-    for (let i = 0; i < chain.length - 1; i++) span(k, chain[i], chain[i + 1], rand);
-    // service drops across the street to the houses opposite
-    for (const p of chain) {
-      for (const along of [-1.6, 1.4]) {
-        const ax = p.out[1] * along, az = -p.out[0] * along; // along the street
-        const hit = rayToHouse(p.x + p.out[0] * 1 + ax, p.z + p.out[1] * 1 + az, p.out[0], p.out[1], 16);
-        if (!hit || hit.d < 3) continue;
-        cable(k, new THREE.Vector3(p.x + p.out[0] * 0.3, 7.55, p.z + p.out[1] * 0.3), new THREE.Vector3(hit.x, 4.6 + rand() * 0.6, hit.z), 0.35 + rand() * 0.3, 8);
-      }
-    }
+/** Is the straight line between two points clear of houses and the shell (sampled every 0.5 m)? */
+function clearLine(ax: number, az: number, bx: number, bz: number): boolean {
+  const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.5);
+  for (let i = 1; i < n; i++) {
+    const w = insideSolid(ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n);
+    if (w && (w.kind === 'house' || w.kind === 'shell')) return false;
   }
-  // Christmas strands from the plaza tree to the first pole of each street (and the nearest pole in every direction).
-  const fromTree = [...all].sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z)).slice(0, 6);
+  return true;
+}
+
+/**
+ * Owner, 2 Dec 2026: "the electrical pole, why is it inside the houses. It should be in the gutter corners. add this
+ * in most places instead of the decorations." The poles come from the shared layout (solid, in the gutter at the house
+ * blocks' corners and along long faces). Each one links to its nearest neighbours that it can see over the street
+ * (power lines plus the telecom bundle), drops a service cable to the house across the street, and hangs a street
+ * light out over the road.
+ */
+function utilityPoles(k: StreetBuild, rand: () => number): PoleInfo[] {
+  const all: PoleInfo[] = layout.poles.map((p) => ({ x: p.x, z: p.z, ry: Math.atan2(p.ox, p.oz), out: [p.ox, p.oz] as [number, number] }));
+  all.forEach((p, i) => pole2(k, p, i, rand));
+  // wires: each pole to its two nearest visible neighbours within 17 m (no duplicates)
+  const linked = new Set<string>();
+  all.forEach((p, i) => {
+    const near = all.map((q, j) => ({ j, d: Math.hypot(q.x - p.x, q.z - p.z) }))
+      .filter((o) => o.j !== i && o.d < 17 && clearLine(p.x, p.z, all[o.j].x, all[o.j].z))
+      .sort((m, n) => m.d - n.d).slice(0, 2);
+    for (const { j } of near) {
+      const key = i < j ? `${i}:${j}` : `${j}:${i}`;
+      if (linked.has(key)) continue;
+      linked.add(key);
+      span(k, p, all[j], rand);
+    }
+  });
+  // one service drop per pole to the house across the street
+  for (const p of all) {
+    const hit = rayToHouse(p.x + p.out[0], p.z + p.out[1], p.out[0], p.out[1], 14);
+    if (!hit || hit.d < 3) continue;
+    cable(k, new THREE.Vector3(p.x + p.out[0] * 0.3, 7.55, p.z + p.out[1] * 0.3), new THREE.Vector3(hit.x, 4.6 + rand() * 0.6, hit.z), 0.35 + rand() * 0.3, 8);
+  }
+  // Christmas strands from the plaza tree to the four nearest poles (the tree stays the centre of the lights)
+  const fromTree = [...all].sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z)).slice(0, 4);
   for (const p of fromTree) {
-    strand(k, TREE_TOP.clone(), new THREE.Vector3(p.x + p.out[0] * 0.3, 6.4, p.z + p.out[1] * 0.3), 1.4, rand, { parols: 2, palette: ['#fff4d6', '#ffd27a', '#ff6b6b'] });
+    strand(k, TREE_TOP.clone(), new THREE.Vector3(p.x, 6.4, p.z), 1.4, rand, { parols: 1, palette: ['#fff4d6', '#ffd27a', '#ff6b6b'] });
   }
   return all;
 }
@@ -653,7 +657,7 @@ function pole2(k: StreetBuild, p: PoleInfo, i: number, rand: () => number): void
     k.solid.add(CYL, new THREE.Matrix4().compose(new THREE.Vector3(x - oz * 0.35 + ox * 0.1, 7.43, z + ox * 0.35 + oz * 0.1), new THREE.Quaternion(), new THREE.Vector3(0.32, 0.06, 0.32)), '#5f666a');
   }
   // street light: an arm reaching out over the road, a cobra-head lamp with a warm sodium glow
-  const L = 2.4, ay = 7.1;
+  const L = 2.0, ay = 7.1;
   k.solid.box(x + ox * L / 2, ay, z + oz * L / 2, 0.08, 0.08, L, '#6b6a66', ry);
   k.solid.box(x + ox * 0.45, ay - 0.35, z + oz * 0.45, 0.06, 0.8, 0.06, '#6b6a66', ry, -0.6);
   const hx = x + ox * (L + 0.2), hz = z + oz * (L + 0.2);
@@ -661,8 +665,8 @@ function pole2(k: StreetBuild, p: PoleInfo, i: number, rand: () => number): void
   k.glow.box(hx, ay - 0.11, hz, 0.26, 0.04, 0.5, '#ffd08a', ry);
   k.halos.add(hx, ay - 0.2, hz, '#ffb45a', 3.4);
   k.pools.push({ x: hx + ox * 0.4, z: hz + oz * 0.4, r: 4.4, color: '#ffb257' });
-  // a parol hung on the pole under the light (it is Christmas)
-  if (rand() < 0.7) {
+  // a parol hung on some poles under the light (it is Christmas, but keep it clean)
+  if (rand() < 0.3) {
     const col = PAROL[Math.floor(rand() * PAROL.length)];
     k.glow.add(PAROL_STAR, new THREE.Matrix4().compose(new THREE.Vector3(x + ox * 0.28, 4.6, z + oz * 0.28), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(0.75, 0.75, 0.75)), col);
     k.halos.add(x + ox * 0.28, 4.6, z + oz * 0.28, col, 2.2);
@@ -933,54 +937,8 @@ function hoop(k: StreetBuild, cx: number, cz: number): void {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// More lights (decision 050, the owner's reference photos): light-wrapped poles with stacked parols along the
-// streets, Maligayang Pasko banners across the streets near the plaza, chalk piko squares where kids play.
-
-function lightPoles(k: StreetBuild, rand: () => number): void {
-  const placed: [number, number][] = k.poles.map((p) => [p.x, p.z]); // keep clear of the utility poles (decision 055)
-  for (const w of layout.walls) {
-    if (w.kind !== 'house') continue;
-    const faces: { f: 'n' | 's' | 'w' | 'e'; a: [number, number]; b: [number, number]; nx: number; nz: number }[] = [
-      { f: 'n', a: [w.minX, w.minZ], b: [w.maxX, w.minZ], nx: 0, nz: -1 },
-      { f: 's', a: [w.minX, w.maxZ], b: [w.maxX, w.maxZ], nx: 0, nz: 1 },
-      { f: 'w', a: [w.minX, w.minZ], b: [w.minX, w.maxZ], nx: -1, nz: 0 },
-      { f: 'e', a: [w.maxX, w.minZ], b: [w.maxX, w.maxZ], nx: 1, nz: 0 },
-    ];
-    for (const F of faces) {
-      if (isShellEdge(w, F.f)) continue;
-      const L = Math.hypot(F.b[0] - F.a[0], F.b[1] - F.a[1]);
-      for (let d = 2.5; d < L - 1.5; d += 12) {
-        const t = d / L;
-        // the pole stands just inside the house box, so it never adds collision
-        const x = F.a[0] + (F.b[0] - F.a[0]) * t - F.nx * 0.12, z = F.a[1] + (F.b[1] - F.a[1]) * t - F.nz * 0.12;
-        if (insideSolid(x + F.nx * 1.6, z + F.nz * 1.6) || placed.some(([px, pz]) => Math.hypot(px - x, pz - z) < 7)) continue;
-        placed.push([x, z]);
-        pole(k, x, z, Math.atan2(F.nx, F.nz), rand);
-      }
-    }
-  }
-}
-
-function pole(k: StreetBuild, x: number, z: number, ry: number, rand: () => number): void {
-  const H = 7.2 + rand() * 0.8;
-  k.solid.box(x, H / 2, z, 0.2, H, 0.2, '#6b6a66');
-  k.solid.box(x, H - 0.5, z, 1.4, 0.1, 0.1, '#55534f', ry + Math.PI / 2);
-  const warm = rand() < 0.5;
-  const pal = warm ? ['#fff1cf', '#ffd27a'] : BULB;
-  for (let i = 0; i < 44; i++) {
-    const f = i / 44, a = f * Math.PI * 2 * 9;
-    k.bulbs.add(x + Math.cos(a) * 0.17, 0.4 + f * (H - 1.2), z + Math.sin(a) * 0.17, pal[i % pal.length], 0.15);
-  }
-  const n = 2 + Math.floor(rand() * 2);
-  for (let s = 0; s < n; s++) {
-    const col = PAROL[Math.floor(rand() * PAROL.length)];
-    const y = H + 0.55 + s * 0.95;
-    k.glow.add(PAROL_STAR, new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(0.8, 0.8, 0.8)), col);
-    k.halos.add(x, y, z, col, 2.4);
-  }
-  k.solid.box(x, H + 0.4 + n * 0.5, z, 0.05, n * 1.0, 0.05, '#55534f');
-  k.pools.push({ x: x + Math.sin(ry) * 1.2, z: z + Math.cos(ry) * 1.2, r: 2.4, color: warm ? '#ffd28a' : '#d8b0ff' });
-}
+// More lights (decision 050, the owner's reference photos; the light-wrapped poles gave way to the utility poles on
+// 2 Dec 2026): Maligayang Pasko banners across the streets near the plaza, chalk piko squares where kids play.
 
 function banners(k: StreetBuild): void {
   for (const r of layout.routes) {
@@ -1186,7 +1144,6 @@ export function buildStreet(opts: { colors?: Record<TeamSlot, string> } = {}): S
   plaza(k, rand);
   k.poles = utilityPoles(k, rand);
   overhead(k, rand);
-  lightPoles(k, rand);
   banners(k);
   groundArt(k);
   bakeLight(k);

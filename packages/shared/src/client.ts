@@ -77,7 +77,7 @@ export class RoomClient {
   teams: TeamsView | null = null;
   /** The last request the server refused after joining (e.g. a team rule), with its local receive time (ms). */
   lastError: { code: string; message: string; at: number } | null = null;
-  readonly events: { kind: 'spotted' | 'finished' | 'collision' | 'captured'; id: string; at: number; roundT: number; other?: string }[] = [];
+  readonly events: { kind: 'spotted' | 'finished' | 'collision' | 'captured' | 'hazard'; id: string; at: number; roundT: number; other?: string }[] = [];
   private ws: WebSocket;
   private closeHandlers: ((code: number, reason: string) => void)[] = [];
   private snapHandlers: (() => void)[] = [];

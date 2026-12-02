@@ -9,7 +9,7 @@ import {
   SIM_HZ, SNAPSHOT_MS, botInput, botNames, downLeft, encodeRow, getStage, insideRect, makeBot, matchOrder, newRoundPlayer, obstacleGapRows,
   resetBot, resolvePlayerContacts, sanitizeInput, segmentAt, HuntEngine, huntSenses, huntBotInput, CLOSE as CLOSE_CODES,
   type StageEngine, type HuntBody, type SnapRow,
-  EMOTES, dealColorway, sanitizePlayerKey, greenTime, obstacleWalls, resolveObstacles, sanitizeName, step,
+  EMOTES, dealColorway, sanitizePlayerKey, greenTime, obstacleWalls, resolveHazards, resolveObstacles, sanitizeName, step,
   type BotBrain, type ClientMessage, type GapRow, type MatchState, type Rect, type ResolvedObstacles, type RosterEntry, type RoundEvents, type RoundPlayer, type RoundState,
   type ServerMessage, type StageGeometry, type StartRequestOptions,
   AGAWAN_STAGE_ID, TeamBook, type TeamAction, type TeamResult,
@@ -71,6 +71,8 @@ export class TrialRoom extends DurableObject<Env> {
   private geo: StageGeometry = getStage(DEFAULT_STAGE_ID).geometry;
   private obstacles: ResolvedObstacles | null = resolveObstacles(this.geo);
   private gapRows: GapRow[] = obstacleGapRows(this.obstacles, this.geo);
+  /** Green time at the previous tick (decision 056: hazards hit only while they move). */
+  private lastGt = 0;
   private engine: StageEngine = new RoundEngine(this.geo);
   /** Team roster of the stage being played (player id -> team), for the team championship. */
   private stageRoster: Record<string, TeamSlot> = {};
@@ -813,6 +815,10 @@ export class TrialRoom extends DurableObject<Env> {
       : h ? (a: string, b: string) => h.isHunter(a) === h.isHunter(b)
       : undefined;
     const knocks = racing.length > 1 ? resolvePlayerContacts(racing, this.elapsed, walls, friendly) : [];
+    // Decision 056: Stage 01's sweepers and hammers knock down racing players they hit, on green time only.
+    const hazardHits = e.phase === 'active' && this.obstaclesActive() && this.obstacles && gt > this.lastGt
+      ? resolveHazards(this.obstacles, this.lastGt, gt, racing, this.elapsed, walls) : [];
+    this.lastGt = gt;
     const at = Math.round((this.elapsed - e.goTime) * 1000) / 1000;
     this.broadcastRoundEvents(moveEv);
     if (ag) for (const x of ag.drainEvents()) {
@@ -825,6 +831,10 @@ export class TrialRoom extends DurableObject<Env> {
     }
     for (const k of knocks) {
       this.broadcast({ t: 'event', kind: 'collision', id: k.a, other: k.b, at });
+      this.stats.knockdowns++;
+    }
+    for (const x of hazardHits) {
+      this.broadcast({ t: 'event', kind: 'hazard', id: x.id, other: x.kind, at });
       this.stats.knockdowns++;
     }
     // Player-side movement (decision 054): when the room itself moved a player (a new stage, a respawn, a capture,

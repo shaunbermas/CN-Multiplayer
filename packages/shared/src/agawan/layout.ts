@@ -18,7 +18,9 @@ import { AGAWAN } from './config.ts';
 
 export type AgawanWallKind = 'shell' | 'house' | 'fence' | 'barrier' | 'crate' | 'jeepney' | 'tricycle' | 'kiosk' | 'cart' | 'planter' | 'bench' | 'stall' | 'tree'
   // Base decor (decision 050): gift piles, a fenced garden, a playground (swing, slide, seesaw) and a basketball hoop.
-  | 'gifts' | 'garden' | 'swing' | 'slide' | 'seesaw' | 'hoop';
+  | 'gifts' | 'garden' | 'swing' | 'slide' | 'seesaw' | 'hoop'
+  // Concrete utility poles in the gutter corners (owner, 2 Dec 2026).
+  | 'pole';
 
 export interface AgawanWall extends Rect {
   kind: AgawanWallKind;
@@ -48,6 +50,13 @@ export interface AgawanPen {
   gate: { x: number; z: number };
 }
 
+/**
+ * A concrete utility pole (owner, 2 Dec 2026: "It should be in the gutter corners"). It stands in the gutter at a
+ * house block's corner (or along a long block face), with a small solid footprint; (ox, oz) points out to the street,
+ * where its street light reaches.
+ */
+export interface AgawanPole { id: string; x: number; z: number; ox: number; oz: number }
+
 /** Decorative, non-colliding landmarks (the plaza tree). */
 export interface AgawanDeco { kind: 'tree'; x: number; z: number }
 
@@ -57,6 +66,7 @@ export interface AgawanLayout {
   pens: Record<TeamSlot, AgawanPen>;
   plaza: Rect;
   deco: AgawanDeco[];
+  poles: AgawanPole[];
   /** The pack's main routes in game coordinates (for fairness tests and bots). */
   routes: { id: 'A_B' | 'A_C' | 'B_C'; points: [number, number][] }[];
   /** Seats for late joiners (outside the block). */
@@ -66,8 +76,12 @@ export interface AgawanLayout {
 
 const HEIGHT: Record<AgawanWallKind, number> = {
   shell: 6, house: 5, fence: 1.2, barrier: 0.9, crate: 1.4, jeepney: 2.4, tricycle: 1.6, kiosk: 2.4, cart: 1.2, planter: 0.7, bench: 0.5, stall: 2.2, tree: 6,
-  gifts: 1.2, garden: 1.0, swing: 2.2, slide: 2.0, seesaw: 0.6, hoop: 3.0,
+  gifts: 1.2, garden: 1.0, swing: 2.2, slide: 2.0, seesaw: 0.6, hoop: 3.0, pole: 9.1,
 };
+
+/** Gutter centre line, measured out from a house face (matches the client's gutter strip: 0.9 m kerb + 0.21 m). */
+export const GUTTER_OFFSET = 1.1;
+const POLE_HALF = 0.2;
 
 /** Pack coordinates (origin south-west, Z north) to game coordinates. */
 export const fromPack = (x: number, z: number): [number, number] => [x - 48, 40 - z];
@@ -194,6 +208,9 @@ export function buildAgawanLayout(): AgawanLayout {
   };
   const bases: Record<TeamSlot, AgawanBase> = { A: mk('A', Ax, Az, 1), B: mk('B', Bx, Bz, 11), C: mk('C', Cx, Cz, 21) };
 
+  const poles = placePoles(walls, bases, pens);
+  for (const p of poles) W(box('pole', p.x - POLE_HALF, p.x + POLE_HALF, p.z - POLE_HALF, p.z + POLE_HALF, p.id));
+
   const routes: AgawanLayout['routes'] = [
     { id: 'A_B', points: [[48, 68], [35, 53], [25, 39], [16, 12]].map(([x, z]) => fromPack(x, z)) },
     { id: 'A_C', points: [[48, 68], [61, 53], [71, 39], [80, 12]].map(([x, z]) => fromPack(x, z)) },
@@ -205,9 +222,55 @@ export function buildAgawanLayout(): AgawanLayout {
     walls, bases, pens,
     plaza: { id: 'S02A_PLAZA', minX: -8, maxX: 8, minZ: -8, maxZ: 8 },
     deco: [{ kind: 'tree', x: 0, z: 0 }],
-    routes, benches,
+    poles, routes, benches,
     bounds: { id: 'S02A_BOUNDS', minX: X0, maxX: X1, minZ: Z0, maxZ: Z1 },
   };
+}
+
+/**
+ * Utility poles in the gutter corners: one at every open corner of a house block (diagonally out from the corner, on
+ * the gutter line) and more along long block faces, about 13 m apart. A spot is skipped when the pole would narrow a
+ * side alley (anything else within 2.4 m), or stand near a base, a pen or the plaza. Deterministic.
+ */
+function placePoles(walls: AgawanWall[], bases: Record<TeamSlot, AgawanBase>, pens: Record<TeamSlot, AgawanPen>): AgawanPole[] {
+  const X0 = -48, X1 = 48, Z0 = -40, Z1 = 40, e = GUTTER_OFFSET;
+  const houses = walls.filter((w) => w.kind === 'house');
+  const shellEdge = (w: Rect, f: 'n' | 's' | 'w' | 'e') =>
+    (f === 'w' && w.minX <= X0 + 0.01) || (f === 'e' && w.maxX >= X1 - 0.01) || (f === 'n' && w.minZ <= Z0 + 0.01) || (f === 's' && w.maxZ >= Z1 - 0.01);
+  const rectDist = (w: Rect, x: number, z: number) => Math.hypot(x - Math.max(w.minX, Math.min(x, w.maxX)), z - Math.max(w.minZ, Math.min(z, w.maxZ)));
+  const cand: { x: number; z: number; ox: number; oz: number; own: AgawanWall }[] = [];
+  for (const h of houses) {
+    const open = { n: !shellEdge(h, 'n'), s: !shellEdge(h, 's'), w: !shellEdge(h, 'w'), e: !shellEdge(h, 'e') };
+    const corner = (cx: number, cz: number, sx: number, sz: number, a: boolean, b: boolean) => {
+      if (a && b) cand.push({ x: cx + sx * e, z: cz + sz * e, ox: sx * Math.SQRT1_2, oz: sz * Math.SQRT1_2, own: h });
+    };
+    corner(h.minX, h.minZ, -1, -1, open.w, open.n); corner(h.maxX, h.minZ, 1, -1, open.e, open.n);
+    corner(h.minX, h.maxZ, -1, 1, open.w, open.s); corner(h.maxX, h.maxZ, 1, 1, open.e, open.s);
+    // along long faces (between the corners), on the gutter line
+    const face = (f: 'n' | 's' | 'w' | 'e') => {
+      if (!open[f]) return;
+      const alongX = f === 'n' || f === 's', L = alongX ? h.maxX - h.minX : h.maxZ - h.minZ;
+      const n = Math.floor(L / 13);
+      for (let i = 1; i <= n; i++) {
+        const t = i / (n + 1);
+        const x = alongX ? h.minX + (h.maxX - h.minX) * t : f === 'w' ? h.minX - e : h.maxX + e;
+        const z = alongX ? (f === 'n' ? h.minZ - e : h.maxZ + e) : h.minZ + (h.maxZ - h.minZ) * t;
+        cand.push({ x, z, ox: f === 'w' ? -1 : f === 'e' ? 1 : 0, oz: f === 'n' ? -1 : f === 's' ? 1 : 0, own: h });
+      }
+    };
+    face('n'); face('s'); face('w'); face('e');
+  }
+  const out: AgawanPole[] = [];
+  for (const c of cand) {
+    if (c.x < X0 + 1 || c.x > X1 - 1 || c.z < Z0 + 1 || c.z > Z1 - 1) continue;
+    if (Math.hypot(c.x, c.z) < 10) continue; // the plaza stays open round its tree
+    if (Object.values(bases).some((b) => Math.hypot(c.x - b.x, c.z - b.z) < 9 || b.spawns.some((s) => Math.hypot(c.x - s.x, c.z - s.z) < 2))) continue;
+    if (Object.values(pens).some((p) => rectDist(p.area, c.x, c.z) < 2.5)) continue;
+    if (walls.some((w) => w !== c.own && w.kind !== 'shell' && rectDist(w, c.x, c.z) < 2.4)) continue;
+    if (out.some((p) => Math.hypot(p.x - c.x, p.z - c.z) < 7)) continue;
+    out.push({ id: `S02A_POLE_${String(out.length + 1).padStart(2, '0')}`, x: c.x, z: c.z, ox: c.ox, oz: c.oz });
+  }
+  return out;
 }
 
 /** StageGeometry view of the layout (walls, spawns, bounds) for the shared room code. */

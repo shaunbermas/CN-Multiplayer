@@ -101,7 +101,7 @@ export function AudioDirector({ room }: { room: TrialRoom }) {
           if (e.id === room.id) sfx.caught();
           else if (e.other === room.id) sfx.captureMade();
           else if (now - lastOther > 150) { sfx.spottedOther(); lastOther = now; }
-        } else if (e.kind === 'collision') {
+        } else if (e.kind === 'collision' || e.kind === 'hazard') {
           if (mine) sfx.bump(true);
           else if (now - lastOther > 150) { sfx.bump(false); lastOther = now; }
         }

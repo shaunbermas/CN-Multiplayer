@@ -62,6 +62,13 @@ export function canMove(room: TrialRoom): boolean {
   return room.round.phase === 'active' && (me.status === 'active' || me.status === 'finished');
 }
 
+/** The team colour a player's suit wears, or null outside a team stage (decision 048: teams only in Agawan Base). */
+function teamCoatOf(room: TrialRoom, id: string): string | null {
+  if ((room.round.stage || room.stage) !== AGAWAN.id) return null;
+  const team = (room.round.phase !== 'lobby' ? room.round.agawan?.teamOf?.[id] : undefined) ?? room.teams?.members[id];
+  return team ? colorOf(room, team as TeamSlot) : null;
+}
+
 function Contestant({ id, room, local, predictor }: { id: string; room: TrialRoom; local: boolean; predictor?: React.RefObject<Predictor | null> }) {
   const group = useRef<THREE.Group>(null);
   const marker = useRef<THREE.Group>(null);
@@ -77,7 +84,9 @@ function Contestant({ id, room, local, predictor }: { id: string; room: TrialRoo
     contestantInstances.set(id, inst);
     return () => { contestantInstances.delete(id); lodDist.delete(id); inst.dispose(); };
   }, [inst, id]);
-  useEffect(() => { if (inst && colorway) setColorway(inst.material, colorway); }, [inst, colorway]);
+  // Team stages (Agawan Base): the suit takes the team colour, in the team lobby and in play (owner, 2 Dec 2026).
+  const [teamCoat, setTeamCoat] = useState<string | null>(null);
+  useEffect(() => { if (inst && colorway) setColorway(inst.material, colorway, teamCoat); }, [inst, colorway, teamCoat]);
   // Decision 054: the ice a caught contestant is held in (Stage 01), seeded by the player id so everyone sees the same.
   const ice = useMemo(() => new IceShell([...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)), [id]);
   const anim = useRef({ speed: 0, vx: 0, vz: 0, face: p0?.yaw ?? 0, lastX: p0?.x ?? 0, lastZ: p0?.z ?? 0, fall: 0, emoteAt: Date.now(), stepDist: 0, side: 1, audioDist: 0, turn: 0, animDt: 0, animN: 0, animStatus: p0?.status ?? 'active' });
@@ -88,6 +97,8 @@ function Contestant({ id, room, local, predictor }: { id: string; room: TrialRoo
     if (!g || !p) return;
     if (p.status !== status) setStatus(p.status);
     if (p.colorway !== colorway) setColorwayState(p.colorway);
+    const tc = teamCoatOf(room, id);
+    if (tc !== teamCoat) setTeamCoat(tc);
     const spotted = p.status === 'spotted' || p.status === 'captured';
     // The Hunt snapshots leave out players you cannot see (walls, hiding places): their model is hidden too.
     g.visible = (p.seen || local) && !(status === 'waiting' && local) && !(local && room.hunt?.hide)
