@@ -1,7 +1,7 @@
 {
   "result": "PASS",
   "errors": [],
-  "date": "2026-12-02T16:22:43.520Z",
+  "date": "2026-12-02T18:22:51.079Z",
   "seed": 12345,
   "round_s": 25,
   "first_red_s": 5.47,
@@ -69,12 +69,12 @@
       "players": 3
     },
     "names_sample": [
-      "Orbit",
-      "Pebble",
       "Comet",
-      "Dash",
-      "Nova",
-      "Yarrow"
+      "Vesper",
+      "Echo",
+      "Marble",
+      "Pebble",
+      "Saffron"
     ]
   }
 }

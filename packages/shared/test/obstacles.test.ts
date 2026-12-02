@@ -1,27 +1,33 @@
 // Stage 1.5 obstacle twist (Prompt 05): fairness, clearance, safety on red, and authoritative collision.
 import { describe, expect, it } from 'vitest';
 import {
-  MOVEMENT, SIM_DT, STAGE01_OBSTACLES, buildSchedule, gateRect, getStage, greenTime, hammerX, obstacleWalls, resolveHazards, resolveObstacles, step, sweeperAngle, type Rect,
+  MOVEMENT, SIM_DT, STAGE01_OBSTACLES, buildSchedule, gateRect, getStage, greenTime, obstacleWalls, resolveHazards, resolveObstacles, step, type Rect,
 } from '../src/index.ts';
 
 const geo = getStage('STAGE_01_RED_LIGHT').geometry;
 const o = resolveObstacles(geo);
 const overlaps = (a: Rect, b: Rect) => a.minX < b.maxX && b.minX < a.maxX && a.minZ < b.maxZ && b.minZ < a.maxZ;
 const rows = () => {
-  const byZ = new Map<number, Rect[]>();
-  for (const r of o.barricades) { const z = +((r.minZ + r.maxZ) / 2).toFixed(3); if (!byZ.has(z)) byZ.set(z, []); byZ.get(z)!.push(r); }
-  return [...byZ.entries()].sort((a, b) => b[0] - a[0]);
+  const byRow = new Map<number, Rect[]>();
+  for (const r of o.barricades) { if (!byRow.has(r.row)) byRow.set(r.row, []); byRow.get(r.row)!.push(r); }
+  return [...byRow.entries()].sort((a, b) => a[0] - b[0]);
+};
+/** Gaps of a row along X (the pieces' x-extents, whatever their z). */
+const gapsOf = (rs: Rect[]) => {
+  const b = geo.bounds!;
+  const sorted = [...rs].sort((a, c) => a.minX - c.minX);
+  const gaps: [number, number][] = [];
+  let x = b.minX;
+  for (const r of sorted) { if (r.minX - x > 0.01) gaps.push([x, r.minX]); x = Math.max(x, r.maxX); }
+  if (b.maxX - x > 0.01) gaps.push([x, b.maxX]);
+  return gaps;
 };
 
 describe('obstacle twist layout', () => {
-  it('dresses segments in varied kits, mirror-symmetric per row, with containers only against a fence', () => {
-    const b = geo.bounds!, cx = o.gate.centreX;
+  it('dresses pieces in varied kits, with containers only against a fence', () => {
+    const b = geo.bounds!;
     expect(new Set(o.barricades.map((r) => r.kit)).size).toBeGreaterThanOrEqual(6);
-    for (const r of o.barricades) {
-      const twin = o.barricades.find((q) => Math.abs((q.minZ + q.maxZ) / 2 - (r.minZ + r.maxZ) / 2) < 1e-6 && Math.abs((cx - q.maxX) - (r.minX - cx)) < 1e-6);
-      expect(twin?.kit).toBe(r.kit);
-      if (r.kit === 'container') expect(r.minX <= b.minX + 0.01 || r.maxX >= b.maxX - 0.01).toBe(true);
-    }
+    for (const r of o.barricades) if (r.kit === 'container') expect(r.minX <= b.minX + 0.01 || r.maxX >= b.maxX - 0.01).toBe(true);
   });
 
   it('builds four barricade rows between the start and finish lines, inside the fence', () => {
@@ -45,24 +51,33 @@ describe('obstacle twist layout', () => {
     }
   });
 
-  it('is mirror-symmetric about the course centre, so no lane has an advantage', () => {
+  it('looks like real clutter (decision 057): rows are untidy, staggered and no longer mirror images', () => {
     const cx = o.gate.centreX;
+    let asymmetric = 0, staggered = 0;
     for (const [, rs] of rows()) {
-      const spans = rs.map((r) => [+(r.minX - cx).toFixed(3), +(r.maxX - cx).toFixed(3)]).sort((a, b) => a[0] - b[0]);
-      const mirrored = rs.map((r) => [+(cx - r.maxX).toFixed(3), +(cx - r.minX).toFixed(3)]).sort((a, b) => a[0] - b[0]);
-      expect(mirrored).toEqual(spans);
+      const spans = rs.map((r) => +(r.minX - cx).toFixed(2)).sort((a, b) => a - b);
+      const mirrored = rs.map((r) => +(cx - r.maxX).toFixed(2)).sort((a, b) => a - b);
+      if (JSON.stringify(spans) !== JSON.stringify(mirrored)) asymmetric++;
+      const zs = rs.map((r) => (r.minZ + r.maxZ) / 2);
+      if (Math.max(...zs) - Math.min(...zs) > 0.5) staggered++;
+      // staggered pieces still touch end to end: nobody slips between two pieces of a row
+      const sorted = [...rs].sort((a, b) => a.minX - b.minX);
+      for (let i = 1; i < sorted.length; i++) {
+        const A = sorted[i - 1], B = sorted[i];
+        if (B.minX - A.maxX >= 1) continue; // a real gap
+        expect(B.minX).toBeLessThanOrEqual(A.maxX + 1e-6);                         // overlap along the row
+        expect(Math.min(A.maxZ, B.maxZ) - Math.max(A.minZ, B.minZ)).toBeGreaterThan(0.1); // and along the course
+      }
     }
+    expect(asymmetric).toBe(rows().length);
+    expect(staggered).toBeGreaterThanOrEqual(rows().length - 1);
   });
 
   it('keeps every gap at least 6 m wide (over 8 capsules abreast), with no sliver at the fence, and every lane within 10 m of a gap', () => {
     const b = geo.bounds!;
     expect(6 / (2 * MOVEMENT.capsuleRadius)).toBeGreaterThan(8);
     for (const [, rs] of rows()) {
-      const sorted = [...rs].sort((a, c) => a.minX - c.minX);
-      const gaps: [number, number][] = [];
-      let x = b.minX;
-      for (const r of sorted) { if (r.minX - x > 0.01) gaps.push([x, r.minX]); x = r.maxX; }
-      if (b.maxX - x > 0.01) gaps.push([x, b.maxX]);
+      const gaps = gapsOf(rs);
       for (const [g0, g1] of gaps) expect(g1 - g0).toBeGreaterThanOrEqual(6 - 1e-6);
       for (let lane = b.minX + 0.5; lane < b.maxX - 0.5; lane += 0.5) {
         const nearest = Math.min(...gaps.map(([g0, g1]) => Math.max(0, g0 - lane, lane - g1) + 0));
@@ -106,12 +121,13 @@ describe('collision (the same step the server runs)', () => {
 
   it('lets a player through a gap', () => {
     const blocked = o.barricades.find((r) => r.minX < o.gate.centreX && r.maxX > o.gate.centreX)!;
-    const rowZ = (blocked.minZ + blocked.maxZ) / 2;
-    const half = (geo.bounds!.maxX - geo.bounds!.minX) / 2;
-    let s = { x: o.gate.centreX + 0.31 * half, z: blocked.maxZ + 3, vx: 0, vz: 0 };
+    const rs = o.barricades.filter((r) => r.row === blocked.row);
+    const rowZ = Math.min(...rs.map((r) => r.minZ));
+    const [g0, g1] = gapsOf(rs).sort((a, b) => Math.abs((a[0] + a[1]) / 2 - blocked.maxX) - Math.abs((b[0] + b[1]) / 2 - blocked.maxX))[0];
+    let s = { x: (g0 + g1) / 2, z: Math.max(...rs.map((r) => r.maxZ)) + 3, vx: 0, vz: 0 };
     const walls = [...geo.walls, ...obstacleWalls(o, 0)];
     for (let i = 0; i < 90; i++) s = step(s, { mx: 0, mz: -1 }, SIM_DT, walls);
-    expect(s.z).toBeLessThan(rowZ - 2);
+    expect(s.z).toBeLessThan(rowZ - 1);
   });
 });
 
@@ -121,23 +137,15 @@ describe('knock-down hazards (decision 056)', () => {
   const body = (x: number, z: number) => ({ id: 'p', x, z, vx: 0, vz: 0, downUntil: 0, immuneUntil: 0 });
   const walls = () => [...geo.walls, ...obstacleWalls(o, 0)];
 
-  it('has three sweepers and four hammers, mirror-symmetric about the centre line', () => {
-    const cx = o.gate.centreX;
+  it('has three sweepers and four hammers, spread unevenly across the course (decision 057)', () => {
+    const b = geo.bounds!;
     expect(o.sweepers).toHaveLength(3);
     expect(o.hammers).toHaveLength(4);
-    for (const s of o.sweepers) {
-      const twin = o.sweepers.find((q) => Math.abs((q.x - cx) + (s.x - cx)) < 1e-6)!;
-      if (twin === s) continue; // the centre sweeper sits on the centre line
-      for (const gt of [0.3, 1.1, 2.9]) {
-        const a = sweeperAngle(s, gt), b = sweeperAngle(twin, gt);
-        expect(Math.cos(a) + Math.cos(b)).toBeCloseTo(0, 6); // mirrored in X
-        expect(Math.sin(a) - Math.sin(b)).toBeCloseTo(0, 6);
-      }
-    }
-    for (const h of o.hammers) {
-      const twin = o.hammers.find((q) => Math.abs((q.x - cx) + (h.x - cx)) < 1e-6)!;
-      for (const gt of [0.4, 1.7]) expect((hammerX(h, gt) - cx) + (hammerX(twin, gt) - cx)).toBeCloseTo(0, 6);
-    }
+    for (const h of [...o.sweepers, ...o.hammers]) { expect(h.x).toBeGreaterThan(b.minX); expect(h.x).toBeLessThan(b.maxX); }
+    expect(new Set(o.sweepers.map((s) => s.z.toFixed(2))).size).toBe(3); // not in one tidy line
+    const xs = o.hammers.map((h) => h.x).sort((a, c) => a - c);
+    const steps = xs.slice(1).map((x, i) => +(x - xs[i]).toFixed(2));
+    expect(new Set(steps).size).toBeGreaterThan(1); // not evenly spaced
   });
 
   it('a sweeper arm knocks down a player it passes and throws them clear', () => {

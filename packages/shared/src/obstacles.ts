@@ -15,7 +15,7 @@
 // Only test rooms (CN_TEST=1) may switch them off, for the straight-line walk-timing and rollback tests.
 import { COLLISION, MOVEMENT } from './constants.ts';
 import { pushOutOfWalls } from './movement.ts';
-import type { SignalSegment } from './round.ts';
+import { rng, type SignalSegment } from './round.ts';
 import type { Rect, StageGeometry } from './stage.ts';
 
 export interface BarricadeRowSpec {
@@ -35,8 +35,15 @@ export interface ObstacleLayoutSpec {
    *  - sweepers: low padded arms spinning round a post (x = fraction of the half-width; spin alternates)
    *  - hammers: padded wrecking bags swinging across the course from an overhead gantry (mirror-symmetric pairs)
    */
-  sweepers: { at: number; xs: number[]; radius: number; period: number };
+  sweepers: { at: number; xs: number[]; dz: number[]; radius: number; period: number };
   hammers: { at: number; xs: number[]; amplitude: number; period: number; radius: number };
+  /**
+   * Decision 057 (owner, 3 Dec 2026: "too symmetrical or formal. Make it more random like a real clutter"): a seeded,
+   * deterministic scatter. Gap centres shift by up to `gapJitter` of the half-width, each row moves by up to `rowJitter`
+   * m along the course, and long spans are broken into pieces 4 to 8 m long, each pushed up to `pieceJitter` m forward
+   * or back, with its own kit. Nothing is added: the same rows, gaps and footprint, just untidy.
+   */
+  scatter: { seed: number; gapJitter: number; rowJitter: number; pieceJitter: number };
   /** Keep the sliding gate this far from the fences (m). Barricade rows run fence to fence, so there is no
    *  unintended sneak path along the fence; their gaps are the only way through. */
   fenceMargin: number;
@@ -62,8 +69,9 @@ export const STAGE01_OBSTACLES: ObstacleLayoutSpec = {
     ],
   },
   gate: { at: 0.58, width: 10, depth: 0.6, height: 2.2, travel: 0.62, period: 7 },
-  sweepers: { at: 0.36, xs: [-0.66, 0, 0.66], radius: 7, period: 4.5 },
-  hammers: { at: 0.8, xs: [-0.75, -0.25, 0.25, 0.75], amplitude: 4, period: 3.2, radius: 0.6 },
+  sweepers: { at: 0.36, xs: [-0.7, 0.05, 0.6], dz: [1.6, -1.2, 0.4], radius: 7, period: 4.5 },
+  hammers: { at: 0.8, xs: [-0.8, -0.32, 0.18, 0.7], amplitude: 4, period: 3.2, radius: 0.6 },
+  scatter: { seed: 0x57c1, gapJitter: 0.1, rowJitter: 1.2, pieceJitter: 1.4 },
   fenceMargin: 1.5,
 };
 
@@ -87,7 +95,8 @@ export const OBSTACLE_KITS: Record<ObstacleKit, { depth: number; height: number;
 };
 const INNER_KITS: ObstacleKit[] = ['jersey', 'crates', 'tires', 'drums', 'pipes', 'lowbar', 'equipment'];
 
-export interface Barricade extends Rect { kit: ObstacleKit }
+/** One barricade piece. `row` is the row it belongs to (rows are staggered, so pieces of a row differ in z). */
+export interface Barricade extends Rect { kit: ObstacleKit; row: number }
 
 export interface ResolvedObstacles {
   id: string;
@@ -107,28 +116,52 @@ export function resolveObstacles(geo: StageGeometry, spec: ObstacleLayoutSpec = 
   const gateHalf = half - spec.fenceMargin;
   const zAt = (t: number) => geo.startZ + (geo.finishZ - geo.startZ) * t;
   const barricades: Barricade[] = [];
+  const sc = spec.scatter, rand = rng(sc.seed);
+  const jit = (m: number) => (rand() * 2 - 1) * m;
   spec.barricade.rows.forEach((row, r) => {
-    const z = zAt(row.at);
-    const open = row.gaps.map((g) => [cx + g * half - spec.barricade.gapWidth / 2, cx + g * half + spec.barricade.gapWidth / 2]).sort((p, q) => p[0] - q[0]);
+    const z = zAt(row.at) + jit(sc.rowJitter);
+    // gap centres shifted on their own (no longer mirror images), kept inside the fence
+    const gw = spec.barricade.gapWidth;
+    const open = row.gaps.map((g) => {
+      const c = Math.max(minX + gw / 2, Math.min(maxX - gw / 2, cx + (g + jit(sc.gapJitter)) * half));
+      return [c - gw / 2, c + gw / 2];
+    }).sort((p, q) => p[0] - q[0]);
+    // merge overlapping gaps so every gap stays at least gapWidth wide
+    const gaps: number[][] = [];
+    for (const g of open) { const last = gaps[gaps.length - 1]; if (last && g[0] <= last[1] + 1) last[1] = Math.max(last[1], g[1]); else gaps.push([...g]); }
     const spans: [number, number][] = [];
     let x = minX;
-    for (const [g0, g1] of [...open.map(([a, c]) => [Math.max(minX, a), Math.min(maxX, c)]), [maxX, maxX]]) {
-      if (g0 - x > 0.01) spans.push([x, g0]);
+    for (const [g0, g1] of [...gaps.map(([a, c]) => [Math.max(minX, a), Math.min(maxX, c)]), [maxX, maxX]]) {
+      // a sliver under 1.5 m next to the fence or between gaps is dropped into the gap (no thin posts)
+      if (g0 - x > 1.5) spans.push([x, g0]);
       x = g1;
     }
-    spans.forEach(([x0, x1], k) => {
-      const m = Math.min(k, spans.length - 1 - k);             // mirror index: same kit on both sides
-      const atFence = x0 <= minX + 0.01 || x1 >= maxX - 0.01;
-      const kit: ObstacleKit = atFence && x1 - x0 >= 5 && r % 3 === 1 ? 'container' : INNER_KITS[(r * 2 + m * 3) % INNER_KITS.length];
-      const hd = OBSTACLE_KITS[kit].depth / 2;
-      barricades.push({ id: `OBS_STG01_Barricade_${r + 1}_${k + 1}`, minX: x0, maxX: x1, minZ: z - hd, maxZ: z + hd, kit });
-    });
+    let k = 0;
+    for (const [x0, x1] of spans) {
+      // break a long span into untidy pieces 4 to 8 m long, touching end to end (no way through between them)
+      const pieces: [number, number][] = [];
+      let p = x0;
+      while (x1 - p > 9) { const len = 4 + rand() * 4; pieces.push([p, p + len]); p += len; }
+      pieces.push([p, x1]);
+      // a random walk in z: each piece is up to 0.6 m off its neighbour (their footprints always overlap along the
+      // course, at least 0.8 m deep together), and never more than pieceJitter m off the row line
+      let pz = z + jit(sc.pieceJitter * 0.6);
+      for (const [p0, p1] of pieces) {
+        const atFence = p0 <= minX + 0.01 || p1 >= maxX - 0.01;
+        const kit: ObstacleKit = atFence && p1 - p0 >= 5 && rand() < 0.4 ? 'container' : INNER_KITS[Math.floor(rand() * INNER_KITS.length)];
+        const hd = OBSTACLE_KITS[kit].depth / 2;
+        // pieces overlap by 0.1 m along the row so their staggered ends always touch
+        pz = Math.max(z - sc.pieceJitter, Math.min(z + sc.pieceJitter, pz));
+        barricades.push({ id: `OBS_STG01_Barricade_${r + 1}_${++k}`, minX: p0 > x0 ? p0 - 0.05 : p0, maxX: p1 < x1 ? p1 + 0.05 : p1, minZ: pz - hd, maxZ: pz + hd, kit, row: r });
+        pz += jit(0.6);
+      }
+    }
   });
   return {
     id: spec.id,
     barricades,
     barricadeHeight: spec.barricade.height,
-    sweepers: spec.sweepers.xs.map((f, i) => ({ x: cx + f * half, z: zAt(spec.sweepers.at), radius: spec.sweepers.radius, period: spec.sweepers.period,
+    sweepers: spec.sweepers.xs.map((f, i) => ({ x: cx + f * half, z: zAt(spec.sweepers.at) + (spec.sweepers.dz[i] ?? 0), radius: spec.sweepers.radius, period: spec.sweepers.period,
       // mirror-symmetric: the outer two spin opposite ways from mirrored start angles, the centre one alternates
       dir: (f < 0 ? 1 : f > 0 ? -1 : (i % 2 ? 1 : -1)) as 1 | -1, phase: f < 0 ? 0 : f > 0 ? Math.PI : Math.PI / 2 })),
     hammers: spec.hammers.xs.map((f) => ({ x: cx + f * half, z: zAt(spec.hammers.at), amplitude: spec.hammers.amplitude, period: spec.hammers.period, radius: spec.hammers.radius, sign: (f < 0 ? -1 : 1) as 1 | -1 })),

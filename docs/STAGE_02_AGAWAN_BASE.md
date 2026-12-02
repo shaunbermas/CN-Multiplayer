@@ -90,6 +90,10 @@ stays in `teamChampionship.ts` but is no longer enabled by the room.
     service drops and street lights (decision 056 replaced the light-wrapped decorative poles), Maligayang Pasko
     banners, piko squares; a few houses hang a parol from the eave or a wreath on the door
   - team arches and markers with big parols, and chain-link pens
+- Mood (decision 057): Stage 01's mist as exponential-squared fog (density 0.032: rivals fade out past about
+  30 m), Stage 01's drifting field mist over the street, a soft light cone under every pole lamp (a few flicker),
+  a misty sky and weathered walls (rising damp, grime and rain streaks in the shader). Christmas lights fade less
+  than the houses, so they glow through the mist.
 - Draw calls: all solids are merged into one vertex-coloured mesh, all self-lit surfaces into one unlit mesh, and
   bulbs and glows into two point clouds. Atlas details are two more meshes (lit by the scene, and self-lit for
   windows and signs) and the backgrounds three. Wires take one line set and light pools one instanced mesh. The scene

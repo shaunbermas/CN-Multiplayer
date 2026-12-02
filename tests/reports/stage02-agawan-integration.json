@@ -25,27 +25,27 @@
       "team": "C"
     },
     "B": {
-      "tags": 23,
-      "rescues": 15,
+      "tags": 22,
+      "rescues": 13,
       "releases": 0,
-      "hits": 89,
-      "bases": 5,
-      "maxCapture": 0.99,
-      "maxPrisoners": 10
+      "hits": 72,
+      "bases": 3,
+      "maxCapture": 1,
+      "maxPrisoners": 12
     },
     "D": {
       "scores": {
-        "A": 26,
-        "B": 36,
-        "C": 41
+        "A": 8,
+        "B": 43,
+        "C": 29
       },
       "winners": [
-        "C"
+        "B"
       ],
       "sudden": false,
       "points": {
-        "C": 30,
-        "B": 20,
+        "B": 30,
+        "C": 20,
         "A": 10
       }
     },
@@ -70,14 +70,14 @@
     },
     "knockdowns": 0,
     "snapshot": {
-      "count": 5076,
-      "avgBytes": 2943
+      "count": 5074,
+      "avgBytes": 2960
     },
-    "ticks": 2622,
+    "ticks": 2623,
     "tickMs": {
-      "avg": 0.495,
+      "avg": 0.587,
       "p95": 1,
-      "max": 11
+      "max": 15
     },
     "inputs": {
       "accepted": 0,

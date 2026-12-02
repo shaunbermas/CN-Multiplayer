@@ -245,7 +245,7 @@ function GroundMist({ count }: { count: number }) {
 // Owner feedback (decision 031): fog you can see over the playing field, on every tier. Ground-hugging
 // sheets drift over the lanes and soft mist banks hang across the course, so the obstacles and The Watcher
 // only come out of the mist as you approach. Each bank thins out right in front of the camera.
-const fieldMistFragment = /* glsl */ `
+export const fieldMistFragment = /* glsl */ `
 uniform float uTime; uniform vec3 uColor; uniform float uOpacity; uniform float uVertical; varying vec2 vUv; varying vec3 vWorld;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);

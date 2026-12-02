@@ -1,5 +1,7 @@
 # CN TRIAL · Stage 1.5 Prompt 05: Stage 01 obstacle twist (specification and report)
 
+> **Decision 057 (3 Dec 2026):** the rows are no longer mirror-symmetric: a seeded scatter (`STAGE01_OBSTACLES.scatter`) shifts gaps, rows and staggered pieces so the field looks like real clutter. Fairness is kept by the gap rules (gaps at least 6 m, every lane within 10 m of a gap) and staggered pieces always overlap. See `docs/DECISIONS.md` row 057.
+>
 > **Decision 056 (2 Dec 2026):** the rows at 0.17, 0.36 and 0.79 were removed and two knock-down hazards were added
 > (`STAGE01_OBSTACLES.sweepers` and `.hammers`, `resolveHazards` in `obstacles.ts`, run by the room each tick):
 > three padded sweeper arms at 0.36 and four swinging wrecking bags at 0.80. They move on green time only, like the

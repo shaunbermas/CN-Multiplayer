@@ -94,14 +94,17 @@ export interface GapRow { z: number; gaps: { minX: number; maxX: number }[] }
 /** Open spans of every barricade row (derived from the resolved obstacle walls), nearest the start first. */
 export function obstacleGapRows(o: ResolvedObstacles | null, geo: StageGeometry): GapRow[] {
   if (!o || !geo.bounds) return [];
-  const rows = new Map<number, { minX: number; maxX: number }[]>();
+  // Grouped by row (decision 057: a row's pieces are staggered in z). The row's z is its furthest piece, so the row
+  // stays "ahead" until a bot is past all of it.
+  const rows = new Map<number, { z: number; blocks: { minX: number; maxX: number }[] }>();
   for (const b of o.barricades) {
-    const z = Math.round(((b.minZ + b.maxZ) / 2) * 100) / 100;
-    if (!rows.has(z)) rows.set(z, []);
-    rows.get(z)!.push({ minX: b.minX, maxX: b.maxX });
+    const r = rows.get(b.row) ?? { z: Infinity, blocks: [] };
+    r.z = Math.min(r.z, Math.round(b.minZ * 100) / 100);
+    r.blocks.push({ minX: b.minX, maxX: b.maxX });
+    rows.set(b.row, r);
   }
   const out: GapRow[] = [];
-  for (const [z, blocks] of rows) {
+  for (const { z, blocks } of rows.values()) {
     blocks.sort((a, b) => a.minX - b.minX);
     const gaps: { minX: number; maxX: number }[] = [];
     let x = geo.bounds.minX;
