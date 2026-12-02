@@ -18,9 +18,9 @@ Last measured **26 Nov 2026** with `npm run test:perf`.
 | 01 Red Light | High | 163 | 253 k | 13 (1) | 76 | 0 |
 | 01 Red Light | Medium | 142 | 258 k | 9 (0) | 29 | 0 |
 | 01 Red Light | Low | 137 | 239 k | 2 (0) | 28 | 0 |
-| 02 Agawan Base | High | 69 | 162 k | 3 (0) | 62 | 0 |
-| 02 Agawan Base | Medium | 69 | 167 k | 3 (0) | 42 | 0 |
-| 02 Agawan Base | Low | 69 | 155 k | 3 (0) | 42 | 0 |
+| 02 Agawan Base | High | 80 | 187 k | 3 (0) | 62 | 0 |
+| 02 Agawan Base | Medium | 80 | 192 k | 3 (0) | 57 | 0 |
+| 02 Agawan Base | Low | 80 | 178 k | 3 (0) | 55 | 0 |
 | 03 The Hunt | High | 50 | 100 k | 9 (0) | 47 | 0 |
 | 03 The Hunt | Medium | 52 | 117 k | 6 (0) | 23 | 0 |
 | 03 The Hunt | Low | 46 | 67 k | 1 (0) | 23 | 0 |
@@ -36,6 +36,8 @@ Last measured **26 Nov 2026** with `npm run test:perf`.
 Every stage and tier is inside its budget. Stage 01 is the heaviest stage: on High it adds bloom, 4x MSAA and one shadow light. Agawan Base and The Hunt draw well under half of Stage 01's calls.
 
 Triangle counts vary by about 10 % between runs, because they depend on where the bots are standing.
+
+Stage 02 re-measured **2 Dec 2026** after decision 055 (utility poles, gutters, wet street, plaza tree). The poles, cables and the bigger tree join the existing merged meshes and line set; the gutters and the wet-ground light reflections add one draw call each. No real-time lights were added: the wet look is a gloss mask on the ground materials plus mirrored glow sprites.
 
 ## What keeps lower-end machines smooth
 

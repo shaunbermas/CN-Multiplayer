@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { AGAWAN, TEAM_SLOTS, getStage, type TeamSlot } from '@cn-trials/shared';
 import type { TrialRoom } from '../../net.ts';
 import { useQuality } from '../../game/quality.ts';
-import { buildStreet, starGeometry, withBakedLight, type StreetBuild } from './streetKit.ts';
+import { buildStreet, insideSolid, starGeometry, withBakedLight, type StreetBuild } from './streetKit.ts';
 import { colorOf, useTeamColors, type TeamColors } from '../../game/teamColors.ts';
 import art from '../../../../../blender/exports/stage02/STAGE_02_ART.json';
 import townUrl from '../../../../../blender/exports/stage02/MP02_FarTown.webp?url';
@@ -17,7 +17,9 @@ import barangayUrl from '../../../../../blender/exports/stage02/MP03_Barangay.we
 import atlasUrl from '../../../../../blender/exports/stage02/T02_StreetAtlas.webp?url';
 import roadUrl from '../../../../../blender/exports/stage02/T02_ConcreteRoad.webp?url';
 import yardUrl from '../../../../../blender/exports/stage02/T02_CementYard.webp?url';
-import plazaUrl from '../../../../../blender/exports/stage02/T02_PlazaTiles.webp?url';
+import mosaicUrl from '../../../../../blender/exports/stage02/T02_PlazaMosaic.webp?url';
+import wetUrl from '../../../../../blender/exports/stage02/T02_WetMask.webp?url';
+import { clearWet, setWetArea } from '../../game/groundFx.ts';
 
 const def = getStage(AGAWAN.id);
 const layout = def.agawan!.layout;
@@ -29,9 +31,11 @@ export const agawanAssets = {
   problems: [] as string[],
   walls: layout.walls.length,
   drawCalls: 0,
-  parts: { solid: 0, glow: 0, decals: 0, lit: 0, bulbs: 0, halos: 0, wires: 0, pools: 0 },
+  parts: { solid: 0, glow: 0, decals: 0, lit: 0, bulbs: 0, halos: 0, wires: 0, pools: 0, wet: 0, poles: 0, reflections: 0 },
   /** Vertices in the street meshes of the current mount (tests: a stage switch must not leave them empty). */
   verts: { solid: 0, glow: 0, decals: 0 },
+  /** Decision 055: ground cells that splash underfoot (from the wet mask). */
+  wetCells: 0,
   /** Painted background layers drawn (decision 050). */
   matte: 0,
   /** How many times the street has mounted since the page loaded. */
@@ -57,6 +61,102 @@ function texture(url: string, label: string, repeat?: number[]): THREE.Texture {
   t.anisotropy = 4;
   if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat[0], repeat[1]); }
   return t;
+}
+
+// ---- Wet street (decision 055, owner 2 Dec 2026: "a wet surface similar to stage 1"). One tileable mask
+// (T02_WetMask, 16 m per tile, from tools/stage02/generate_street_art.py) says where the ground is damp or under
+// standing water. Every ground material reads it for its gloss and darkening, the light reflections read it for
+// their strength, and the footstep splashes read it on the CPU, so all three agree. No extra lights or passes.
+const WET_TILE = art.ground.T02_WetMask.repeat[0];
+let wetTex: THREE.Texture | null = null;
+function wetMask(): THREE.Texture {
+  if (wetTex) return wetTex;
+  const t = loader.load(wetUrl, (tx) => wetGrid(tx.image as CanvasImageSource & { width: number; height: number }), undefined, () => agawanAssets.problems.push('wet mask failed to load'));
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.NoColorSpace;
+  wetTex = t;
+  return t;
+}
+/** Standing water (mask > 0.55) on open ground becomes the splash grid for footsteps. */
+let wetPixels: { w: number; h: number; d: Uint8ClampedArray } | null = null;
+function wetGrid(img?: CanvasImageSource & { width: number; height: number }): void {
+  if (img && !wetPixels) {
+    const c = document.createElement('canvas');
+    c.width = img.width; c.height = img.height;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    if (!g) return;
+    g.drawImage(img, 0, 0);
+    wetPixels = { w: c.width, h: c.height, d: g.getImageData(0, 0, c.width, c.height).data };
+  }
+  const px = wetPixels;
+  if (!px || !mountedStreets) return;
+  const B = layout.bounds;
+  const frac = (v: number) => v - Math.floor(v);
+  // UV = world xz / tile; the texture is flipped on upload, so v = 0 is the image's bottom row.
+  const at = (x: number, z: number) => px.d[(Math.min(px.h - 1, Math.floor((1 - frac(z / WET_TILE)) * px.h)) * px.w + Math.min(px.w - 1, Math.floor(frac(x / WET_TILE) * px.w))) * 4] / 255;
+  agawanAssets.wetCells = setWetArea(B.minX, B.minZ, B.maxX, B.maxZ, (x, z) => at(x, z) > 0.55 && !insideSolid(x, z, 0.2));
+}
+let mountedStreets = 0;
+
+/** Wet-ground shading for a standard material: gloss and darkening from the mask (base = dampness everywhere). */
+function withWet(m: THREE.MeshStandardMaterial, base: number, gloss = 1): THREE.MeshStandardMaterial {
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => {
+    prev?.call(m, sh, r);
+    sh.uniforms.uWet = { value: wetMask() };
+    sh.uniforms.uWetTile = { value: 1 / WET_TILE };
+    sh.vertexShader = 'varying vec2 vWetP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vWetP = (modelMatrix * vec4(transformed, 1.0)).xz;');
+    sh.fragmentShader = 'uniform sampler2D uWet; uniform float uWetTile; varying vec2 vWetP;\n' + sh.fragmentShader.replace('#include <roughnessmap_fragment>',
+      `#include <roughnessmap_fragment>
+      float wetK = clamp(${base.toFixed(3)} + texture2D(uWet, vWetP * uWetTile).r * ${(1 - base).toFixed(3)}, 0.0, 1.0) * ${gloss.toFixed(3)};
+      roughnessFactor = mix(roughnessFactor, 0.07, wetK);
+      diffuseColor.rgb *= mix(1.0, 0.5, wetK);`);
+  };
+  const key = m.customProgramCacheKey?.() ?? '';
+  m.customProgramCacheKey = () => `${key}-wet-${base}-${gloss}`;
+  return m;
+}
+
+/**
+ * Reflections of the street's lights in the wet ground: every glow mirrored under the ground plane, drawn as a
+ * vertical streak where the eye ray meets the ground, and depth-tested there (so contestants, houses and props in
+ * front hide it). Strength follows the wet mask. One draw call of additive sprites.
+ */
+function reflectionMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: { uScale: { value: 400 }, uMax: { value: 140 }, uNear: { value: FOG.near }, uFar: { value: FOG.far }, uAlpha: { value: 0.55 }, uWet: { value: wetMask() }, uWetTile: { value: 1 / WET_TILE } },
+    vertexShader: /* glsl */ `
+      attribute float size; varying vec3 vColor; varying float vFog; varying vec2 vXZ; uniform float uScale, uMax, uNear, uFar;
+      void main() {
+        vColor = color;
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vec4 mv = viewMatrix * wp;
+        vec4 clip = projectionMatrix * mv;
+        // where the eye ray to the mirrored light crosses the ground (lifted 2 cm so it wins against the ground)
+        float t = (cameraPosition.y - 0.02) / max(cameraPosition.y - wp.y, 1e-3);
+        vec3 g = cameraPosition + (wp.xyz - cameraPosition) * t;
+        vXZ = g.xz;
+        vec4 gc = projectionMatrix * viewMatrix * vec4(g, 1.0);
+        clip.z = gc.z / gc.w * clip.w;
+        gl_Position = clip;
+        gl_PointSize = clamp(size * uScale / -mv.z, 2.0, uMax);
+        vFog = smoothstep(uNear, uFar, -mv.z);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uWet; uniform float uWetTile, uAlpha; varying vec3 vColor; varying float vFog; varying vec2 vXZ;
+      void main() {
+        vec2 p = (gl_PointCoord - 0.5) * 2.0;
+        float d = length(p * vec2(2.8, 1.0));
+        if (d > 1.0) discard;
+        float wet = 0.3 + texture2D(uWet, vXZ * uWetTile).r * 0.7;
+        float a = pow(1.0 - d, 1.7) * uAlpha * wet * (1.0 - vFog * 0.9);
+        gl_FragColor = vec4(vColor * a, a);
+      }`,
+    vertexColors: true,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
 }
 
 /** Soft round sprites with per-point size (bulbs and glows), faded by the scene fog. */
@@ -117,6 +217,8 @@ function Street({ colors }: { colors: TeamColors }) {
     lit.name = 'S02A_STREET_LIT_DETAILS';
     const solid = new THREE.Mesh(k.solid.build(), withBakedLight(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.04 }), 1.45));
     solid.name = 'S02A_STREET_SOLID';
+    const wet = new THREE.Mesh(k.wet.build(), withWet(withBakedLight(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.1 }), 1.2), 0.85));
+    wet.name = 'S02A_GUTTERS';
     const glow = new THREE.Mesh(k.glow.build(), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
     glow.name = 'S02A_STREET_GLOW';
     const bulbs = new THREE.Points(k.bulbs.build(), pointsMaterial(false));
@@ -124,9 +226,25 @@ function Street({ colors }: { colors: TeamColors }) {
     const halos = new THREE.Points(k.halos.build(), pointsMaterial(true));
     halos.name = 'S02A_GLOWS';
     halos.renderOrder = 2;
+    // reflections: every glow above knee height, mirrored under the ground, a bit larger (they spread on the wet)
+    const rp: number[] = [], rc: number[] = [], rs: number[] = [];
+    const hp = k.halos.pos, hc = k.halos.col, hs = k.halos.size;
+    for (let i = 0; i < hs.length; i++) {
+      if (hp[i * 3 + 1] < 0.6) continue;
+      rp.push(hp[i * 3], -hp[i * 3 + 1], hp[i * 3 + 2]); rc.push(hc[i * 3], hc[i * 3 + 1], hc[i * 3 + 2]); rs.push(hs[i] * 1.5);
+    }
+    const rg = new THREE.BufferGeometry();
+    rg.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3));
+    rg.setAttribute('color', new THREE.Float32BufferAttribute(rc, 3));
+    rg.setAttribute('size', new THREE.Float32BufferAttribute(rs, 1));
+    rg.computeBoundingSphere();
+    const reflections = new THREE.Points(rg, reflectionMaterial());
+    reflections.name = 'S02A_WET_REFLECTIONS';
+    reflections.frustumCulled = false; // drawn where the ground is, not where the mirrored points are
+    reflections.renderOrder = 1;
     const wg = new THREE.BufferGeometry();
     wg.setAttribute('position', new THREE.Float32BufferAttribute(k.wires, 3));
-    const wires = new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: '#0d0d12', transparent: true, opacity: 0.8 }));
+    const wires = new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: '#16141b', transparent: true, opacity: 0.92 }));
     wires.name = 'S02A_WIRES';
     const tex = radialTexture();
     const pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.62, toneMapped: false }), k.pools.length);
@@ -140,13 +258,13 @@ function Street({ colors }: { colors: TeamColors }) {
     if (pools.instanceColor) pools.instanceColor.needsUpdate = true;
     pools.computeBoundingSphere();
     pools.renderOrder = 1;
-    agawanAssets.parts = { solid: k.solid.count, glow: k.glow.count, decals: k.decals.count, lit: k.lit.count, bulbs: k.bulbs.size.length, halos: k.halos.size.length, wires: k.wires.length / 6, pools: k.pools.length };
+    agawanAssets.parts = { solid: k.solid.count, glow: k.glow.count, decals: k.decals.count, lit: k.lit.count, bulbs: k.bulbs.size.length, halos: k.halos.size.length, wires: k.wires.length / 6, pools: k.pools.length, wet: k.wet.count, poles: k.poles.length, reflections: rs.length };
     agawanAssets.verts = { solid: solid.geometry.getAttribute('position')?.count ?? 0, glow: glow.geometry.getAttribute('position')?.count ?? 0, decals: decals.geometry.getAttribute('position')?.count ?? 0 };
     agawanAssets.mounts++;
-    return { solid, glow, decals, lit, bulbs, halos, wires, pools, tex, atlas };
+    return { solid, glow, decals, lit, bulbs, halos, wires, pools, tex, atlas, wet, reflections };
   }, [k]);
   useEffect(() => () => {
-    for (const o of [objs.solid, objs.glow, objs.decals, objs.lit, objs.bulbs, objs.halos, objs.wires, objs.pools]) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); }
+    for (const o of [objs.solid, objs.glow, objs.decals, objs.lit, objs.bulbs, objs.halos, objs.wires, objs.pools, objs.wet, objs.reflections]) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); }
     objs.tex.dispose();
     objs.atlas.dispose();
   }, [objs]);
@@ -155,16 +273,20 @@ function Street({ colors }: { colors: TeamColors }) {
     const scale = (size.height * gl.getPixelRatio()) / (2 * Math.tan((cam.fov * Math.PI) / 360));
     (objs.bulbs.material as THREE.ShaderMaterial).uniforms.uScale.value = scale;
     (objs.halos.material as THREE.ShaderMaterial).uniforms.uScale.value = scale;
+    (objs.reflections.material as THREE.ShaderMaterial).uniforms.uScale.value = scale;
     // Glows are additive sprites, so a big one near the camera shades many pixels several times over (overdraw).
     // Performance pass (26 Nov 2026): their largest size follows the tier and the render resolution, which keeps
     // the fill cost on integrated GPUs (Intel Macs) in check without changing how the street looks from afar.
     const dpr = gl.getPixelRatio();
     (objs.bulbs.material as THREE.ShaderMaterial).uniforms.uMax.value = POINT_MAX[tier].bulb * dpr;
     (objs.halos.material as THREE.ShaderMaterial).uniforms.uMax.value = POINT_MAX[tier].halo * dpr;
+    (objs.reflections.material as THREE.ShaderMaterial).uniforms.uMax.value = POINT_MAX[tier].halo * dpr * 1.15;
   });
   return (
     <>
       <primitive object={objs.solid} />
+      <primitive object={objs.wet} />
+      <primitive object={objs.reflections} />
       <primitive object={objs.glow} />
       <primitive object={objs.decals} />
       <primitive object={objs.lit} />
@@ -234,9 +356,13 @@ function mergeAll(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
 function Ground({ room, colors }: { room: TrialRoom; colors: TeamColors }) {
   const ground = useMemo(() => {
     const B = layout.bounds;
-    const [yw, yd] = art.ground.T02_CementYard.repeat, [pw, pd] = art.ground.T02_PlazaTiles.repeat;
+    const [yw, yd] = art.ground.T02_CementYard.repeat;
     const yard = texture(yardUrl, 'cement ground', [(B.maxX - B.minX) / yw, (B.maxZ - B.minZ) / yd]);
-    const plaza = texture(plazaUrl, 'plaza tiles', [16 / pw, 16 / pd]);
+    // Decision 055: the round plaza's own mosaic (a parol star around the tree), one texture over the whole disc.
+    const plaza = texture(mosaicUrl, 'plaza mosaic');
+    plaza.anisotropy = 8;
+    const yardMat = withWet(new THREE.MeshStandardMaterial({ map: yard, color: '#857f77', roughness: 0.9 }), 0.12);
+    const plazaMat = withWet(new THREE.MeshStandardMaterial({ map: plaza, color: '#d2c8b8', roughness: 0.6, depthTest: false, depthWrite: false }), 0.1, 0.8);
     const roadTex = texture(roadUrl, 'concrete road', [1, 1]);
     // Concrete road slabs along the three main streets (owner, 27 Nov 2026: Philippine streets are concrete slabs
     // with joints and gutters). One strip per segment, textured across its width and tiled along its length. The
@@ -261,12 +387,13 @@ function Ground({ room, colors }: { room: TrialRoom; colors: TeamColors }) {
     rg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     rg.setIndex(idx);
     rg.computeBoundingSphere();
-    const road = new THREE.Mesh(rg, new THREE.MeshStandardMaterial({ map: roadTex, color: '#968f87', roughness: 0.9, side: THREE.DoubleSide, depthTest: false, depthWrite: false }));
+    roadTex.anisotropy = 8;
+    const road = new THREE.Mesh(rg, withWet(new THREE.MeshStandardMaterial({ map: roadTex, color: '#968f87', roughness: 0.9, side: THREE.DoubleSide, depthTest: false, depthWrite: false }), 0.18));
     road.name = 'S02A_ROADS';
     road.renderOrder = -5;
-    return { yard, plaza, roadTex, road };
+    return { yard, plaza, roadTex, road, yardMat, plazaMat };
   }, []);
-  useEffect(() => () => { ground.yard.dispose(); ground.plaza.dispose(); ground.roadTex.dispose(); ground.road.geometry.dispose(); (ground.road.material as THREE.Material).dispose(); }, [ground]);
+  useEffect(() => () => { ground.yard.dispose(); ground.plaza.dispose(); ground.roadTex.dispose(); ground.road.geometry.dispose(); (ground.road.material as THREE.Material).dispose(); ground.yardMat.dispose(); ground.plazaMat.dispose(); }, [ground]);
   const rings = useRef<Partial<Record<TeamSlot, { ring: THREE.MeshBasicMaterial | null; fill: THREE.MeshBasicMaterial | null; cap: THREE.Mesh | null }>>>({});
   const R = AGAWAN.base.zoneM;
   useFrame(({ clock }) => {
@@ -290,9 +417,9 @@ function Ground({ room, colors }: { room: TrialRoom; colors: TeamColors }) {
   return (
     <group name="S02A_GROUND">
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.03, 0]}><planeGeometry args={[260, 240]} /><meshStandardMaterial color="#1d1c22" roughness={1} /></mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} name="S02A_GROUND_CEMENT" renderOrder={-6}><planeGeometry args={[96, 80]} /><meshStandardMaterial map={ground.yard} color="#857f77" roughness={0.9} /></mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} name="S02A_GROUND_CEMENT" renderOrder={-6} material={ground.yardMat}><planeGeometry args={[96, 80]} /></mesh>
       <primitive object={ground.road} />
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.006, 0]} name="S02A_PLAZA" renderOrder={-4}><circleGeometry args={[8, 48]} /><meshStandardMaterial map={ground.plaza} color="#968d80" roughness={0.85} depthTest={false} depthWrite={false} /></mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.006, 0]} name="S02A_PLAZA" renderOrder={-4} material={ground.plazaMat}><circleGeometry args={[8.5, 96]} /></mesh>
       {TEAM_SLOTS.map((s) => {
         const b = layout.bases[s], pen = layout.pens[s].area;
         return (
@@ -502,6 +629,12 @@ function MatteLayers() {
 
 export function AgawanScene({ room }: { room: TrialRoom }) {
   const colors = useTeamColors(room);
+  useEffect(() => {
+    mountedStreets++;
+    wetMask();
+    wetGrid();
+    return () => { mountedStreets--; clearWet(); agawanAssets.wetCells = 0; };
+  }, []);
   return (
     <group name="STG02_AGAWAN_BASE">
       <Sky />

@@ -59,7 +59,8 @@ describe('team championship', () => {
     t.enableTeams();
     t.record(1, placings, players, { a1: 'A', b1: 'B', c1: 'C' });
     expect(t.record(1, placings, players, { a1: 'A', b1: 'B', c1: 'C' })).toBeNull();
-    expect(t.teamStandings()!.map((x) => [x.slot, x.points])).toEqual([['A', 3], ['B', 2], ['C', 2]]);
-    expect(t.lastTeamStage?.points).toEqual({ A: 3, B: 2, C: 2 });
+    // Decision 055: placement points 3 / 2 / 1, so the team averages no longer tie.
+    expect(t.teamStandings()!.map((x) => [x.slot, x.points])).toEqual([['A', 3], ['B', 2], ['C', 1]]);
+    expect(t.lastTeamStage?.points).toEqual({ A: 3, B: 2, C: 1 });
   });
 });

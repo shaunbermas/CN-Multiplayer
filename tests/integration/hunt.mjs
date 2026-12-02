@@ -99,10 +99,13 @@ try {
   await sleep(300);
   const res = host.results;
   check(res.length === 30, `results rows ${res.length}`);
-  for (const r of res) {
-    const want = r.role === 'hider' ? (r.status === 'captured' ? 0 : 2) : (r.captures >= 2 ? 2 : r.captures === 1 ? 1 : 0);
-    check(r.points === want, `${r.name} (${r.role}, ${r.status}, ${r.captures}) got ${r.points}, expected ${want}`);
-  }
+  // Decision 055: rows are ranked by the Hunt's stage score (survivors and 2+ capture hunters 2, one capture 1, else 0)
+  // and score placement points, 30 for 1st down to 1 for last.
+  const stageScore = (r) => (r.role === 'hider' ? (r.status === 'captured' ? 0 : 2) : (r.captures >= 2 ? 2 : r.captures === 1 ? 1 : 0));
+  res.forEach((r, i) => {
+    check(r.points === res.length - i, `${r.name} placed ${i + 1} got ${r.points}, expected ${res.length - i}`);
+    if (i > 0) check(stageScore(res[i - 1]) >= stageScore(r), `${r.name} (${r.role}, ${r.status}, ${r.captures}) ranked above a lower stage score`);
+  });
   const caught = res.filter((r) => r.status === 'captured').length;
   const caps = res.filter((r) => r.role === 'hunter').reduce((a, r) => a + r.captures, 0);
   check(caught === caps, `captured hiders ${caught} != hunter captures ${caps}`);

@@ -97,7 +97,11 @@ try {
 
   if (careful.resultsMeta?.roundId !== 1 || careful.resultsMeta?.stage !== 'STAGE_01_RED_LIGHT')
     errors.push(`Results meta ${JSON.stringify(careful.resultsMeta)}`);
-  if (careful.results.some((r) => r.points !== 0)) errors.push(`Nobody finished, yet points were awarded: ${JSON.stringify(careful.results.map((r) => r.points))}`);
+  // Decision 055: placement points even when nobody finishes (N for 1st down to 1 for last).
+  {
+    const pts = careful.results.map((r) => r.points), n = pts.length;
+    if (JSON.stringify(pts) !== JSON.stringify(pts.map((_, i) => n - i))) errors.push(`Placement points expected ${n}..1, got ${JSON.stringify(pts)}`);
+  }
   // The late joiner is on the board too (zero points, did not play the stage).
   const lateRow = careful.standings.find((r) => r.name === 'Late');
   if (careful.standings.length !== 4 || !lateRow || lateRow.stagesPlayed !== 0) errors.push(`Standings ${JSON.stringify(careful.standings.map((r) => [r.name, r.stagesPlayed]))}`);

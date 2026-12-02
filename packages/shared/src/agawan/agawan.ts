@@ -565,9 +565,9 @@ export class AgawanEngine implements StageEngine {
   drainEvents(): AgawanEvent[] { const e = this.events; this.events = []; return e; }
 
   /**
-   * Placings. Every player of a team shares their team's placement (ties share the place and skip the next) and the
-   * individual-board points for it (2 / 1 / 0, like the other stages); within a team, players are ordered by their own
-   * base captures, captures and rescues. The team championship (3 / 2 / 1) reads teamPlace.
+   * Placings, in rank order: teams by placement (ties share the place and skip the next), then within a team by each
+   * player's own base captures, captures and rescues. Match points are placement points on this order (decision 055,
+   * match.ts); `points` here is only the team-place hint. The team championship (3 / 2 / 1) reads teamPlace.
    */
   results(players: AgawanBody[]): Placing[] {
     const place = this.teamPlaces();

@@ -81,7 +81,7 @@ export function HuntPanel({ room }: { room: TrialRoom }) {
             </div>
           </div>
         </div>
-        <div className="caps"><span className="eyebrow">Captures</span><b className="num" data-testid="captures">{me.captures}</b><small>{me.captures >= 2 ? '+2 points (max)' : me.captures === 1 ? '+1 point' : 'Hold E close to a hider'}</small></div>
+        <div className="caps"><span className="eyebrow">Captures</span><b className="num" data-testid="captures">{me.captures}</b><small>{me.captures >= 2 ? 'Top rank reached' : me.captures === 1 ? 'One more for the top rank' : 'Hold E close to a hider'}</small></div>
         {me.capture > 0 && <div className="capture-ring" style={{ ['--p' as string]: me.capture }} data-testid="capture-progress"><span>Capturing</span></div>}
         <Sprint cd={me.sprintCd} left={me.sprintLeft} />
       </div>
@@ -96,7 +96,7 @@ export function HuntPanel({ room }: { room: TrialRoom }) {
           : me.hideCd > 0 ? <b className="muted">Can hide again in {Math.ceil(me.hideCd)} s</b>
           : <b className="muted">Stand on a yellow mark at a locker, crate, container or tarp</b>}
       </div>
-      <div className="caps"><span className="eyebrow">Status</span><b>{pub.released ? 'Free' : 'Run and hide'}</b><small>Survive to the end: +2 points</small></div>
+      <div className="caps"><span className="eyebrow">Status</span><b>{pub.released ? 'Free' : 'Run and hide'}</b><small>Survive to the end to rank on top</small></div>
       <Sprint cd={me.sprintCd} left={me.sprintLeft} />
     </div>
   );
@@ -110,8 +110,8 @@ export function HuntBriefingRole({ room }: { room: TrialRoom }) {
   const me = room.hunt;
   if (!me) return <p className="muted">You joined mid-stage: you watch this one and play the next.</p>;
   return me.role === 'hunter'
-    ? <p className="role-line hunter" data-testid="briefing-role"><b>You are a HUNTER.</b> Wait 15 s behind the gate, then find the hiders. Q pulses the detector (direction and strength only); hold E close to a hider, facing them, for 1 s. 1 capture = 1 point, 2 or more = 2.</p>
-    : <p className="role-line hider" data-testid="briefing-role"><b>You are a HIDER.</b> You have a 15 s head start. E hides you for up to 10 s in a locker, crate, container or tarp (15 s cooldown). Shift sprints, C crouches. Survive to the end: 2 points.</p>;
+    ? <p className="role-line hunter" data-testid="briefing-role"><b>You are a HUNTER.</b> Wait 15 s behind the gate, then find the hiders. Q pulses the detector (direction and strength only); hold E close to a hider, facing them, for 1 s. Two or more captures rank you with the survivors; one capture ranks you above the caught.</p>
+    : <p className="role-line hider" data-testid="briefing-role"><b>You are a HIDER.</b> You have a 15 s head start. E hides you for up to 10 s in a locker, crate, container or tarp (15 s cooldown). Shift sprints, C crouches. Survivors rank on top.</p>;
 }
 
 /** Feed text for a capture event. */

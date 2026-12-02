@@ -228,11 +228,11 @@
       "texture": "blender/exports/stage02/T02_ConcreteRoad.webp",
       "source": "art/stage02/source/T02_ConcreteRoad.png",
       "px": [
-        512,
-        656
+        1024,
+        1312
       ],
-      "source_bytes": 343623,
-      "runtime_bytes": 18126
+      "source_bytes": 1342493,
+      "runtime_bytes": 61316
     },
     "T02_CementYard": {
       "repeat": [
@@ -261,6 +261,34 @@
       ],
       "source_bytes": 183900,
       "runtime_bytes": 11632
+    },
+    "T02_WetMask": {
+      "repeat": [
+        16,
+        16
+      ],
+      "texture": "blender/exports/stage02/T02_WetMask.webp",
+      "source": "art/stage02/source/T02_WetMask.png",
+      "px": [
+        512,
+        512
+      ],
+      "source_bytes": 126736,
+      "runtime_bytes": 13328
+    },
+    "T02_PlazaMosaic": {
+      "repeat": [
+        17,
+        17
+      ],
+      "texture": "blender/exports/stage02/T02_PlazaMosaic.webp",
+      "source": "art/stage02/source/T02_PlazaMosaic.png",
+      "px": [
+        1024,
+        1024
+      ],
+      "source_bytes": 965409,
+      "runtime_bytes": 73960
     }
   }
 }

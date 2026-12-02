@@ -250,9 +250,6 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
   const remaining = room.remaining();
   const players = [...room.players.values()];
   const inRound = players.filter((p) => p.status !== 'waiting');
-  const alive = inRound.filter((p) => p.status === 'active' || p.status === 'finished').length;
-  // Decision 054: nobody is eliminated in Stage 01 any more; the third count is who is frozen in ice right now.
-  const frozenNow = inRound.filter((p) => p.frozen > 0).length;
   const fz = freezeView(room);
   const finished = inRound.filter((p) => p.status === 'finished').length;
   const now = Date.now();
@@ -327,13 +324,7 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
             : r.phase === 'lobby' ? <div className="glass timer num" data-testid="timer">{hud.walkTime.toFixed(1)} s</div> : null}
           {/* Owner (25 Nov 2026): the button row is as wide as the counts panel above it. */}
           <div className="hud-stack">
-          {!noCourse && (r.phase === 'active' || r.phase === 'results' || r.phase === 'countdown') && (
-            <div className="glass counts num" data-testid="round-counts">
-              <span title="Still racing"><IconUsers size={22} />{alive} / {inRound.length}</span><i className="sep" />
-              <span className="in" title="Finished"><IconCheck size={22} />{finished}</span><i className="sep" />
-              <span className="out" title="Frozen right now" data-testid="frozen-count"><IconX size={20} />{frozenNow}</span>
-            </div>
-          )}
+          {/* Decision 055 (owner, 2 Dec 2026): Stage 01's racing / finished / caught counts panel is gone. */}
           <div className="hud-tools">
             {room.isHost && r.phase !== 'lobby' && (
               <button className="tool-btn" onClick={() => setConfirm('restart')} aria-label="Restart stage" title="Restart stage" data-testid="restart"><IconRestart size={30} /></button>
@@ -363,14 +354,14 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
               <div className="stage-of" data-testid="next-stage-intro">Stage {pad2(stage.number)} <i>/ {ALL_STAGES}</i></div>
               <p className="rule">{stage.briefing.rule}</p>
               {isHunt ? <HuntBriefingRole room={room} />
-                : <p className="muted">{m.final ? 'Last stage. ' : ''}Everyone plays, including anyone caught before. First finisher +2, every finisher +1.</p>}
+                : <p className="muted">{m.final ? 'Last stage. ' : ''}Everyone plays. Placement points: 1st scores one point per player, last scores 1.</p>}
             </>
           ) : (
             <>
               <span className="eyebrow">Stage {pad2(stage.number)} · {stage.name} · {m.stage || 1} of {m.total || 1}</span>
               <p className="rule" style={{ marginTop: 8 }}>{stage.briefing.rule}</p>
               {isHunt && <HuntBriefingRole room={room} />}
-              <p className="muted">{stage.briefing.detail} {isHunt ? '' : 'First to finish scores 2 points'}, {isHunt ? '' : 'every other finisher 1. '}Bumping into someone knocks you both over.{r.obstacles ? ' Weave through the barricade gaps; the gate slides only on green.' : ''}</p>
+              <p className="muted">{stage.briefing.detail} Placement points: with {inRound.length || 'N'} players, 1st scores {inRound.length || 'N'}, 2nd {inRound.length ? Math.max(1, inRound.length - 1) : 'N-1'} and last 1. Bumping into someone knocks you both over.{r.obstacles ? ' Weave through the barricade gaps; the gate slides only on green.' : ''}</p>
             </>
           )}
           <footer className="card-foot">
@@ -400,7 +391,7 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
       )}
       {recentFinish && r.phase === 'active' && (
         <div className="banner finished" data-testid="finished-banner"><b>{iWonStage ? 'Finished 1st' : 'Finished'}</b>
-          <span>{me ? `${me.finishTime.toFixed(2)} s` : ''}</span><span className="pts">+{iWonStage ? MATCH.points.first : MATCH.points.finished} {iWonStage ? 'POINTS' : 'POINT'}</span></div>
+          <span>{me ? `${me.finishTime.toFixed(2)} s` : ''}</span></div>
       )}
       {recentCaught && r.phase === 'active' && (
         <div className="banner spotted" data-testid="caught-banner"><b>Caught</b><span>{captureText(room, room.id, recentCaught.other)}. You keep your {myStanding?.points ?? 0} points and play the next stage.</span></div>
@@ -417,7 +408,7 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
           const o = e.other ? room.players.get(e.other) : undefined;
           const text = e.kind === 'spotted' ? `${p?.name ?? 'Player'} was frozen`
             : e.kind === 'captured' ? captureText(room, e.id, e.other)
-            : e.kind === 'finished' ? `${p?.name ?? 'Player'} finished${firstFinisherId(room) === e.id ? ' first · +2' : ' · +1'}`
+            : e.kind === 'finished' ? `${p?.name ?? 'Player'} finished${firstFinisherId(room) === e.id ? ' first' : ''}`
             : `${p?.name ?? 'Player'} and ${o?.name ?? 'someone'} collided`;
           return <div key={`${e.kind}${e.id}${e.at}`} className={`toast ${e.kind}`}>{text}</div>;
         })}
@@ -466,8 +457,9 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
   );
 }
 
-function StagePoints({ perStage }: { perStage: (number | null)[] }) {
-  return <span className="stage-pts">{perStage.map((x, i) => <i key={i} className={x === 2 ? 'p2' : x === 1 ? 'p1' : ''}>{x === null ? '–' : x}</i>)}</span>;
+/** Per-stage points; the stage's best score (its winner, under decision 055's placement points) is highlighted. */
+function StagePoints({ perStage, top = [] }: { perStage: (number | null)[]; top?: (number | null)[] }) {
+  return <span className="stage-pts">{perStage.map((x, i) => <i key={i} className={x !== null && x === top[i] ? 'p2' : ''}>{x === null ? '–' : x}</i>)}</span>;
 }
 
 /**
@@ -524,6 +516,7 @@ function StageBoard({ room }: { room: TrialRoom }) {
   );
 }
 function StandingsTable({ room, standings, compact = false }: { room: TrialRoom; standings: Standing[]; compact?: boolean }) {
+  const top = (standings[0]?.perStage ?? []).map((_, i) => Math.max(...standings.map((x) => x.perStage[i] ?? -1)));
   return (
     <table className="board" data-testid="standings">
       <thead><tr><th /><th>Contestant</th><th>{compact ? 'Stages' : 'Per stage'}</th>{!compact && <><th className="r">Wins</th><th className="r">Finished</th></>}<th className="r">Total</th></tr></thead>
@@ -532,7 +525,7 @@ function StandingsTable({ room, standings, compact = false }: { room: TrialRoom;
           <tr key={x.id} className={x.id === room.id ? 'me' : ''}>
             <td className="place">{x.rank}</td>
             <td className="name">{x.name}{x.bot && <span className="tag bot">bot</span>}{x.left && <span className="tag left">left</span>}</td>
-            <td><StagePoints perStage={x.perStage} /></td>
+            <td><StagePoints perStage={x.perStage} top={top} /></td>
             {!compact && <><td className="r num">{x.wins}</td><td className="r num">{x.finishes}</td></>}
             <td className="r total">{x.points}</td>
           </tr>

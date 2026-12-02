@@ -165,7 +165,9 @@ export function buildAgawanLayout(): AgawanLayout {
   W(at('S02A_OB10_CRATE', 'crate', 31, 31, 1.6, 1.6));       // west approach to the plaza
   W(at('S02A_OB11_STALL', 'stall', 65, 31, 1.6, 1.6));       // east approach to the plaza (same footprint)
   W(prop('bench', 0, -11, 2, 0.5, 'S02A_OB12_BENCH'));        // plaza bench, moved 1 m south of pack (48, 52) to clear Team A's pen gate
-  W(prop('tree', 0, 11, 2.4, 2.4, 'S02A_PLAZA_TREE'));        // the plaza Christmas tree's planter: solid, so nobody walks through the tree
+  // Decision 055 (owner, 2 Dec 2026): the biggest Christmas tree stands in the middle of the round plaza and every
+  // light strand starts from it. Its planter is solid, so nobody walks through the tree.
+  W(prop('tree', 0, 0, 3.6, 3.6, 'S02A_PLAZA_TREE'));
 
   // ---- base decor (decision 050: "so it does not look too open"; mixed so no two bases look the same). Every piece
   // hugs a house face or the block's wall, away from the spawns, the capture rings and the main streets.
@@ -202,7 +204,7 @@ export function buildAgawanLayout(): AgawanLayout {
   return {
     walls, bases, pens,
     plaza: { id: 'S02A_PLAZA', minX: -8, maxX: 8, minZ: -8, maxZ: 8 },
-    deco: [{ kind: 'tree', x: 0, z: 11 }],
+    deco: [{ kind: 'tree', x: 0, z: 0 }],
     routes, benches,
     bounds: { id: 'S02A_BOUNDS', minX: X0, maxX: X1, minZ: Z0, maxZ: Z1 },
   };

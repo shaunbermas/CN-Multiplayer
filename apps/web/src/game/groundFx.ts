@@ -54,6 +54,22 @@ export function setPuddles(meshes: THREE.Mesh[]): number {
   return wet;
 }
 
+/** Decision 055: wet ground from a sampler (Stage 02's wet mask), rasterised into the same grid as the puddles. */
+export function setWetArea(minX: number, minZ: number, maxX: number, maxZ: number, wet: (x: number, z: number) => boolean): number {
+  const w = Math.ceil((maxX - minX) / CELL), h = Math.ceil((maxZ - minZ) / CELL);
+  const data = new Uint8Array(w * h);
+  let n = 0;
+  for (let gz = 0; gz < h; gz++) for (let gx = 0; gx < w; gx++) {
+    if (wet(minX + (gx + 0.5) * CELL, minZ + (gz + 0.5) * CELL)) { data[gz * w + gx] = 1; n++; }
+  }
+  grid = { minX, minZ, w, h, data };
+  groundFxStatus.wetCells = n;
+  return n;
+}
+
+/** No wet ground (a stage without puddles). */
+export function clearWet(): void { grid = null; groundFxStatus.wetCells = 0; }
+
 /** Nearest wet cell centre to (x, z), for tests and previews. */
 export function nearestWet(x: number, z: number): [number, number] | null {
   if (!grid) return null;
