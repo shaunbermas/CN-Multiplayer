@@ -119,11 +119,12 @@ try {
     const fromFeed = heldOf[s] * AGAWAN.points.baseHeld + feed.filter((e) => (e.kind === 'base' && e.team === s) || ((e.kind === 'tag' || e.kind === 'rescue') && fin.teamOf[e.by] === s)).reduce((n, e) => n + (e.points ?? 0), 0);
     check(fromFeed === scoreOf[s], `team ${s} score ${scoreOf[s]} vs feed ${fromFeed}`);
   }
+  // Decision 055: placement points, N for 1st down to 1 for last; the top team's players take the top places.
   const byTeam = {};
-  for (const r of res) (byTeam[r.team] ??= new Set()).add(r.points);
-  check(Object.values(byTeam).every((x) => x.size === 1), 'teammates share their team points');
+  for (const r of res) (byTeam[r.team] ??= []).push(r.points);
+  check(res.every((r, i) => r.points === res.length - i), `placement points ${JSON.stringify(res.map((r) => r.points))}`);
   const order = ['A', 'B', 'C'].sort((a, b) => scoreOf[b] - scoreOf[a]);
-  check([...byTeam[order[0]]][0] === 2, 'top team gets 2 board points');
+  check(Math.min(...byTeam[order[0]]) > Math.max(...Object.entries(byTeam).filter(([t]) => t !== order[0]).flatMap(([, v]) => v)), 'top team players score above everyone else');
   check(res.filter((r) => r.team === order[0]).every((r) => r.teamPlace === 1), 'top team placed first');
   check(fin.prisoners.length === 0, 'prisoners left in pens after the end');
   report.scenarios.D = { scores: scoreOf, winners: fin.winners, sudden: fin.sudden, points: Object.fromEntries(Object.entries(byTeam).map(([k, v]) => [k, [...v][0]])) };
