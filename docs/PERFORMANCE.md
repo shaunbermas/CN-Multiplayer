@@ -37,6 +37,8 @@ Every stage and tier is inside its budget. Stage 01 is the heaviest stage: on Hi
 
 Triangle counts vary by about 10 % between runs, because they depend on where the bots are standing.
 
+Decision 057 (3 Dec 2026): Stage 02's fog, mist and lamp cones measured 90 / 88 / 85 draw calls (High / Medium / Low, 30 players), no shaders compiled mid-play. Stage 01's scattered barricades keep the same merged kit meshes. Stage 01 Low measured 157 to 158 calls in this container on both main and this branch (148 the day before): bot positions move it by about 10, so it sits at the edge of its 150 budget whatever this change does.
+
 Decision 056 (2 Dec 2026): Stage 02 lost the decorative light poles and most hanging parols (80 calls, 172 to 195 k triangles); Stage 01's new sweepers and hammers add three draw calls (one merged frame mesh, two instanced meshes, no shadows) and measured 257 / 142 / 148 calls on High / Medium / Low with 30 players, inside budget, no shaders compiled mid-play.
 
 Stage 02 re-measured **2 Dec 2026** after decision 055 (utility poles, gutters, wet street, plaza tree). The poles, cables and the bigger tree join the existing merged meshes and line set; the gutters and the wet-ground light reflections add one draw call each. No real-time lights were added: the wet look is a gloss mask on the ground materials plus mirrored glow sprites.

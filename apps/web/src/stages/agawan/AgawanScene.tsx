@@ -6,6 +6,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { CONTESTANT_RIM } from '../../game/contestant';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { AGAWAN, TEAM_SLOTS, getStage, type TeamSlot } from '@cn-trials/shared';
 import type { TrialRoom } from '../../net.ts';
 import { useQuality } from '../../game/quality.ts';
@@ -20,6 +21,8 @@ import yardUrl from '../../../../../blender/exports/stage02/T02_CementYard.webp?
 import mosaicUrl from '../../../../../blender/exports/stage02/T02_PlazaMosaic.webp?url';
 import wetUrl from '../../../../../blender/exports/stage02/T02_WetMask.webp?url';
 import { clearWet, setWetArea } from '../../game/groundFx.ts';
+import { FOG as STAGE01_FOG } from '../stage01/fog.ts';
+import { fieldMistFragment } from '../stage01/Atmosphere.tsx';
 
 const def = getStage(AGAWAN.id);
 const layout = def.agawan!.layout;
@@ -42,7 +45,14 @@ export const agawanAssets = {
   mounts: 0,
 };
 
-const FOG = { color: '#1b1424', near: 38, far: 125 }; // a warm night haze, not a cold blue one (owner, 27 Nov 2026)
+/**
+ * Decision 057 (owner, 3 Dec 2026: "add the fog effect in stage 2, exactly the same as stage 1 ... so users cannot see
+ * right away the opponents"; "thrilling, mysterious yet Christmas vibes"). Stage 01's mist colour and the same
+ * exponential-squared fog, made denser for the smaller street: about 10 % at 10 m, 37 % at 20 m, 64 % at 30 m and
+ * 84 % at 40 m, so a rival two blocks away is only a shape in the mist until they come close. The Christmas lights
+ * fade less than the houses (as Stage 01's floodlights do), so they glow through it.
+ */
+const FOG = { color: '#' + STAGE01_FOG.color.clone().multiplyScalar(0.72).getHexString(), density: 0.032 }; // Stage 01's mist hue, a shade darker for the lamp-lit street
 /** Largest bulb and glow sprite, in CSS pixels, per tier (performance pass, 26 Nov 2026). */
 export const POINT_MAX = { high: { bulb: 48, halo: 112 }, medium: { bulb: 40, halo: 84 }, low: { bulb: 32, halo: 60 } } as const;
 
@@ -118,15 +128,44 @@ function withWet(m: THREE.MeshStandardMaterial, base: number, gloss = 1): THREE.
 }
 
 /**
+ * Decision 057 ("improve details, textures"): weathering on the street's solid mesh, computed in the shader from world
+ * position (no texture, no extra draw call). Rising damp darkens the foot of every wall, uneven grime blotches and
+ * vertical rain streaks break up the flat paint, so the houses look lived-in and a little mysterious in the mist.
+ */
+function withGrime(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => {
+    prev?.call(m, sh, r);
+    sh.vertexShader = 'varying vec3 vGrimeP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vGrimeP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = `varying vec3 vGrimeP;
+float gHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float gNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(gHash(i), gHash(i + vec2(1, 0)), f.x), mix(gHash(i + vec2(0, 1)), gHash(i + vec2(1, 1)), f.x), f.y); }
+` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      {
+        vec2 hp = vec2(vGrimeP.x + vGrimeP.z, vGrimeP.y);
+        float blotch = gNoise(hp * 0.7) * 0.6 + gNoise(hp * 2.3) * 0.4;
+        float streak = gNoise(vec2((vGrimeP.x + vGrimeP.z) * 3.1, vGrimeP.y * 0.25));
+        float damp = 1.0 - smoothstep(0.0, 1.1 + gNoise(hp * 1.3) * 0.6, vGrimeP.y);
+        float g = damp * 0.38 + smoothstep(0.55, 0.95, blotch) * 0.16 + smoothstep(0.7, 1.0, streak) * 0.12;
+        diffuseColor.rgb *= 1.0 - g;
+      }`);
+  };
+  const key = m.customProgramCacheKey?.() ?? '';
+  m.customProgramCacheKey = () => `${key}-grime`;
+  return m;
+}
+
+/**
  * Reflections of the street's lights in the wet ground: every glow mirrored under the ground plane, drawn as a
  * vertical streak where the eye ray meets the ground, and depth-tested there (so contestants, houses and props in
  * front hide it). Strength follows the wet mask. One draw call of additive sprites.
  */
 function reflectionMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    uniforms: { uScale: { value: 400 }, uMax: { value: 140 }, uNear: { value: FOG.near }, uFar: { value: FOG.far }, uAlpha: { value: 0.55 }, uWet: { value: wetMask() }, uWetTile: { value: 1 / WET_TILE } },
+    uniforms: { uScale: { value: 400 }, uMax: { value: 140 }, uDensity: { value: FOG.density }, uAlpha: { value: 0.55 }, uWet: { value: wetMask() }, uWetTile: { value: 1 / WET_TILE } },
     vertexShader: /* glsl */ `
-      attribute float size; varying vec3 vColor; varying float vFog; varying vec2 vXZ; uniform float uScale, uMax, uNear, uFar;
+      attribute float size; varying vec3 vColor; varying float vFog; varying vec2 vXZ; uniform float uScale, uMax, uDensity;
       void main() {
         vColor = color;
         vec4 wp = modelMatrix * vec4(position, 1.0);
@@ -140,7 +179,7 @@ function reflectionMaterial(): THREE.ShaderMaterial {
         clip.z = gc.z / gc.w * clip.w;
         gl_Position = clip;
         gl_PointSize = clamp(size * uScale / -mv.z, 2.0, uMax);
-        vFog = smoothstep(uNear, uFar, -mv.z);
+        vFog = 1.0 - exp(-pow(uDensity * -mv.z, 2.0));
       }`,
     fragmentShader: /* glsl */ `
       uniform sampler2D uWet; uniform float uWetTile, uAlpha; varying vec3 vColor; varying float vFog; varying vec2 vXZ;
@@ -162,14 +201,14 @@ function reflectionMaterial(): THREE.ShaderMaterial {
 /** Soft round sprites with per-point size (bulbs and glows), faded by the scene fog. */
 function pointsMaterial(halo: boolean): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    uniforms: { uScale: { value: 400 }, uMax: { value: 140 }, uNear: { value: FOG.near }, uFar: { value: FOG.far }, uAlpha: { value: halo ? 0.42 : 1 } },
+    uniforms: { uScale: { value: 400 }, uMax: { value: 140 }, uDensity: { value: FOG.density }, uAlpha: { value: halo ? 0.42 : 1 } },
     vertexShader: /* glsl */ `
-      attribute float size; varying vec3 vColor; varying float vFog; uniform float uScale, uMax, uNear, uFar;
+      attribute float size; varying vec3 vColor; varying float vFog; uniform float uScale, uMax, uDensity;
       void main() {
         vColor = color;
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
         gl_PointSize = clamp(size * uScale / -mv.z, 1.5, uMax);
-        vFog = smoothstep(uNear, uFar, -mv.z);
+        vFog = 1.0 - exp(-pow(uDensity * -mv.z, 2.0));
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: /* glsl */ `
@@ -178,7 +217,7 @@ function pointsMaterial(halo: boolean): THREE.ShaderMaterial {
         float d = length(gl_PointCoord - 0.5) * 2.0;
         if (d > 1.0) discard;
         ${halo ? 'float a = pow(1.0 - d, 2.2) * uAlpha;' : 'float a = smoothstep(1.0, 0.35, d); vec3 core = mix(vColor, vec3(1.0), smoothstep(0.5, 0.0, d) * 0.6);'}
-        a *= 1.0 - vFog * ${halo ? '0.9' : '0.75'};
+        a *= 1.0 - vFog * ${halo ? '0.62' : '0.55'}; // lights glow through the mist (decision 057)
         gl_FragColor = vec4(${halo ? 'vColor' : 'core'} * a, a);
       }`,
     vertexColors: true,
@@ -215,7 +254,7 @@ function Street({ colors }: { colors: TeamColors }) {
     decals.name = 'S02A_STREET_DETAILS';
     const lit = new THREE.Mesh(k.lit.build(), new THREE.MeshBasicMaterial({ map: atlas, vertexColors: true, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }));
     lit.name = 'S02A_STREET_LIT_DETAILS';
-    const solid = new THREE.Mesh(k.solid.build(), withBakedLight(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.04 }), 1.45));
+    const solid = new THREE.Mesh(k.solid.build(), withGrime(withBakedLight(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.04 }), 1.45)));
     solid.name = 'S02A_STREET_SOLID';
     const wet = new THREE.Mesh(k.wet.build(), withWet(withBakedLight(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.1 }), 1.2), 0.85));
     wet.name = 'S02A_GUTTERS';
@@ -519,7 +558,7 @@ function Sky() {
     const g = new THREE.SphereGeometry(400, 32, 16);
     const m = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { top: { value: new THREE.Color('#05060f') }, mid: { value: new THREE.Color('#121026') }, bottom: { value: new THREE.Color('#3a2232') } }, // clear night, warm town glow on the horizon
+      uniforms: { top: { value: new THREE.Color('#0c161d') }, mid: { value: new THREE.Color('#1a2a32') }, bottom: { value: new THREE.Color(FOG.color) } }, // decision 057: the misty horizon melts into the fog
       vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: 'uniform vec3 top, mid, bottom; varying vec3 vP; void main(){ float h = vP.y; vec3 c = h > 0.12 ? mix(mid, top, smoothstep(0.12, 0.7, h)) : mix(bottom, mid, smoothstep(-0.05, 0.12, h)); gl_FragColor = vec4(c, 1.0); }',
     });
@@ -536,18 +575,18 @@ function Sky() {
     }
     const sg = new THREE.BufferGeometry();
     sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
-    const stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: '#cfd6ff', size: 1.3, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.75, depthWrite: false }));
+    const stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: '#cfd6ff', size: 1.3, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.28, depthWrite: false }));
     stars.name = 'S02A_STARS';
     return { mesh, stars };
   }, []);
   useEffect(() => {
     const prevFog = scene.fog, prevBg = scene.background, prevExp = gl.toneMappingExposure;
-    scene.fog = new THREE.Fog(FOG.color, FOG.near, FOG.far);
-    scene.background = new THREE.Color('#07070f');
+    scene.fog = new THREE.FogExp2(FOG.color, FOG.density);
+    scene.background = new THREE.Color(FOG.color);
     gl.toneMappingExposure = 1.1;
     // Dim on purpose, then darker again at the owner's pick (27 Nov 2026: "dimmer the whole stage and rely only on the lights"): the street is lit
     // by its lamps, windows and parols (baked into the walls and pooled on the ground), not by these.
-    const hemi = new THREE.HemisphereLight('#a898c8', '#4a3428', 0.5);
+    const hemi = new THREE.HemisphereLight('#93a9bb', '#3e2e26', 0.5); // cool moonlit mist above, so the warm lights stand out (decision 057)
     const key = new THREE.DirectionalLight('#ffbf7a', 0.14); // warm street glow from one side
     key.position.set(-30, 40, 25);
     const moon = new THREE.DirectionalLight('#b8b0ff', 0.1);
@@ -601,7 +640,7 @@ function MatteLayers() {
       const mat = new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color().setScalar((l.brightness ?? 1) * 0.72), transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false });
       mat.onBeforeCompile = (sh) => {
         sh.uniforms.uFogTint = { value: new THREE.Color(FOG.color) };
-        sh.uniforms.uFogTintMix = { value: l.fogMix };
+        sh.uniforms.uFogTintMix = { value: Math.min(0.9, l.fogMix + 0.4) }; // decision 057: the town beyond the wall is lost in the mist
         sh.fragmentShader = 'uniform vec3 uFogTint; uniform float uFogTintMix;\n' + sh.fragmentShader.replace('#include <opaque_fragment>',
           '#include <opaque_fragment>\n  gl_FragColor.rgb = mix(gl_FragColor.rgb, uFogTint, uFogTintMix);');
       };
@@ -641,10 +680,117 @@ export function AgawanScene({ room }: { room: TrialRoom }) {
       <MatteLayers />
       <Ground room={room} colors={colors} />
       <Street colors={colors} />
+      <StreetMist />
+      <LampCones />
       <Fences />
       <Markers room={room} colors={colors} />
     </group>
   );
+}
+
+/**
+ * Decision 057: Stage 01's drifting field mist, laid over the street: ground-hugging sheets over the whole block and
+ * mist banks hanging across the streets, which thin out right in front of the camera (the same shader as Stage 01).
+ * Low 1 sheet + 3 banks, Medium 2 + 5, High 2 + 7: one draw call each.
+ */
+const STREET_MIST = { low: { sheets: 1, banks: 3 }, medium: { sheets: 2, banks: 5 }, high: { sheets: 2, banks: 7 } } as const;
+export const agawanMist = { pieces: 0, cones: 0 };
+function StreetMist() {
+  const tier = useQuality();
+  const group = useMemo(() => {
+    const g = new THREE.Group();
+    g.name = 'S02A_STREET_MIST';
+    const b = layout.bounds, w = b.maxX - b.minX + 6, d = b.maxZ - b.minZ + 6;
+    const colour = new THREE.Color(FOG.color).multiplyScalar(1.45);
+    const make = (vertical: boolean, opacity: number) => new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide,
+      uniforms: { uTime: { value: 0 }, uColor: { value: colour }, uOpacity: { value: opacity }, uVertical: { value: vertical ? 1 : 0 } },
+      vertexShader: 'varying vec2 vUv; varying vec3 vWorld; void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+      fragmentShader: fieldMistFragment,
+    });
+    const n = STREET_MIST[tier];
+    [[0.35, 0.34], [1.2, 0.2]].slice(0, n.sheets).forEach(([y, op], i) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), make(false, op));
+      m.rotation.x = -Math.PI / 2;
+      m.position.set((b.minX + b.maxX) / 2, y, (b.minZ + b.maxZ) / 2);
+      m.name = `S02A_MIST_SHEET_${i + 1}`;
+      g.add(m);
+    });
+    // banks across the three main streets, spread along each route (most first, so Low keeps one per street)
+    const spots: { x: number; z: number; ry: number }[] = [];
+    for (const f of [0.35, 0.7, 0.52]) for (const r of layout.routes) {
+      const pts = r.points;
+      let total = 0; const lens = pts.slice(1).map((p, i) => { const l = Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]); total += l; return l; });
+      let dd = total * f, i = 0;
+      while (i < lens.length - 1 && dd > lens[i]) { dd -= lens[i]; i++; }
+      const [x0, z0] = pts[i], [x1, z1] = pts[i + 1], t = dd / lens[i];
+      spots.push({ x: x0 + (x1 - x0) * t, z: z0 + (z1 - z0) * t, ry: Math.atan2(x1 - x0, z1 - z0) + Math.PI / 2 });
+    }
+    spots.slice(0, n.banks).forEach((p, i) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(16, 6), make(true, 0.32));
+      m.position.set(p.x, 3, p.z);
+      m.rotation.y = p.ry;
+      m.name = `S02A_MIST_BANK_${i + 1}`;
+      g.add(m);
+    });
+    agawanMist.pieces = n.sheets + Math.min(n.banks, spots.length);
+    return g;
+  }, [tier]);
+  useEffect(() => () => { group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }); agawanMist.pieces = 0; }, [group]);
+  useFrame((state) => { for (const c of group.children) ((c as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.uTime.value = state.clock.elapsedTime; });
+  return <primitive object={group} />;
+}
+
+/**
+ * Decision 057: a soft cone of light under every utility pole's street lamp, seen through the mist (like Stage 01's
+ * floodlight beams). One merged additive mesh, drawn without fog; a few lamps flicker now and then for suspense.
+ */
+function LampCones() {
+  const mesh = useMemo(() => {
+    const parts: THREE.BufferGeometry[] = [];
+    layout.poles.forEach((p, i) => {
+      const hx = p.x + p.ox * 2.2, hz = p.z + p.oz * 2.2, top = 6.95;
+      const g = new THREE.CylinderGeometry(0.25, 2.6, top, 16, 1, true).translate(hx, top / 2, hz);
+      const n = g.getAttribute('position').count;
+      const seed = new Float32Array(n).fill(((i * 0.618) % 1));
+      g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
+      g.deleteAttribute('uv');
+      parts.push(g.toNonIndexed());
+    });
+    const geo = parts.length ? mergeGeometries(parts, false)! : new THREE.BufferGeometry();
+    parts.forEach((g) => g.dispose());
+    const mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
+      uniforms: { uTime: { value: 0 }, uColor: { value: new THREE.Color('#ffb257') } },
+      vertexShader: /* glsl */ `
+        attribute float aSeed; varying float vH; varying float vSeed; varying vec3 vN; varying vec3 vView; varying float vDist;
+        void main() {
+          vH = position.y / 6.95; vSeed = aSeed;
+          vec4 w = modelMatrix * vec4(position, 1.0);
+          vN = normalize(mat3(modelMatrix) * normal); vView = normalize(cameraPosition - w.xyz);
+          vec4 mv = viewMatrix * w; vDist = -mv.z;
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform float uTime; uniform vec3 uColor; varying float vH; varying float vSeed; varying vec3 vN; varying vec3 vView; varying float vDist;
+        void main() {
+          float edge = pow(abs(dot(normalize(vN), normalize(vView))), 1.2);   // soft sides
+          float a = 0.34 * edge * smoothstep(0.0, 0.3, vH) * (0.45 + 0.55 * vH);
+          // about one lamp in six flickers now and then
+          float f = vSeed > 0.83 ? step(0.18, fract(sin(floor(uTime * 9.0 + vSeed * 50.0)) * 43758.5)) : 1.0;
+          a *= mix(0.25, 1.0, f) * (1.0 - smoothstep(30.0, 70.0, vDist) * 0.7) * smoothstep(1.5, 5.0, vDist);
+          gl_FragColor = vec4(uColor * a, a);
+        }`,
+    });
+    const m = new THREE.Mesh(geo, mat);
+    m.name = 'S02A_LAMP_CONES';
+    m.renderOrder = 5;
+    agawanMist.cones = layout.poles.length;
+    return m;
+  }, []);
+  useEffect(() => () => { mesh.geometry.dispose(); (mesh.material as THREE.Material).dispose(); agawanMist.cones = 0; }, [mesh]);
+  useFrame((state) => { (mesh.material as THREE.ShaderMaterial).uniforms.uTime.value = state.clock.elapsedTime; });
+  return <primitive object={mesh} />;
 }
 
 export function preloadAgawan() { /* built in code: nothing to download */ }

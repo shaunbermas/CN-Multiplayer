@@ -1,0 +1,51 @@
+{
+  "ok": true,
+  "errors": [],
+  "lobby": [
+    {
+      "visit": 1,
+      "stage": "STAGE_02_AGAWAN_BASE",
+      "solid": 134124,
+      "glow": 20208,
+      "details": 5100,
+      "bulbs": 2386,
+      "agawanRoot": true
+    },
+    {
+      "visit": 2,
+      "stage": "STAGE_02_AGAWAN_BASE",
+      "solid": 134124,
+      "glow": 20208,
+      "details": 5100,
+      "bulbs": 2386,
+      "agawanRoot": true
+    },
+    {
+      "visit": 3,
+      "stage": "STAGE_02_AGAWAN_BASE",
+      "solid": 134124,
+      "glow": 20208,
+      "details": 5100,
+      "bulbs": 2386,
+      "agawanRoot": true
+    }
+  ],
+  "match": {
+    "stage": "STAGE_02_AGAWAN_BASE",
+    "solid": 134124,
+    "glow": 20208,
+    "details": 5100,
+    "bulbs": 2386,
+    "agawanRoot": true
+  },
+  "betweenLobby": {
+    "stage": "STAGE_02_AGAWAN_BASE",
+    "solid": 134124,
+    "glow": 20208,
+    "details": 5100,
+    "bulbs": 2386,
+    "agawanRoot": true,
+    "teams": true,
+    "count2": true
+  }
+}

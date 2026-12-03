@@ -1,12 +1,12 @@
 {
   "result": "PASS",
   "errors": [],
-  "date": "2026-12-02T16:38:14.987Z",
+  "date": "2026-12-02T18:29:13.992Z",
   "same_room": true,
   "both_see_players": 2,
   "walk_4s": {
-    "moved_m_seen_by_other_browser": 19.94,
-    "held_w_s": 7.3,
+    "moved_m_seen_by_other_browser": 19.41,
+    "held_w_s": 5.2,
     "seen_gap_m": 0,
     "prediction_error_m": 0
   },
@@ -36,15 +36,15 @@
   "renderer": "headless Chromium, software WebGL (SwiftShader)",
   "player_a_cpu_throttle": 6,
   "steps": [
-    "111.4 s host clicks start",
-    "132.7 s round active",
-    "145.5 s green checked; Beta walks",
-    "153.9 s Beta frozen",
-    "158.6 s frozen checked",
-    "180.0 s detect checked",
-    "181.6 s thaw checked",
-    "184.1 s waiting for results",
-    "246.1 s results on Beta, phase results",
-    "252.8 s results on Alpha"
+    "145.4 s host clicks start",
+    "165.7 s round active",
+    "178.4 s green checked; Beta walks",
+    "187.4 s Beta frozen",
+    "194.7 s frozen checked",
+    "206.3 s detect checked",
+    "208.4 s thaw checked",
+    "209.5 s waiting for results",
+    "278.2 s results on Beta, phase results",
+    "290.0 s results on Alpha"
   ]
 }

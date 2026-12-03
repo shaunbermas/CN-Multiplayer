@@ -158,8 +158,9 @@ function build(parts: Parts, b: Barricade) {
       const units = Math.max(1, Math.round(len / 2.4));
       const ul = len / units;
       for (let i = 0; i < units; i++) {
-        const g = jersey(ul - 0.06, depth * (0.94 + r() * 0.06), k.height);
-        add(parts, 'hazard', g, [b.minX + i * ul + 0.03, 0, cz + (r() - 0.5) * 0.06], [0, (r() - 0.5) * 0.03, 0]);
+        // decision 057: set down unevenly (a little skewed and shuffled), still inside the footprint
+        const g = jersey(ul - 0.06, depth * (0.8 + r() * 0.08), k.height);
+        add(parts, 'hazard', g, [b.minX + i * ul + 0.03, 0, cz + (r() - 0.5) * 0.14], [0, (r() - 0.5) * 0.1, 0]);
       }
       break;
     }
@@ -167,8 +168,8 @@ function build(parts: Parts, b: Barricade) {
       let x = b.minX;
       while (x < b.maxX - 0.4) {
         const s = Math.min(b.maxX - x, 0.95 + r() * 0.3);
-        add(parts, 'wood', new THREE.BoxGeometry(s - 0.04, s * 0.95, Math.min(depth, s)), [x + s / 2, s * 0.475, cz + (r() - 0.5) * 0.1], [0, (r() - 0.5) * 0.12, 0], r() < 0.5 ? '#ffffff' : '#d9cdb8');
-        if (r() < 0.35 && s > 0.9) { const t = 0.5 + r() * 0.15; add(parts, 'wood', new THREE.BoxGeometry(t, t, t), [x + s / 2 + (r() - 0.5) * 0.2, s * 0.95 + t / 2, cz], [0, r() * 0.6, 0], '#cbbfa8'); }
+        add(parts, 'wood', new THREE.BoxGeometry(s - 0.04, s * 0.95, Math.min(depth, s)), [x + s / 2, s * 0.475, cz + (r() - 0.5) * 0.16], [0, (r() - 0.5) * 0.45, 0], r() < 0.5 ? '#ffffff' : '#d9cdb8');
+        if (r() < 0.5 && s > 0.9) { const t = 0.5 + r() * 0.15; add(parts, 'wood', new THREE.BoxGeometry(t, t, t), [x + s / 2 + (r() - 0.5) * 0.2, s * 0.95 + t / 2, cz], [0, r() * 0.6, 0], '#cbbfa8'); }
         x += s;
       }
       break;
@@ -179,21 +180,21 @@ function build(parts: Parts, b: Barricade) {
       for (let x = b.minX + 0.52; x <= b.maxX - 0.5; x += 1.02) {
         // Lower tyres as one cylinder (the tread texture shows the rings), a full torus only on top: about a
         // fifth of the triangles of a torus per tyre, and the same silhouette from the course.
-        const n = 2 + Math.floor(r() * 3);
-        const jx = x + (r() - 0.5) * 0.08, jz = cz + (r() - 0.5) * 0.12;
-        add(parts, 'rubber', new THREE.CylinderGeometry(0.5, 0.5, (n - 1) * 0.29, 12, 1, true), [jx, (n - 1) * 0.145, jz], [0, r() * 3, 0], '#ffffff', [3, n - 1]);
+        const n = 1 + Math.floor(r() * 4);
+        const jx = x + (r() - 0.5) * 0.2, jz = cz + (r() - 0.5) * 0.2;
+        if (n > 1) add(parts, 'rubber', new THREE.CylinderGeometry(0.5, 0.5, (n - 1) * 0.29, 12, 1, true), [jx, (n - 1) * 0.145, jz], [0, r() * 3, 0], '#ffffff', [3, n - 1]);
         add(parts, 'rubber', torus, [jx, 0.15 + (n - 1) * 0.29, jz], [0, r() * 3, (r() - 0.5) * 0.06], '#ffffff', [3, 1]);
       }
       break;
     }
     case 'drums': {
       const drum = new THREE.CylinderGeometry(0.29, 0.29, 0.88, 10);
-      for (const dz of [-0.3, 0.3]) {
-        for (let x = b.minX + 0.32; x <= b.maxX - 0.3; x += 0.64) {
-          const col = DRUM_COLOURS[Math.floor(r() * DRUM_COLOURS.length)];
-          if (r() < 0.1) add(parts, 'paint', drum, [x, 0.29, cz + dz * 0.6], [0, 0, Math.PI / 2], col); // knocked over
-          else add(parts, 'paint', drum, [x + (r() - 0.5) * 0.05, 0.44, cz + dz + (r() - 0.5) * 0.05], [0, r() * 6, 0], col);
-        }
+      // decision 057: a loose huddle of drums, not two neat rows
+      for (let x = b.minX + 0.32; x <= b.maxX - 0.3; x += 0.5 + r() * 0.2) {
+        const col = DRUM_COLOURS[Math.floor(r() * DRUM_COLOURS.length)];
+        const dz = (r() - 0.5) * (depth - 0.62);
+        if (r() < 0.2) add(parts, 'paint', drum, [x, 0.29, cz + dz * 0.5], [0, (r() - 0.5) * 0.6, Math.PI / 2], col); // knocked over
+        else add(parts, 'paint', drum, [x + (r() - 0.5) * 0.08, 0.44, cz + dz], [0, r() * 6, 0], col);
       }
       break;
     }
@@ -210,6 +211,7 @@ function build(parts: Parts, b: Barricade) {
         add(parts, 'concrete', inner, [x + l / 2 + 0.04, rad, cz + zOff], [0, 0, Math.PI / 2], '#9a978f');
         add(parts, 'concrete', ring, [x + 0.04, rad, cz + zOff], [0, -Math.PI / 2, 0]);
         add(parts, 'concrete', ring, [x + l + 0.04, rad, cz + zOff], [0, Math.PI / 2, 0]);
+        r(); // (keeps the sequence stable for the kits after it)
         x += l + 0.08;
       }
       break;
@@ -220,7 +222,8 @@ function build(parts: Parts, b: Barricade) {
       const ul = len / units;
       for (let i = 0; i < units; i++) {
         const x0 = b.minX + i * ul + 0.05, x1 = x0 + ul - 0.1, cx = (x0 + x1) / 2;
-        for (const y of [0.42, 0.7]) add(parts, 'hazard', new THREE.BoxGeometry(x1 - x0, 0.2, 0.05), [cx, y, cz - 0.05], [0, 0, 0], '#ffffff', [(x1 - x0) / 4, 1]);
+        const tilt = (r() - 0.5) * 0.16; // decision 057: each sawhorse a little crooked
+        for (const y of [0.42, 0.7]) add(parts, 'hazard', new THREE.BoxGeometry(x1 - x0, 0.2, 0.05), [cx, y, cz - 0.05], [0, tilt, 0], '#ffffff', [(x1 - x0) / 4, 1]);
         for (const lx of [x0 + 0.12, x1 - 0.12]) for (const s of [-1, 1]) add(parts, 'wood', new THREE.BoxGeometry(0.07, 0.86, 0.07), [lx, 0.4, cz + s * 0.18], [s * 0.42, 0, 0]);
       }
       break;
