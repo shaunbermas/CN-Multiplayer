@@ -9,14 +9,14 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { gateX, greenTime, hammerX, sweeperAngle } from '@cn-trials/shared';
+import { PUNCH, gateX, greenTime, hammerX, puncherExtension, sweeperAngle } from '@cn-trials/shared';
 import type { TrialRoom } from '../../net.ts';
 import { scheduleFor, signalView } from '../../game/roundClock.ts';
 import { stageObstacles } from '../../game/stage.ts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildKitMeshes, kitMaterials } from './obstacleKits.ts';
 
-export const obstacleStatus = { shown: false, barricades: 0, gateX: 0, gateMoving: false, sweepers: 0, hammers: 0 };
+export const obstacleStatus = { shown: false, barricades: 0, gateX: 0, gateMoving: false, sweepers: 0, hammers: 0, punchers: 0 };
 
 /** Rope length of the wrecking bags (m); the gantry beam is this high plus the bag's resting height. */
 const ROPE = 8.2, BEAM_Y = 9;
@@ -54,9 +54,6 @@ export function Obstacles({ room, shadows }: { room: TrialRoom; shadows: boolean
     const steel = new THREE.MeshStandardMaterial({ map: steelTex, color: '#b9b4aa', roughness: 0.45, metalness: 0.6 });
     const rail = new THREE.MeshStandardMaterial({ color: '#3a3d40', roughness: 0.4, metalness: 0.8 });
     const travel = o.gate.amplitude + o.gate.halfWidth;
-    const rails = new THREE.Mesh(new THREE.BoxGeometry(travel * 2 + 2, 0.06, 0.14), rail);
-    rails.position.set(o.gate.centreX, 0.03, o.gate.z);
-    rails.name = 'OBS_STG01_GateRail';
     // Decision 056 hazards, drawn in three draw calls: the static posts and gantry (one merged mesh), the sweeper arms
     // (one instanced mesh) and the hammer bags with their ropes (one instanced mesh). Vertex colours, no texture.
     const hazardMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
@@ -76,6 +73,17 @@ export function Obstacles({ room, shadows }: { room: TrialRoom; shadows: boolean
       tint(new THREE.CylinderGeometry(0.62, 0.62, 0.14, 14).translate(0, -ROPE + 0.55, 0), '#f2c230'),
     ], false)!;
     const statics: THREE.BufferGeometry[] = [];
+    // the gate's floor rail joins the merged frames (decision 058: saves the draw call the punchers add)
+    statics.push(tint(new THREE.BoxGeometry(travel * 2 + 2, 0.06, 0.14).translate(o.gate.centreX, 0.03, o.gate.z), '#3a3d40'));
+    // Decision 058: boxing-glove punchers. Each post is a striped bollard with a spring housing; the arm (an accordion
+    // of red and yellow links) and the glove are one instanced mesh: the shader stretches the arm and moves the glove
+    // out by each instance's extension, so the whole set is one draw call.
+    for (const q of o.punchers) {
+      statics.push(tint(new THREE.BoxGeometry(0.6, 1.5, 0.6).translate(q.x, 0.75, q.z), '#2f6fb3'));
+      statics.push(tint(new THREE.BoxGeometry(0.64, 0.14, 0.64).translate(q.x, 1.3, q.z), '#f2c230'));
+      statics.push(tint(new THREE.BoxGeometry(0.64, 0.14, 0.64).translate(q.x, 0.35, q.z), '#f2c230'));
+      statics.push(tint(new THREE.CylinderGeometry(0.2, 0.2, 0.3, 10).rotateZ(Math.PI / 2).translate(q.x + q.dir * 0.42, 0.95, q.z), '#3a3d40'));
+    }
     for (const sw of o.sweepers) {
       statics.push(tint(new THREE.CylinderGeometry(0.4, 0.45, 1.4, 12).translate(sw.x, 0.7, sw.z), '#d8352a'));
       statics.push(tint(new THREE.CylinderGeometry(0.42, 0.42, 0.2, 12).translate(sw.x, 1.2, sw.z), '#f2c230'));
@@ -85,6 +93,31 @@ export function Obstacles({ room, shadows }: { room: TrialRoom; shadows: boolean
       statics.push(tint(new THREE.BoxGeometry(62, 0.4, 0.4).translate(0, BEAM_Y, z), '#3a3d40'));
       for (const x of [-30.8, 30.8]) statics.push(tint(new THREE.BoxGeometry(0.4, BEAM_Y, 0.4).translate(x, BEAM_Y / 2, z), '#3a3d40'));
     }
+    const links = 6, armParts: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < links; i++) { // unit-length arm along +X (stretched in the shader); aGlove = 0
+      const g = tint(new THREE.BoxGeometry(1 / links, 0.12, 0.12).rotateY(i % 2 ? 0.5 : -0.5).translate((i + 0.5) / links, 0, 0), i % 2 ? '#f2c230' : '#d8352a');
+      g.setAttribute('aGlove', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count), 1));
+      armParts.push(g);
+    }
+    for (const g0 of [ // the glove (aGlove = 1): a padded fist with a cuff, centred PUNCH.glove past the arm's tip
+      tint(new THREE.SphereGeometry(PUNCH.glove, 12, 8).scale(0.9, 0.85, 0.85).translate(PUNCH.glove * 0.9, 0, 0), '#d8352a'),
+      tint(new THREE.SphereGeometry(PUNCH.glove * 0.42, 8, 6).translate(PUNCH.glove * 0.75, 0.05, PUNCH.glove * 0.62), '#c22d23'),
+      tint(new THREE.CylinderGeometry(0.22, 0.24, 0.22, 10).rotateZ(Math.PI / 2).translate(0, 0, 0), '#f4f1ea'),
+    ]) {
+      g0.setAttribute('aGlove', new THREE.BufferAttribute(new Float32Array(g0.getAttribute('position').count).fill(1), 1));
+      armParts.push(g0);
+    }
+    const punchGeo = mergeGeometries(armParts, false)!;
+    const punchMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 });
+    punchMat.onBeforeCompile = (sh) => {
+      sh.vertexShader = 'attribute float aGlove; attribute float aLen;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n  transformed.x = aGlove > 0.5 ? transformed.x + aLen : transformed.x * aLen;');
+    };
+    punchMat.customProgramCacheKey = () => 'stg01-puncher';
+    const punchMesh = new THREE.InstancedMesh(punchGeo, punchMat, Math.max(1, o.punchers.length));
+    punchMesh.name = 'OBS_STG01_Punchers'; punchMesh.count = o.punchers.length; punchMesh.frustumCulled = false;
+    const punchLen = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, o.punchers.length)).fill(PUNCH.armStart), 1);
+    punchGeo.setAttribute('aLen', punchLen);
     const hazardStatic = new THREE.Mesh(statics.length ? mergeGeometries(statics, false)! : new THREE.BufferGeometry(), hazardMat);
     hazardStatic.name = 'OBS_STG01_HazardFrames';
     const armMesh = new THREE.InstancedMesh(armGeo, hazardMat, Math.max(1, o.sweepers.length));
@@ -92,18 +125,19 @@ export function Obstacles({ room, shadows }: { room: TrialRoom; shadows: boolean
     const bagMesh = new THREE.InstancedMesh(bagGeo, hazardMat, Math.max(1, o.hammers.length));
     bagMesh.name = 'OBS_STG01_Hammers'; bagMesh.count = o.hammers.length; bagMesh.frustumCulled = false;
     for (const g of [...statics, armGeo, bagGeo]) g.computeBoundingSphere();
-    return { tex, steelTex, kitMats, steel, rail, barricades, rails, hazardMat, hazardStatic, armMesh, bagMesh };
+    punchGeo.computeBoundingSphere();
+    return { tex, steelTex, kitMats, steel, rail, barricades, hazardMat, hazardStatic, armMesh, bagMesh, punchMesh, punchMat, punchLen };
   }, [o]);
   useEffect(() => () => {
     if (!built) return;
     built.barricades.traverse((x) => { if ((x as THREE.Mesh).isMesh) (x as THREE.Mesh).geometry.dispose(); });
-    built.rails.geometry.dispose();
     for (const m of Object.values(built.kitMats)) { m.map?.dispose(); m.dispose(); }
     built.tex.dispose(); built.steelTex.dispose(); built.steel.dispose(); built.rail.dispose();
     built.hazardMat.dispose(); built.hazardStatic.geometry.dispose(); built.armMesh.geometry.dispose(); built.bagMesh.geometry.dispose();
     built.armMesh.dispose(); built.bagMesh.dispose();
+    built.punchMesh.geometry.dispose(); built.punchMat.dispose(); built.punchMesh.dispose();
   }, [built]);
-  useEffect(() => { if (root.current) root.current.traverse((x) => { if ((x as THREE.Mesh).isMesh) { const hz = x.name.startsWith('OBS_STG01_Haz') || x.name === 'OBS_STG01_Sweepers' || x.name === 'OBS_STG01_Hammers'; x.castShadow = shadows && !hz; x.receiveShadow = shadows; } }); }, [shadows, built]);
+  useEffect(() => { if (root.current) root.current.traverse((x) => { if ((x as THREE.Mesh).isMesh) { const hz = x.name.startsWith('OBS_STG01_Haz') || x.name === 'OBS_STG01_Sweepers' || x.name === 'OBS_STG01_Hammers' || x.name === 'OBS_STG01_Punchers'; x.castShadow = shadows && !hz; x.receiveShadow = shadows; } }); }, [shadows, built]);
   useFrame((state) => {
     const r = root.current;
     if (!r || !o) return;
@@ -127,6 +161,15 @@ export function Obstacles({ room, shadows }: { room: TrialRoom; shadows: boolean
       tmpM.compose(tmpV.set(hm.x, BEAM_Y, hm.z), tmpQ.setFromAxisAngle(Z_AXIS, phi), ONE);
       bagMesh.setMatrixAt(i, tmpM);
     });
+    const { punchMesh, punchLen } = built!;
+    o.punchers.forEach((q, i) => {
+      // the arm starts at the post's spring housing; it pulls in a little on the tell, then shoots out
+      tmpM.compose(tmpV.set(q.x + q.dir * 0.42, 0.95, q.z), tmpQ.setFromAxisAngle(Y_AXIS, q.dir > 0 ? 0 : Math.PI), ONE);
+      punchMesh.setMatrixAt(i, tmpM);
+      punchLen.setX(i, Math.max(0.12, PUNCH.armStart + puncherExtension(q, gt) * q.reach));
+    });
+    punchMesh.instanceMatrix.needsUpdate = true; punchLen.needsUpdate = true;
+    obstacleStatus.punchers = o.punchers.length;
     armMesh.instanceMatrix.needsUpdate = true; bagMesh.instanceMatrix.needsUpdate = true;
     obstacleStatus.sweepers = o.sweepers.length;
     obstacleStatus.hammers = o.hammers.length;
@@ -143,7 +186,6 @@ export function Obstacles({ room, shadows }: { room: TrialRoom; shadows: boolean
   return (
     <group ref={root} name="OBS_STG01" visible={false}>
       <primitive object={built.barricades} />
-      <primitive object={built.rails} />
       <group ref={gate} position={[o.gate.centreX, 0, o.gate.z]} name="OBS_STG01_Gate">
         <mesh material={built.steel} position={[0, h * 0.55, 0]}><boxGeometry args={[w, h * 0.7, d * 0.5]} /></mesh>
         <mesh material={built.rail} position={[-w / 2, h / 2, 0]}><boxGeometry args={[0.18, h, d]} /></mesh>
@@ -157,6 +199,7 @@ export function Obstacles({ room, shadows }: { room: TrialRoom; shadows: boolean
       <primitive object={built.hazardStatic} />
       <primitive object={built.armMesh} />
       <primitive object={built.bagMesh} />
+      <primitive object={built.punchMesh} />
     </group>
   );
 }

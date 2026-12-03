@@ -852,7 +852,7 @@ export class TrialRoom extends DurableObject<Env> {
   /** Spotted (Stage 01: caught and frozen, decision 054) and finished events, timed in seconds since GO. */
   private broadcastRoundEvents(ev: RoundEvents): void {
     const at = Math.round((this.elapsed - this.engine.goTime) * 1000) / 1000;
-    for (const id of ev.spotted) this.broadcast({ t: 'event', kind: 'spotted', id, at });
+    for (const id of ev.spotted) this.broadcast({ t: 'event', kind: 'spotted', id, at: ev.spotAt?.[id] !== undefined ? Math.round(ev.spotAt[id] * 1000) / 1000 : at });
     for (const id of ev.finished) this.broadcast({ t: 'event', kind: 'finished', id, at });
   }
 

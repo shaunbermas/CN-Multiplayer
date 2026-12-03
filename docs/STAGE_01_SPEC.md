@@ -107,7 +107,7 @@ The seed and the full signal sequence are logged per round (GDD §3.1).
 
 | ID | Item | Full tournament | Standup Quick |
 |----|------|-----------------|---------------|
-| R1 | Round timer | 120 s from GO | 120 s from GO |
+| R1 | Round timer | 90 s from GO (decision 058; was 120, then 100) | 90 s from GO |
 | R2 | Round ends when | Timer ends, or the qualifier target is reached, or no active players remain | Timer ends, or no active players remain |
 | R3 | Qualifier target | `clamp(round(0.73 × starters), min(2, starters), starters)`; 30 starters → 22 | Not used |
 | R4 | Not finished at the end | Not qualified. If fewer than 2 finished, the furthest-progressed players fill up to 2 | Ranked by progress (Y position) |

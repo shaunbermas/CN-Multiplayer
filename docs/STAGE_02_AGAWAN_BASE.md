@@ -90,6 +90,7 @@ stays in `teamChampionship.ts` but is no longer enabled by the room.
     service drops and street lights (decision 056 replaced the light-wrapped decorative poles), Maligayang Pasko
     banners, piko squares; a few houses hang a parol from the eave or a wreath on the door
   - team arches and markers with big parols, and chain-link pens
+- Street dirt (decision 058): a dirty Philippine street, from a CPU-made dirt map (sand along the kerbs, asphalt patches and a worn overlay on the concrete slabs, wheel tracks, oil stains) and round gravel in the shader, plus pebbles, weeds and litter along the kerbs. Mist has no visible edges (ground sheet at 0.12 m, banks clear of the houses, soft margins). Gift piles and benches round the plaza tree; painted base markings; the main menu art is re-rendered whenever the street changes.
 - Mood (decision 057): Stage 01's mist as exponential-squared fog (density 0.032: rivals fade out past about
   30 m), Stage 01's drifting field mist over the street, a soft light cone under every pole lamp (a few flicker),
   a misty sky and weathered walls (rising damp, grime and rain streaks in the shader). Christmas lights fade less
