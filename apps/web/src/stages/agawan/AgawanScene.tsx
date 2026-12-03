@@ -23,6 +23,7 @@ import wetUrl from '../../../../../blender/exports/stage02/T02_WetMask.webp?url'
 import { clearWet, setWetArea } from '../../game/groundFx.ts';
 import { FOG as STAGE01_FOG } from '../stage01/fog.ts';
 import { withStreetDirt } from './streetDirt.ts';
+import { withWeathering } from '../../game/weathering.ts';
 
 const def = getStage(AGAWAN.id);
 const layout = def.agawan!.layout;
@@ -250,11 +251,11 @@ function Street({ colors }: { colors: TeamColors }) {
   const objs = useMemo(() => {
     // Atlas details (decision 050): one texture for every capiz window, grille, door, tin roof, sign and gift wrap.
     const atlas = texture(atlasUrl, 'street atlas');
-    const decals = new THREE.Mesh(k.decals.build(), withBakedLight(new THREE.MeshStandardMaterial({ map: atlas, vertexColors: true, roughness: 0.85, metalness: 0.04, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }), 1.45));
+    const decals = new THREE.Mesh(k.decals.build(), withWeathering(withBakedLight(new THREE.MeshStandardMaterial({ map: atlas, vertexColors: true, roughness: 0.85, metalness: 0.04, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }), 1.45), { desat: 0.42, dim: 0.8, grime: 0.85, damp: 0.9 }));
     decals.name = 'S02A_STREET_DETAILS';
     const lit = new THREE.Mesh(k.lit.build(), new THREE.MeshBasicMaterial({ map: atlas, vertexColors: true, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }));
     lit.name = 'S02A_STREET_LIT_DETAILS';
-    const solid = new THREE.Mesh(k.solid.build(), withGrime(withBakedLight(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.04 }), 1.45)));
+    const solid = new THREE.Mesh(k.solid.build(), withWeathering(withGrime(withBakedLight(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.04 }), 1.45)), { desat: 0.38, dim: 0.84, grime: 0.9, damp: 0.9 }) /* decision 059 */);
     solid.name = 'S02A_STREET_SOLID';
     const wet = new THREE.Mesh(k.wet.build(), withWet(withBakedLight(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.1 }), 1.2), 0.85));
     wet.name = 'S02A_GUTTERS';
@@ -451,7 +452,7 @@ function Ground({ room, colors }: { room: TrialRoom; colors: TeamColors }) {
     const plaza = texture(mosaicUrl, 'plaza mosaic');
     plaza.anisotropy = 8;
     const yardMat = withWet(withStreetDirt(new THREE.MeshStandardMaterial({ map: yard, color: '#857f77', roughness: 0.9 })), 0.12); // decision 058: dirty PH street
-    const plazaMat = withWet(new THREE.MeshStandardMaterial({ map: plaza, color: '#d2c8b8', roughness: 0.6, depthTest: false, depthWrite: false }), 0.1, 0.8);
+    const plazaMat = withWet(withStreetDirt(new THREE.MeshStandardMaterial({ map: plaza, color: '#b3aa9c', roughness: 0.6, depthTest: false, depthWrite: false }), 0.55), 0.1, 0.8); // decision 059: worn and grimy like the street
     const roadTex = texture(roadUrl, 'concrete road', [1, 1]);
     // Concrete road slabs along the three main streets (owner, 27 Nov 2026: Philippine streets are concrete slabs
     // with joints and gutters). One strip per segment, textured across its width and tiled along its length. The

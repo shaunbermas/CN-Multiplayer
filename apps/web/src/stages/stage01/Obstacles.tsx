@@ -9,6 +9,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { withWeathering } from '../../game/weathering.ts';
 import { PUNCH, gateX, greenTime, hammerX, puncherExtension, sweeperAngle } from '@cn-trials/shared';
 import type { TrialRoom } from '../../net.ts';
 import { scheduleFor, signalView } from '../../game/roundClock.ts';
@@ -46,17 +47,20 @@ export function Obstacles({ room, shadows }: { room: TrialRoom; shadows: boolean
   const built = useMemo(() => {
     if (!o) return null;
     const tex = hazardTexture();
+    // Decision 059: every obstacle is aged to match the night field (faded paint, damp, grime, rust)
     const kitMats = kitMaterials();
+    for (const m of Object.values(kitMats)) withWeathering(m, { desat: 0.3, dim: 0.85, grime: 0.75 });
     const barricades = new THREE.Group();
     barricades.name = 'OBS_STG01_Barricades';
     for (const m of buildKitMeshes(o.barricades, kitMats)) barricades.add(m);
     const steelTex = tex.clone(); steelTex.repeat.set(2, 1); steelTex.needsUpdate = true;
-    const steel = new THREE.MeshStandardMaterial({ map: steelTex, color: '#b9b4aa', roughness: 0.45, metalness: 0.6 });
+    const steel = withWeathering(new THREE.MeshStandardMaterial({ map: steelTex, color: '#b9b4aa', roughness: 0.45, metalness: 0.6 }), { desat: 0.3, dim: 0.85 });
     const rail = new THREE.MeshStandardMaterial({ color: '#3a3d40', roughness: 0.4, metalness: 0.8 });
     const travel = o.gate.amplitude + o.gate.halfWidth;
     // Decision 056 hazards, drawn in three draw calls: the static posts and gantry (one merged mesh), the sweeper arms
     // (one instanced mesh) and the hammer bags with their ropes (one instanced mesh). Vertex colours, no texture.
-    const hazardMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
+    // Decision 059: industrial colours (gunmetal posts, faded hazard yellow, oxblood leather, rusty steel), aged further
+    const hazardMat = withWeathering(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), { desat: 0.35, dim: 0.85, grime: 1.1 });
     const tint = (g: THREE.BufferGeometry, hex: string) => {
       const c = new THREE.Color(hex), n = g.getAttribute('position').count, arr = new Float32Array(n * 3);
       for (let i = 0; i < n; i++) { arr[i * 3] = c.r; arr[i * 3 + 1] = c.g; arr[i * 3 + 2] = c.b; }
@@ -66,11 +70,11 @@ export function Obstacles({ room, shadows }: { room: TrialRoom; shadows: boolean
     };
     const R = o.sweepers[0]?.radius ?? 7, seg = 8;
     const armGeo = mergeGeometries(Array.from({ length: seg }, (_, i) =>
-      tint(new THREE.BoxGeometry(R / seg, 0.36, 0.36).translate((R / seg) * (i + 0.5), 0.6, 0), i % 2 ? '#f2c230' : '#d8352a')), false)!;
+      tint(new THREE.BoxGeometry(R / seg, 0.36, 0.36).translate((R / seg) * (i + 0.5), 0.6, 0), i % 2 ? '#a88a3a' : '#5e2a22')), false)!;
     const bagGeo = mergeGeometries([
       tint(new THREE.BoxGeometry(0.05, ROPE, 0.05).translate(0, -ROPE / 2, 0), '#3a3d40'),
-      tint(new THREE.CylinderGeometry(0.6, 0.6, 1.2, 14).translate(0, -ROPE - 0.1, 0), '#d8352a'),
-      tint(new THREE.CylinderGeometry(0.62, 0.62, 0.14, 14).translate(0, -ROPE + 0.55, 0), '#f2c230'),
+      tint(new THREE.CylinderGeometry(0.6, 0.6, 1.2, 14).translate(0, -ROPE - 0.1, 0), '#4a352b'),
+      tint(new THREE.CylinderGeometry(0.62, 0.62, 0.14, 14).translate(0, -ROPE + 0.55, 0), '#6b5a3a'),
     ], false)!;
     const statics: THREE.BufferGeometry[] = [];
     // the gate's floor rail joins the merged frames (decision 058: saves the draw call the punchers add)
@@ -79,14 +83,14 @@ export function Obstacles({ room, shadows }: { room: TrialRoom; shadows: boolean
     // of red and yellow links) and the glove are one instanced mesh: the shader stretches the arm and moves the glove
     // out by each instance's extension, so the whole set is one draw call.
     for (const q of o.punchers) {
-      statics.push(tint(new THREE.BoxGeometry(0.6, 1.5, 0.6).translate(q.x, 0.75, q.z), '#2f6fb3'));
-      statics.push(tint(new THREE.BoxGeometry(0.64, 0.14, 0.64).translate(q.x, 1.3, q.z), '#f2c230'));
-      statics.push(tint(new THREE.BoxGeometry(0.64, 0.14, 0.64).translate(q.x, 0.35, q.z), '#f2c230'));
+      statics.push(tint(new THREE.BoxGeometry(0.6, 1.5, 0.6).translate(q.x, 0.75, q.z), '#3f4245'));
+      statics.push(tint(new THREE.BoxGeometry(0.64, 0.14, 0.64).translate(q.x, 1.3, q.z), '#a88a3a'));
+      statics.push(tint(new THREE.BoxGeometry(0.64, 0.14, 0.64).translate(q.x, 0.35, q.z), '#a88a3a'));
       statics.push(tint(new THREE.CylinderGeometry(0.2, 0.2, 0.3, 10).rotateZ(Math.PI / 2).translate(q.x + q.dir * 0.42, 0.95, q.z), '#3a3d40'));
     }
     for (const sw of o.sweepers) {
-      statics.push(tint(new THREE.CylinderGeometry(0.4, 0.45, 1.4, 12).translate(sw.x, 0.7, sw.z), '#d8352a'));
-      statics.push(tint(new THREE.CylinderGeometry(0.42, 0.42, 0.2, 12).translate(sw.x, 1.2, sw.z), '#f2c230'));
+      statics.push(tint(new THREE.CylinderGeometry(0.4, 0.45, 1.4, 12).translate(sw.x, 0.7, sw.z), '#3f4245'));
+      statics.push(tint(new THREE.CylinderGeometry(0.42, 0.42, 0.2, 12).translate(sw.x, 1.2, sw.z), '#a88a3a'));
     }
     if (o.hammers.length) {
       const z = o.hammers[0].z;
@@ -95,14 +99,14 @@ export function Obstacles({ room, shadows }: { room: TrialRoom; shadows: boolean
     }
     const links = 6, armParts: THREE.BufferGeometry[] = [];
     for (let i = 0; i < links; i++) { // unit-length arm along +X (stretched in the shader); aGlove = 0
-      const g = tint(new THREE.BoxGeometry(1 / links, 0.12, 0.12).rotateY(i % 2 ? 0.5 : -0.5).translate((i + 0.5) / links, 0, 0), i % 2 ? '#f2c230' : '#d8352a');
+      const g = tint(new THREE.BoxGeometry(1 / links, 0.12, 0.12).rotateY(i % 2 ? 0.5 : -0.5).translate((i + 0.5) / links, 0, 0), i % 2 ? '#7a6a4a' : '#4a4c4f');
       g.setAttribute('aGlove', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count), 1));
       armParts.push(g);
     }
     for (const g0 of [ // the glove (aGlove = 1): a padded fist with a cuff, centred PUNCH.glove past the arm's tip
-      tint(new THREE.SphereGeometry(PUNCH.glove, 12, 8).scale(0.9, 0.85, 0.85).translate(PUNCH.glove * 0.9, 0, 0), '#d8352a'),
-      tint(new THREE.SphereGeometry(PUNCH.glove * 0.42, 8, 6).translate(PUNCH.glove * 0.75, 0.05, PUNCH.glove * 0.62), '#c22d23'),
-      tint(new THREE.CylinderGeometry(0.22, 0.24, 0.22, 10).rotateZ(Math.PI / 2).translate(0, 0, 0), '#f4f1ea'),
+      tint(new THREE.SphereGeometry(PUNCH.glove, 12, 8).scale(0.9, 0.85, 0.85).translate(PUNCH.glove * 0.9, 0, 0), '#6a2620'),
+      tint(new THREE.SphereGeometry(PUNCH.glove * 0.42, 8, 6).translate(PUNCH.glove * 0.75, 0.05, PUNCH.glove * 0.62), '#5a201b'),
+      tint(new THREE.CylinderGeometry(0.22, 0.24, 0.22, 10).rotateZ(Math.PI / 2).translate(0, 0, 0), '#8a8274'),
     ]) {
       g0.setAttribute('aGlove', new THREE.BufferAttribute(new Float32Array(g0.getAttribute('position').count).fill(1), 1));
       armParts.push(g0);
@@ -114,6 +118,7 @@ export function Obstacles({ room, shadows }: { room: TrialRoom; shadows: boolean
         '#include <begin_vertex>\n  transformed.x = aGlove > 0.5 ? transformed.x + aLen : transformed.x * aLen;');
     };
     punchMat.customProgramCacheKey = () => 'stg01-puncher';
+    withWeathering(punchMat, { desat: 0.35, dim: 0.85, grime: 1.1 }); // after the stretch, so it chains onto it
     const punchMesh = new THREE.InstancedMesh(punchGeo, punchMat, Math.max(1, o.punchers.length));
     punchMesh.name = 'OBS_STG01_Punchers'; punchMesh.count = o.punchers.length; punchMesh.frustumCulled = false;
     const punchLen = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, o.punchers.length)).fill(PUNCH.armStart), 1);
