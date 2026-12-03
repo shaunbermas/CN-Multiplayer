@@ -150,6 +150,9 @@ describe('round engine (spec §4–§5)', () => {
     engine.tick(engine.goTime + firstRed.end + 0.3, players);
     expect(engine.reportCaught(b, ev, firstRed.end - 0.2)).toBe(true);
     expect(b.frozenUntil).toBeCloseTo(engine.goTime + firstRed.end + ROUND.freezeS, 5);
+    // ... and the catch is timed in the red it happened in, not in the green the report arrived in
+    expect(ev.spotAt?.[b.id]).toBeCloseTo(firstRed.end - 0.2, 5);
+    expect(ev.spotAt?.[a.id]).toBeCloseTo(firstRed.start + 0.5, 5); // reported during the red: timed when it arrived
   });
 
   it('decision 054: the room backstop catches a reported walk through a red light, but not the reaction time', () => {

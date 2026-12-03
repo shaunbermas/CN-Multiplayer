@@ -224,6 +224,9 @@ export interface RoundEvents {
   phase?: Phase;
   spotted: string[];
   finished: string[];
+  /** Stage 01: when each catch happened (seconds since GO), when it was earlier than now. A browser's "I was caught"
+   *  report can land just after its red light ended; the catch belongs to the red, not to the green it arrived in. */
+  spotAt?: Record<string, number>;
   /** The Hunt: [hider, hunter] for each capture this tick. */
   captured?: [string, string][];
   results?: Placing[];
@@ -356,6 +359,9 @@ export class RoundEngine {
     const tc = typeof at === 'number' && Number.isFinite(at) ? Math.max(t - ROUND.caughtReportS, Math.min(t, at)) : t;
     const inRed = tc < red.end;
     this.freeze(p, ev, inRed ? this.goTime + red.end + ROUND.freezeS : undefined);
+    // a catch made during the red is timed in that red (just before its end at the latest), even if the report
+    // arrived in the next green
+    if (inRed && p.spotTime === this.now) { const at2 = Math.min(tc, red.end - 0.001); (ev.spotAt ??= {})[p.id] = at2; p.spotTime = this.goTime + at2; }
     return true;
   }
 
