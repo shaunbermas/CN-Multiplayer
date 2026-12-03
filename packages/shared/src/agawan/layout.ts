@@ -182,6 +182,11 @@ export function buildAgawanLayout(): AgawanLayout {
   // Decision 055 (owner, 2 Dec 2026): the biggest Christmas tree stands in the middle of the round plaza and every
   // light strand starts from it. Its planter is solid, so nobody walks through the tree.
   W(prop('tree', 0, 0, 3.6, 3.6, 'S02A_PLAZA_TREE'));
+  // Decision 058 (owner, 3 Dec 2026: "add gift boxes in the center where the christmas tree is. Add a chair bench as
+  // well"). Three piles of presents round the planter, each on the side facing away from a base (so the x-mirror keeps
+  // B and C equal), and three plaza benches facing the tree. All solid, all clear of the alleys into the plaza.
+  W(prop('gifts', 0, 2.55, 2.4, 1.3, 'S02A_PLAZA_GIFTS_S'), prop('gifts', -2.25, -2.05, 1.5, 1.5, 'S02A_PLAZA_GIFTS_NW'), prop('gifts', 2.25, -2.05, 1.5, 1.5, 'S02A_PLAZA_GIFTS_NE'));
+  W(prop('bench', -6.4, 0.6, 0.6, 2.2, 'S02A_PLAZA_BENCH_W'), prop('bench', 6.4, 0.6, 0.6, 2.2, 'S02A_PLAZA_BENCH_E'), prop('bench', 0, -6.6, 2.2, 0.6, 'S02A_PLAZA_BENCH_N'));
 
   // ---- base decor (decision 050: "so it does not look too open"; mixed so no two bases look the same). Every piece
   // hugs a house face or the block's wall, away from the spawns, the capture rings and the main streets.

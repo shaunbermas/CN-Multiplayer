@@ -409,7 +409,7 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
           const text = e.kind === 'spotted' ? `${p?.name ?? 'Player'} was frozen`
             : e.kind === 'captured' ? captureText(room, e.id, e.other)
             : e.kind === 'finished' ? `${p?.name ?? 'Player'} finished${firstFinisherId(room) === e.id ? ' first' : ''}`
-            : e.kind === 'hazard' ? `${p?.name ?? 'Player'} got ${e.other === 'hammer' ? 'bopped by a hammer' : 'swept off their feet'}`
+            : e.kind === 'hazard' ? `${p?.name ?? 'Player'} got ${e.other === 'hammer' ? 'bopped by a hammer' : e.other === 'puncher' ? 'boxed by a glove' : 'swept off their feet'}`
             : `${p?.name ?? 'Player'} and ${o?.name ?? 'someone'} collided`;
           return <div key={`${e.kind}${e.id}${e.at}`} className={`toast ${e.kind}`}>{text}</div>;
         })}

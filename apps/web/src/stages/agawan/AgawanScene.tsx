@@ -22,7 +22,7 @@ import mosaicUrl from '../../../../../blender/exports/stage02/T02_PlazaMosaic.we
 import wetUrl from '../../../../../blender/exports/stage02/T02_WetMask.webp?url';
 import { clearWet, setWetArea } from '../../game/groundFx.ts';
 import { FOG as STAGE01_FOG } from '../stage01/fog.ts';
-import { fieldMistFragment } from '../stage01/Atmosphere.tsx';
+import { withStreetDirt } from './streetDirt.ts';
 
 const def = getStage(AGAWAN.id);
 const layout = def.agawan!.layout;
@@ -389,6 +389,56 @@ function mergeAll(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
   return g;
 }
 
+/**
+ * Decision 058 (owner, 3 Dec 2026: the base "is too plain"): painted court markings for every base, white on
+ * transparent and tinted by the material colour (so the capture disc still takes the owner's colour). The disc gets a
+ * ring of tick marks, a dashed inner ring and a big eight-point parol star; the pad a worn painted border with corner
+ * chevrons. Both are worn like old street paint (flaked spots, scuffs, hairline cracks). Made once, shared by all bases.
+ */
+let baseTex: { disc: THREE.CanvasTexture; pad: THREE.CanvasTexture } | null = null;
+function wear(g: CanvasRenderingContext2D, w: number, h: number, seed: number): void {
+  let s = seed;
+  const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  g.globalCompositeOperation = 'destination-out';
+  for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(0,0,0,${0.25 + r() * 0.75})`; g.beginPath(); g.arc(r() * w, r() * h, 0.6 + r() * 3.2, 0, Math.PI * 2); g.fill(); }
+  for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(0,0,0,${0.15 + r() * 0.35})`; g.beginPath(); g.ellipse(r() * w, r() * h, 8 + r() * 30, 3 + r() * 10, r() * Math.PI, 0, Math.PI * 2); g.fill(); }
+  g.strokeStyle = 'rgba(0,0,0,0.9)'; g.lineWidth = 1.2;
+  for (let i = 0; i < 14; i++) { let x = r() * w, y = r() * h; g.beginPath(); g.moveTo(x, y); for (let j = 0; j < 7; j++) { x += (r() - 0.5) * 40; y += (r() - 0.5) * 40; g.lineTo(x, y); } g.stroke(); }
+  g.globalCompositeOperation = 'source-over';
+}
+function baseTextures(): { disc: THREE.CanvasTexture; pad: THREE.CanvasTexture } {
+  if (baseTex) return baseTex;
+  const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d')!, m = S / 2;
+  g.fillStyle = 'rgba(255,255,255,0.28)'; g.beginPath(); g.arc(m, m, m - 4, 0, Math.PI * 2); g.fill(); // a faint wash
+  g.strokeStyle = '#fff'; g.lineWidth = 10; g.beginPath(); g.arc(m, m, m - 30, 0, Math.PI * 2); g.stroke();
+  for (let i = 0; i < 48; i++) { // tick ring
+    const a = (i / 48) * Math.PI * 2, l = i % 4 === 0 ? 34 : 18;
+    g.lineWidth = i % 4 === 0 ? 8 : 4;
+    g.beginPath(); g.moveTo(m + Math.cos(a) * (m - 40), m + Math.sin(a) * (m - 40)); g.lineTo(m + Math.cos(a) * (m - 40 - l), m + Math.sin(a) * (m - 40 - l)); g.stroke();
+  }
+  g.setLineDash([22, 16]); g.lineWidth = 6; g.beginPath(); g.arc(m, m, m * 0.58, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+  g.beginPath(); // eight-point parol star
+  for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2 - Math.PI / 2, rr = i % 2 ? m * 0.2 : m * 0.48; g.lineTo(m + Math.cos(a) * rr, m + Math.sin(a) * rr); }
+  g.closePath(); g.fillStyle = 'rgba(255,255,255,0.75)'; g.fill(); g.lineWidth = 6; g.stroke();
+  g.fillStyle = 'rgba(0,0,0,1)'; g.globalCompositeOperation = 'destination-out'; g.beginPath(); g.arc(m, m, m * 0.09, 0, Math.PI * 2); g.fill(); g.globalCompositeOperation = 'source-over';
+  wear(g, S, S, 58);
+  const disc = new THREE.CanvasTexture(c); disc.colorSpace = THREE.SRGBColorSpace; disc.anisotropy = 4;
+  const pw = 560, ph = 400, c2 = document.createElement('canvas'); c2.width = pw; c2.height = ph;
+  const g2 = c2.getContext('2d')!;
+  g2.fillStyle = 'rgba(255,255,255,0.12)'; g2.fillRect(0, 0, pw, ph);
+  g2.strokeStyle = '#fff'; g2.lineWidth = 14; g2.strokeRect(10, 10, pw - 20, ph - 20);
+  g2.lineWidth = 4; g2.setLineDash([18, 14]); g2.strokeRect(34, 34, pw - 68, ph - 68); g2.setLineDash([]);
+  g2.fillStyle = '#fff';
+  for (const [x, y, sx, sy] of [[17, 17, 1, 1], [pw - 17, 17, -1, 1], [17, ph - 17, 1, -1], [pw - 17, ph - 17, -1, -1]]) {
+    for (let k = 0; k < 3; k++) { g2.beginPath(); const o = 22 + k * 16; g2.moveTo(x + sx * o, y); g2.lineTo(x + sx * (o + 9), y); g2.lineTo(x, y + sy * (o + 9)); g2.lineTo(x, y + sy * o); g2.closePath(); g2.fill(); }
+  }
+  wear(g2, pw, ph, 99);
+  const pad = new THREE.CanvasTexture(c2); pad.colorSpace = THREE.SRGBColorSpace; pad.anisotropy = 4;
+  baseTex = { disc, pad };
+  return baseTex;
+}
+
 /** Asphalt, base pads, capture rings and pen floors. Pads and pens keep the home team's colour; the capture ring
  *  takes the colour of whoever owns the base now, and a disc in the attacker's colour grows inside it as they take
  *  it over (decision 047). */
@@ -400,7 +450,7 @@ function Ground({ room, colors }: { room: TrialRoom; colors: TeamColors }) {
     // Decision 055: the round plaza's own mosaic (a parol star around the tree), one texture over the whole disc.
     const plaza = texture(mosaicUrl, 'plaza mosaic');
     plaza.anisotropy = 8;
-    const yardMat = withWet(new THREE.MeshStandardMaterial({ map: yard, color: '#857f77', roughness: 0.9 }), 0.12);
+    const yardMat = withWet(withStreetDirt(new THREE.MeshStandardMaterial({ map: yard, color: '#857f77', roughness: 0.9 })), 0.12); // decision 058: dirty PH street
     const plazaMat = withWet(new THREE.MeshStandardMaterial({ map: plaza, color: '#d2c8b8', roughness: 0.6, depthTest: false, depthWrite: false }), 0.1, 0.8);
     const roadTex = texture(roadUrl, 'concrete road', [1, 1]);
     // Concrete road slabs along the three main streets (owner, 27 Nov 2026: Philippine streets are concrete slabs
@@ -427,7 +477,7 @@ function Ground({ room, colors }: { room: TrialRoom; colors: TeamColors }) {
     rg.setIndex(idx);
     rg.computeBoundingSphere();
     roadTex.anisotropy = 8;
-    const road = new THREE.Mesh(rg, withWet(new THREE.MeshStandardMaterial({ map: roadTex, color: '#968f87', roughness: 0.9, side: THREE.DoubleSide, depthTest: false, depthWrite: false }), 0.18));
+    const road = new THREE.Mesh(rg, withWet(withStreetDirt(new THREE.MeshStandardMaterial({ map: roadTex, color: '#968f87', roughness: 0.9, side: THREE.DoubleSide, depthTest: false, depthWrite: false })), 0.18));
     road.name = 'S02A_ROADS';
     road.renderOrder = -5;
     return { yard, plaza, roadTex, road, yardMat, plazaMat };
@@ -465,7 +515,7 @@ function Ground({ room, colors }: { room: TrialRoom; colors: TeamColors }) {
           <group key={s}>
             <mesh rotation={[-Math.PI / 2, 0, 0]} position={[(b.area.minX + b.area.maxX) / 2, 0.007, (b.area.minZ + b.area.maxZ) / 2]} name={`S02A_BASE_PAD_${s}`}>
               <planeGeometry args={[b.area.maxX - b.area.minX, b.area.maxZ - b.area.minZ]} />
-              <meshStandardMaterial color={colors[s]} transparent opacity={0.16} roughness={0.9} />
+              <meshStandardMaterial color={colors[s]} map={baseTextures().pad} transparent opacity={0.7} roughness={0.9} depthWrite={false} />
             </mesh>
             <mesh rotation={[-Math.PI / 2, 0, 0]} position={[b.x, 0.009, b.z]} name={`S02A_CAPTURE_ZONE_${s}`}>
               <ringGeometry args={[R - 0.22, R, 64]} />
@@ -473,7 +523,7 @@ function Ground({ room, colors }: { room: TrialRoom; colors: TeamColors }) {
             </mesh>
             <mesh rotation={[-Math.PI / 2, 0, 0]} position={[b.x, 0.008, b.z]}>
               <circleGeometry args={[R - 0.22, 64]} />
-              <meshBasicMaterial ref={(m) => { slot(s).fill = m; }} color={colors[s]} transparent opacity={0.12} toneMapped={false} depthWrite={false} />
+              <meshBasicMaterial ref={(m) => { slot(s).fill = m; }} color={colors[s]} map={baseTextures().disc} transparent opacity={0.62} toneMapped={false} depthWrite={false} />
             </mesh>
             <mesh ref={(m) => { slot(s).cap = m; }} visible={false} rotation={[-Math.PI / 2, 0, 0]} position={[b.x, 0.0095, b.z]} name={`S02A_CAPTURE_FILL_${s}`}>
               <circleGeometry args={[R - 0.22, 64]} />
@@ -535,7 +585,9 @@ function Markers({ room, colors }: { room: TrialRoom; colors: TeamColors }) {
         return (
           <group key={s} position={[b.x, 0, b.z]} rotation={[0, face, 0]} name={`S02_BaseMarker_${s}`}>
             <mesh position={[0, 0.1, 0]}><cylinderGeometry args={[0.45, 0.55, 0.2, 16]} /><meshStandardMaterial color="#d8d2c2" roughness={0.7} /></mesh>
-            <mesh position={[0, 2.1, 0]}><cylinderGeometry args={[0.09, 0.09, 4.2, 8]} /><meshStandardMaterial color="#e8e2d2" roughness={0.6} /></mesh>
+            <mesh position={[0, 2.3, 0]}><cylinderGeometry args={[0.09, 0.11, 4.6, 8]} /><meshStandardMaterial color="#e8e2d2" roughness={0.6} /></mesh>
+            {/* decision 058: the post now reaches into the star, with a gold socket where they meet */}
+            <mesh position={[0, 4.42, 0]}><cylinderGeometry args={[0.16, 0.13, 0.22, 10]} /><meshStandardMaterial color="#c9a24a" roughness={0.35} metalness={0.6} /></mesh>
             <mesh position={[0.62, 3.0, 0]} rotation={[0, Math.PI, 0]}>
               <planeGeometry args={[1.1, 0.7]} />
               <meshStandardMaterial ref={(m) => { (mats.current[s] ??= { banner: null, star: null }).banner = m; }} map={textures[s]} emissiveMap={textures[s]} emissive="#ffffff" emissiveIntensity={0.55} side={THREE.DoubleSide} />
@@ -689,51 +741,87 @@ export function AgawanScene({ room }: { room: TrialRoom }) {
 }
 
 /**
- * Decision 057: Stage 01's drifting field mist, laid over the street: ground-hugging sheets over the whole block and
- * mist banks hanging across the streets, which thin out right in front of the camera (the same shader as Stage 01).
- * Low 1 sheet + 3 banks, Medium 2 + 5, High 2 + 7: one draw call each.
+ * Decision 057: Stage 01's drifting field mist, laid over the street: a ground-hugging sheet over the whole block and
+ * mist banks hanging across the streets, which thin out right in front of the camera (Stage 01's noise and drift).
+ * Decision 058 (owner, 3 Dec 2026: "I can clearly see the lines where the fog starts and it ends"): the mist must have
+ * no visible edge. So the sheet sits just above the ground (the old 1.2 m sheet drew a hard line across every wall it
+ * cut), banks are sized to stay clear of the houses, fade over a wide margin on every side, and fade out when seen
+ * edge-on (a plane seen side-on reads as a bright strip). Low 1 sheet + 3 banks, Medium 1 + 5, High 1 + 7.
  */
-const STREET_MIST = { low: { sheets: 1, banks: 3 }, medium: { sheets: 2, banks: 5 }, high: { sheets: 2, banks: 7 } } as const;
+const STREET_MIST = { low: { banks: 3 }, medium: { banks: 5 }, high: { banks: 7 } } as const;
+const streetMistFragment = /* glsl */ `
+uniform float uTime; uniform vec3 uColor; uniform float uOpacity; uniform float uVertical;
+varying vec2 vUv; varying vec3 vWorld; varying vec3 vNormalW;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+void main() {
+  bool vert = uVertical > 0.5;
+  vec2 p = vert ? vec2(dot(vWorld.xz, vec2(0.035)) + uTime * 0.045, vWorld.y * 0.2 - uTime * 0.01) : vWorld.xz * 0.045 + vec2(uTime * 0.035, uTime * 0.016);
+  float n = noise(p) * 0.55 + noise(p * 2.3 + 5.0) * 0.3 + noise(p * 5.1 + 1.7) * 0.15;
+  // wide soft margins: no straight edge is ever visible
+  float ex = smoothstep(0.0, 0.35, vUv.x) * (1.0 - smoothstep(0.65, 1.0, vUv.x));
+  float ey = vert ? smoothstep(0.0, 0.3, vUv.y) * (1.0 - smoothstep(0.35, 1.0, vUv.y)) : smoothstep(0.0, 0.2, vUv.y) * (1.0 - smoothstep(0.8, 1.0, vUv.y));
+  float a = smoothstep(0.2, 0.78, n) * ex * ey;
+  vec3 view = normalize(cameraPosition - vWorld);
+  float facing = abs(dot(normalize(vNormalW), view));
+  a *= vert ? smoothstep(0.15, 0.6, facing) : smoothstep(0.02, 0.25, facing);
+  a *= smoothstep(2.0, 10.0, distance(cameraPosition, vWorld));
+  gl_FragColor = vec4(uColor, a * uOpacity);
+  #include <colorspace_fragment>
+}`;
 export const agawanMist = { pieces: 0, cones: 0 };
+/** How far a mist bank can reach each way from (x, z) along (dx, dz) before it would touch a house or the shell. */
+function clearReach(x: number, z: number, dx: number, dz: number, max: number): number {
+  for (let d = 0.5; d <= max; d += 0.5) {
+    const px = x + dx * d, pz = z + dz * d;
+    if (layout.walls.some((w) => (w.kind === 'house' || w.kind === 'shell') && px > w.minX - 0.8 && px < w.maxX + 0.8 && pz > w.minZ - 0.8 && pz < w.maxZ + 0.8)) return d - 0.5;
+  }
+  return max;
+}
 function StreetMist() {
   const tier = useQuality();
   const group = useMemo(() => {
     const g = new THREE.Group();
     g.name = 'S02A_STREET_MIST';
-    const b = layout.bounds, w = b.maxX - b.minX + 6, d = b.maxZ - b.minZ + 6;
+    const b = layout.bounds, w = b.maxX - b.minX + 24, d = b.maxZ - b.minZ + 24;
     const colour = new THREE.Color(FOG.color).multiplyScalar(1.45);
     const make = (vertical: boolean, opacity: number) => new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide,
       uniforms: { uTime: { value: 0 }, uColor: { value: colour }, uOpacity: { value: opacity }, uVertical: { value: vertical ? 1 : 0 } },
-      vertexShader: 'varying vec2 vUv; varying vec3 vWorld; void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-      fragmentShader: fieldMistFragment,
+      vertexShader: 'varying vec2 vUv; varying vec3 vWorld; varying vec3 vNormalW; void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; vNormalW = mat3(modelMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * w; }',
+      fragmentShader: streetMistFragment,
     });
     const n = STREET_MIST[tier];
-    [[0.35, 0.34], [1.2, 0.2]].slice(0, n.sheets).forEach(([y, op], i) => {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), make(false, op));
-      m.rotation.x = -Math.PI / 2;
-      m.position.set((b.minX + b.maxX) / 2, y, (b.minZ + b.maxZ) / 2);
-      m.name = `S02A_MIST_SHEET_${i + 1}`;
-      g.add(m);
-    });
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(w, d), make(false, 0.4));
+    sheet.rotation.x = -Math.PI / 2;
+    sheet.position.set((b.minX + b.maxX) / 2, 0.12, (b.minZ + b.maxZ) / 2);
+    sheet.name = 'S02A_MIST_SHEET_1';
+    g.add(sheet);
     // banks across the three main streets, spread along each route (most first, so Low keeps one per street)
-    const spots: { x: number; z: number; ry: number }[] = [];
+    const spots: { x: number; z: number; ry: number; half: number; mid: number }[] = [];
     for (const f of [0.35, 0.7, 0.52]) for (const r of layout.routes) {
       const pts = r.points;
       let total = 0; const lens = pts.slice(1).map((p, i) => { const l = Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]); total += l; return l; });
       let dd = total * f, i = 0;
       while (i < lens.length - 1 && dd > lens[i]) { dd -= lens[i]; i++; }
       const [x0, z0] = pts[i], [x1, z1] = pts[i + 1], t = dd / lens[i];
-      spots.push({ x: x0 + (x1 - x0) * t, z: z0 + (z1 - z0) * t, ry: Math.atan2(x1 - x0, z1 - z0) + Math.PI / 2 });
+      const x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
+      // across the street: perpendicular to the route
+      const ux = -(z1 - z0) / lens[i], uz = (x1 - x0) / lens[i];
+      const r1 = clearReach(x, z, ux, uz, 9), r2 = clearReach(x, z, -ux, -uz, 9);
+      const half = (r1 + r2) / 2, mid = (r1 - r2) / 2;
+      if (half < 2.5) continue;
+      spots.push({ x: x + ux * mid, z: z + uz * mid, ry: Math.atan2(x1 - x0, z1 - z0) + Math.PI / 2, half, mid });
     }
     spots.slice(0, n.banks).forEach((p, i) => {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(16, 6), make(true, 0.32));
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(p.half * 2, 6), make(true, 0.34));
       m.position.set(p.x, 3, p.z);
       m.rotation.y = p.ry;
       m.name = `S02A_MIST_BANK_${i + 1}`;
       g.add(m);
     });
-    agawanMist.pieces = n.sheets + Math.min(n.banks, spots.length);
+    agawanMist.pieces = 1 + Math.min(n.banks, spots.length);
     return g;
   }, [tier]);
   useEffect(() => () => { group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }); agawanMist.pieces = 0; }, [group]);

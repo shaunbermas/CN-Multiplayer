@@ -38,6 +38,13 @@ export interface ObstacleLayoutSpec {
   sweepers: { at: number; xs: number[]; dz: number[]; radius: number; period: number };
   hammers: { at: number; xs: number[]; amplitude: number; period: number; radius: number };
   /**
+   * Decision 058 (owner, 3 Dec 2026: "replace 1 more object with an obstacle ... different besides the one
+   * implemented"): spring-loaded boxing-glove punchers on posts, in place of the old barricade row at 0.72. Each glove
+   * pulls back (the tell), then punches sideways across the course and springs home, on green time only. Posts sit at
+   * untidy positions (x = fraction of the half-width, dz = m along the course); each punches its own way and timing.
+   */
+  punchers: { at: number; xs: number[]; dz: number[]; dirs: (1 | -1)[]; phases: number[]; reach: number; period: number };
+  /**
    * Decision 057 (owner, 3 Dec 2026: "too symmetrical or formal. Make it more random like a real clutter"): a seeded,
    * deterministic scatter. Gap centres shift by up to `gapJitter` of the half-width, each row moves by up to `rowJitter`
    * m along the course, and long spans are broken into pieces 4 to 8 m long, each pushed up to `pieceJitter` m forward
@@ -63,7 +70,7 @@ export const STAGE01_OBSTACLES: ObstacleLayoutSpec = {
       { at: 0.44, gaps: [-0.9, -0.31, 0.31, 0.9] },    // pattern B: centre closed; two inner gaps and one by each fence
       { at: 0.51, gaps: [-0.7, -0.31, 0.31, 0.7] },     // C (added), before the sliding gate
       { at: 0.65, gaps: [-0.66, 0, 0.66] },            // A (added), after the gate
-      { at: 0.72, gaps: [-0.78, 0, 0.78] },             // D (was A)
+      // Decision 058: the row at 0.72 became the boxing-glove punchers.
       { at: 0.86, gaps: [-0.9, -0.31, 0.31, 0.9] },    // B
       { at: 0.93, gaps: [-0.66, 0, 0.66] },            // A (added), last row before the finish
     ],
@@ -71,6 +78,7 @@ export const STAGE01_OBSTACLES: ObstacleLayoutSpec = {
   gate: { at: 0.58, width: 10, depth: 0.6, height: 2.2, travel: 0.62, period: 7 },
   sweepers: { at: 0.36, xs: [-0.7, 0.05, 0.6], dz: [1.6, -1.2, 0.4], radius: 7, period: 4.5 },
   hammers: { at: 0.8, xs: [-0.8, -0.32, 0.18, 0.7], amplitude: 4, period: 3.2, radius: 0.6 },
+  punchers: { at: 0.715, xs: [-0.84, -0.43, 0.03, 0.41, 0.8], dz: [0.7, -0.9, 0.2, -0.3, 1.0], dirs: [1, -1, 1, 1, -1], phases: [0, 0.45, 0.2, 0.7, 0.35], reach: 3.4, period: 2.6 },
   scatter: { seed: 0x57c1, gapJitter: 0.1, rowJitter: 1.2, pieceJitter: 1.4 },
   fenceMargin: 1.5,
 };
@@ -105,6 +113,7 @@ export interface ResolvedObstacles {
   barricadeHeight: number;
   sweepers: { x: number; z: number; radius: number; period: number; dir: 1 | -1; phase: number }[];
   hammers: { x: number; z: number; amplitude: number; period: number; radius: number; sign: 1 | -1 }[];
+  punchers: { x: number; z: number; dir: 1 | -1; phase: number; reach: number; period: number }[];
 }
 
 /** Turns the relative layout into world rectangles for this stage's approved geometry. */
@@ -164,6 +173,7 @@ export function resolveObstacles(geo: StageGeometry, spec: ObstacleLayoutSpec = 
     sweepers: spec.sweepers.xs.map((f, i) => ({ x: cx + f * half, z: zAt(spec.sweepers.at) + (spec.sweepers.dz[i] ?? 0), radius: spec.sweepers.radius, period: spec.sweepers.period,
       // mirror-symmetric: the outer two spin opposite ways from mirrored start angles, the centre one alternates
       dir: (f < 0 ? 1 : f > 0 ? -1 : (i % 2 ? 1 : -1)) as 1 | -1, phase: f < 0 ? 0 : f > 0 ? Math.PI : Math.PI / 2 })),
+    punchers: spec.punchers.xs.map((f, i) => ({ x: cx + f * half, z: zAt(spec.punchers.at) + (spec.punchers.dz[i] ?? 0), dir: spec.punchers.dirs[i] ?? 1, phase: spec.punchers.phases[i] ?? 0, reach: spec.punchers.reach, period: spec.punchers.period })),
     hammers: spec.hammers.xs.map((f) => ({ x: cx + f * half, z: zAt(spec.hammers.at), amplitude: spec.hammers.amplitude, period: spec.hammers.period, radius: spec.hammers.radius, sign: (f < 0 ? -1 : 1) as 1 | -1 })),
     gate: { z: zAt(spec.gate.at), halfWidth: spec.gate.width / 2, halfDepth: spec.gate.depth / 2, amplitude: spec.gate.travel * gateHalf - spec.gate.width / 2, period: spec.gate.period, height: spec.gate.height, centreX: cx },
   };
@@ -194,9 +204,33 @@ export function sweeperPosts(o: ResolvedObstacles): Rect[] {
   return o.sweepers.map((s, i) => ({ id: `OBS_STG01_SweeperPost_${i + 1}`, minX: s.x - 0.4, maxX: s.x + 0.4, minZ: s.z - 0.4, maxZ: s.z + 0.4 }));
 }
 
-/** All obstacle colliders at a given green time (barricades and sweeper posts are static; the gate slides). */
+/** Solid posts the punchers are mounted on (0.6 m square). */
+export function puncherPosts(o: ResolvedObstacles): Rect[] {
+  return o.punchers.map((p, i) => ({ id: `OBS_STG01_PuncherPost_${i + 1}`, minX: p.x - 0.3, maxX: p.x + 0.3, minZ: p.z - 0.3, maxZ: p.z + 0.3 }));
+}
+
+/** All obstacle colliders at a given green time (barricades and posts are static; the gate slides). */
 export function obstacleWalls(o: ResolvedObstacles, gt: number): Rect[] {
-  return [...o.barricades, ...sweeperPosts(o), gateRect(o, gt)];
+  return [...o.barricades, ...sweeperPosts(o), ...puncherPosts(o), gateRect(o, gt)];
+}
+
+/** Puncher cycle timing (fractions of the period): rest, pull back (the tell), punch out, hold, spring home. */
+export const PUNCH = { tell: 0.58, punch: 0.72, hold: 0.8, home: 0.9, glove: 0.45, armStart: 0.35 };
+
+/** How far the glove is out (0 = home against the post, 1 = full reach; slightly negative while it winds up). */
+export function puncherExtension(p: ResolvedObstacles['punchers'][number], gt: number): number {
+  const u = ((gt / p.period + p.phase) % 1 + 1) % 1;
+  if (u < PUNCH.tell) return 0;
+  if (u < PUNCH.punch) return -0.12 * Math.sin(((u - PUNCH.tell) / (PUNCH.punch - PUNCH.tell)) * Math.PI * 0.5);
+  if (u < PUNCH.hold) { const t = (u - PUNCH.punch) / (PUNCH.hold - PUNCH.punch); return -0.12 + 1.12 * (1 - (1 - t) * (1 - t)); }
+  if (u < PUNCH.home) return 1;
+  return 1 - (u - PUNCH.home) / (1 - PUNCH.home);
+}
+
+/** World x of the glove's centre after `gt` seconds of green time. */
+export function gloveX(p: ResolvedObstacles['punchers'][number], gt: number): number {
+  // matches the drawn arm: it starts at the post's spring housing (0.42 m out), the fist sits just past its tip
+  return p.x + p.dir * (0.42 + PUNCH.armStart + Math.max(0, puncherExtension(p, gt)) * p.reach + PUNCH.glove * 0.9);
 }
 
 /** Sweeper arm angle (radians, 0 = +X) after `gt` seconds of green time. */
@@ -210,7 +244,7 @@ export function hammerX(h: ResolvedObstacles['hammers'][number], gt: number): nu
 }
 
 export interface HazardBody { id: string; x: number; z: number; vx: number; vz: number; downUntil: number; immuneUntil: number }
-export interface HazardHit { id: string; kind: 'sweeper' | 'hammer'; x: number; z: number }
+export interface HazardHit { id: string; kind: 'sweeper' | 'hammer' | 'puncher'; x: number; z: number }
 
 /** How far a hazard throws a player (m), and the arm's half thickness (m). */
 export const HAZARD = { knockback: 1.4, armHalf: 0.18 };
@@ -252,6 +286,18 @@ export function resolveHazards(o: ResolvedObstacles, gt0: number, gt1: number, b
       if (Math.hypot(p.x - hx, p.z - h.z) > h.radius + r) continue;
       const v = hammerX(h, gt1) - hammerX(h, gt0);
       hit(p, 'hammer', v === 0 ? Math.sign(p.x - hx) || 1 : Math.sign(v), (p.z - h.z) * 0.5);
+      done = true; break;
+    }
+    if (done) continue;
+    for (const q of o.punchers) {
+      // only a glove on its way out hits (punching, or held out): it sweeps from the post to its tip
+      const e0 = puncherExtension(q, gt0), e1 = puncherExtension(q, gt1);
+      if (!(e1 > 0.05 && e1 >= e0)) continue;
+      if (Math.abs(p.z - q.z) > PUNCH.glove + r) continue;
+      const tip = gloveX(q, gt1) + q.dir * PUNCH.glove, base = q.x + q.dir * 0.3;
+      const lo = Math.min(tip, base), hi = Math.max(tip, base);
+      if (p.x < lo - r || p.x > hi + r) continue;
+      hit(p, 'puncher', q.dir, (p.z - q.z) * 0.4);
       break;
     }
   }

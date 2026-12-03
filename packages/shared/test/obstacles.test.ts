@@ -1,7 +1,7 @@
 // Stage 1.5 obstacle twist (Prompt 05): fairness, clearance, safety on red, and authoritative collision.
 import { describe, expect, it } from 'vitest';
 import {
-  MOVEMENT, SIM_DT, STAGE01_OBSTACLES, buildSchedule, gateRect, getStage, greenTime, obstacleWalls, resolveHazards, resolveObstacles, step, type Rect,
+  MOVEMENT, SIM_DT, STAGE01_OBSTACLES, buildSchedule, gateRect, getStage, greenTime, obstacleWalls, resolveHazards, resolveObstacles, step, type Rect, PUNCH, gloveX, puncherExtension,
 } from '../src/index.ts';
 
 const geo = getStage('STAGE_01_RED_LIGHT').geometry;
@@ -189,5 +189,53 @@ describe('knock-down hazards (decision 056)', () => {
         }
       }
     }
+  });
+});
+
+// Decision 058 (owner, 3 Dec 2026): a different kind of obstacle, boxing-glove punchers in place of one barricade row.
+describe('boxing-glove punchers (decision 058)', () => {
+  const walls = () => [...geo.walls, ...obstacleWalls(o, 0)];
+  const body = (x: number, z: number) => ({ id: 'p', x, z, vx: 0, vz: 0, downUntil: 0, immuneUntil: 0 });
+  /** Green time (s) at cycle fraction u for puncher q. */
+  const at = (q: (typeof o.punchers)[number], u: number) => (((u - q.phase) % 1 + 1) % 1) * q.period;
+
+  it('five punchers replace a barricade row, at untidy positions, each with its own timing', () => {
+    expect(o.punchers).toHaveLength(5);
+    expect(STAGE01_OBSTACLES.barricade.rows).toHaveLength(6);
+    expect(new Set(o.punchers.map((q) => q.z.toFixed(2))).size).toBe(5);
+    expect(new Set(o.punchers.map((q) => q.phase)).size).toBe(5);
+    expect(new Set(o.punchers.map((q) => q.dir)).size).toBe(2);
+  });
+
+  it('winds up (the tell), punches out to full reach, then springs home', () => {
+    const q = o.punchers[0];
+    expect(puncherExtension(q, at(q, 0.3))).toBe(0);
+    expect(puncherExtension(q, at(q, 0.68))).toBeLessThan(0);
+    expect(puncherExtension(q, at(q, 0.85))).toBeCloseTo(1, 5);
+    expect(puncherExtension(q, at(q, 0.95))).toBeLessThan(1);
+    expect(Math.abs(gloveX(q, at(q, 0.85)) - q.x)).toBeGreaterThan(q.reach);
+  });
+
+  it('a punching glove knocks down a player in its path and throws them its way', () => {
+    const q = o.punchers[2];
+    const t1 = at(q, 0.76), x = q.x + q.dir * 2;
+    const p = body(x, q.z);
+    const hits = resolveHazards(o, t1 - 0.02, t1, [p], 4, walls());
+    expect(hits.map((h) => h.kind)).toEqual(['puncher']);
+    expect(Math.sign(p.x - x)).toBe(q.dir);
+  });
+
+  it('does not hit while resting, winding up or springing home, nor beside its line', () => {
+    const q = o.punchers[2];
+    const x = q.x + q.dir * 2;
+    for (const u of [0.3, 0.65, 0.95]) expect(resolveHazards(o, at(q, u) - 0.02, at(q, u), [body(x, q.z)], 4, walls())).toEqual([]);
+    expect(resolveHazards(o, at(q, 0.76) - 0.02, at(q, 0.76), [body(x, q.z + PUNCH.glove + 1.2)], 4, walls())).toEqual([]);
+  });
+
+  it('the posts are solid', () => {
+    const q = o.punchers[1];
+    let st = { x: q.x, z: q.z + 2, vx: 0, vz: 0 };
+    for (let i = 0; i < 60; i++) st = step(st, { mx: 0, mz: -1 }, SIM_DT, walls());
+    expect(st.z).toBeGreaterThan(q.z + 0.3);
   });
 });

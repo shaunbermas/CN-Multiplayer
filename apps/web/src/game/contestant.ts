@@ -110,7 +110,9 @@ function shareSkeleton(root: THREE.Object3D): void {
 export const contestantCpu = { msPerFrame: 0 };
 
 // ------------------------------------------------------------------------------------------- material
-const linear = (hex: string) => new THREE.Color(`#${hex}`); // ColorManagement converts sRGB hex to linear
+// ColorManagement converts sRGB hex to linear. Accepts 'A16FCD' (colourway packs) and '#A16FCD' (team colours): a doubled
+// '#' is an invalid colour, which three.js silently turns into white (the white team suits, 3 Dec 2026).
+const linear = (hex: string) => new THREE.Color(`#${hex.replace(/^#/, '')}`);
 
 /** Colourway colours lifted for Stage 01's night (the pack's coats are very dark; value is what separates them at night). */
 export const NIGHT_LIFT = 1.55;

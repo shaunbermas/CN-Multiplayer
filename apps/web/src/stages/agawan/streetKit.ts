@@ -321,7 +321,7 @@ function house(k: StreetBuild, u: Unit, rand: () => number): void {
         const [lx, , lz] = at(t, 0, 0.06);
         k.lit.face(lx, 2.27, lz, 0.95, 0.26, F.ry, 'transom'); // transom light
         // a Christmas wreath on some doors (owner, 2 Dec 2026: "not too much, make sure it's clean")
-        if (rand() < 0.4) {
+        if (rand() < 0.5) { // decision 058: a few more wreaths
           const [wx0, , wz0] = at(t, 0, 0.11);
           k.solid.add(WREATH, new THREE.Matrix4().compose(new THREE.Vector3(wx0, 1.55, wz0), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, F.ry, 0)), new THREE.Vector3(1, 1, 1)), '#2f6b3a');
           k.solid.box(wx0 + nx * 0.03, 1.36, wz0 + nz * 0.03, 0.16, 0.08, 0.04, '#c9302c', F.ry);
@@ -375,7 +375,7 @@ function house(k: StreetBuild, u: Unit, rand: () => number): void {
     }
     // One parol hanging from the eave on a few facades, between two upper windows (owner, 2 Dec 2026: parols on the
     // houses too, not only on the wires).
-    if (n >= 2 && h > 4.3 && rand() < 0.22) {
+    if (n >= 2 && h > 4.3 && rand() < 0.27) { // decision 058: ~20% more parols
       const [px, , pz] = at(-F.len / 2 + F.len / n, 0, 0.35);
       k.solid.box(px, h - 0.35, pz, 0.03, 0.4, 0.03, '#3a3632');
       parol(k, px, h - 1.0, pz, F.ry, PAROL[Math.floor(rand() * PAROL.length)], 0.6, rand);
@@ -462,7 +462,7 @@ function overhead(k: StreetBuild, rand: () => number): void {
         const L = rayToHouse(px, pz, -uz, ux, 16), R = rayToHouse(px, pz, uz, -ux, 16);
         if (!L || !R) continue;
         const ya = 5.6 + rand() * 0.6, yb = 5.6 + rand() * 0.6;
-        strand(k, new THREE.Vector3(L.x, ya, L.z), new THREE.Vector3(R.x, yb, R.z), 0.6 + rand() * 0.4, rand, { parols: n++ % 2 ? 0 : 1 });
+        strand(k, new THREE.Vector3(L.x, ya, L.z), new THREE.Vector3(R.x, yb, R.z), 0.6 + rand() * 0.4, rand, { parols: n++ % 3 === 2 ? 0 : 1 }); // 2 in 3 (decision 058)
       }
     }
   }
@@ -665,11 +665,24 @@ function pole2(k: StreetBuild, p: PoleInfo, i: number, rand: () => number): void
   k.glow.box(hx, ay - 0.11, hz, 0.26, 0.04, 0.5, '#ffd08a', ry);
   k.halos.add(hx, ay - 0.2, hz, '#ffb45a', 3.4);
   k.pools.push({ x: hx + ox * 0.4, z: hz + oz * 0.4, r: 4.4, color: '#ffb257' });
-  // a parol hung on some poles under the light (it is Christmas, but keep it clean)
-  if (rand() < 0.3) {
+  // a parol hung on some poles under the light (it is Christmas, but keep it clean); decision 058: a few more parols,
+  // and a big wreath with a red bow and a ring of bulbs strapped round the pole on others
+  const deco = rand();
+  if (deco < 0.38) {
     const col = PAROL[Math.floor(rand() * PAROL.length)];
     k.glow.add(PAROL_STAR, new THREE.Matrix4().compose(new THREE.Vector3(x + ox * 0.28, 4.6, z + oz * 0.28), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(0.75, 0.75, 0.75)), col);
     k.halos.add(x + ox * 0.28, 4.6, z + oz * 0.28, col, 2.2);
+  } else if (deco < 0.72) {
+    const wy = 3.1, wx = x + ox * 0.24, wz = z + oz * 0.24, q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.atan2(ox, oz), 0));
+    k.solid.add(WREATH, new THREE.Matrix4().compose(new THREE.Vector3(wx, wy, wz), q, new THREE.Vector3(2.1, 2.1, 1.6)), '#2f6b3a');
+    k.solid.box(wx + ox * 0.08, wy - 0.42, wz + oz * 0.08, 0.3, 0.14, 0.05, '#c9302c', Math.atan2(ox, oz));
+    k.solid.box(x, wy + 0.02, z, 0.38, 0.08, 0.38, '#7a2a24', ry); // the strap round the pole
+    const tx = oz, tz = -ox; // across the street, in the wreath's plane
+    for (let j = 0; j < 10; j++) {
+      const a = (j / 10) * Math.PI * 2;
+      k.bulbs.add(wx + tx * Math.cos(a) * 0.42 + ox * 0.06, wy + Math.sin(a) * 0.42, wz + tz * Math.cos(a) * 0.42 + oz * 0.06, j % 2 ? '#ffd27a' : '#ff6b6b', 0.12);
+    }
+    k.halos.add(wx, wy, wz, '#ffcf8a', 1.4);
   }
 }
 
@@ -786,9 +799,14 @@ function props(k: StreetBuild, rand: () => number): void {
         break;
       }
       case 'bench': {
-        k.solid.box(cx, 0.42, cz, L, 0.06, D, '#7a5a3f', ry);
-        k.solid.box(cx + (along ? 0.2 : 0), 0.7, cz + (along ? 0 : 0.2), along ? 0.06 : L, 0.36, along ? L : 0.06, '#7a5a3f');
-        for (const s of [-0.42, 0.42]) k.solid.box(cx + (along ? 0 : s * L), 0.2, cz + (along ? s * L : 0), 0.08, 0.4, 0.08, '#333', ry);
+        // Plaza bench (decision 058): two cast-concrete legs, three painted wooden slats and a backrest on the side away
+        // from the plaza centre, so whoever sits faces the tree.
+        const out = along ? Math.sign(cx) || 1 : Math.sign(cz) || 1; // backrest side (outward)
+        const bx = along ? out * D * 0.36 : 0, bz = along ? 0 : out * D * 0.36;
+        for (const s of [-0.38, 0.38]) k.solid.box(cx + (along ? 0 : s * L), 0.2, cz + (along ? s * L : 0), along ? D * 0.8 : 0.16, 0.4, along ? 0.16 : D * 0.8, '#9a958a');
+        for (const o of [-0.3, 0, 0.3]) k.solid.box(cx + (along ? o * D : 0), 0.43, cz + (along ? 0 : o * D), along ? D * 0.26 : L, 0.05, along ? L : D * 0.26, o === 0 ? '#2f6f4f' : '#357a57');
+        for (const y of [0.62, 0.8]) k.solid.box(cx + bx, y, cz + bz, along ? 0.05 : L, 0.12, along ? L : 0.05, '#357a57');
+        for (const s of [-0.38, 0.38]) k.solid.box(cx + bx + (along ? 0 : s * L), 0.62, cz + bz + (along ? s * L : 0), 0.08, 0.42, 0.08, '#8f8a80');
         break;
       }
       case 'gifts': gifts(k, cx, cz, sx, sz, rand); break;
@@ -1146,8 +1164,68 @@ export function buildStreet(opts: { colors?: Record<TeamSlot, string> } = {}): S
   overhead(k, rand);
   banners(k);
   groundArt(k);
+  debris(k);
   bakeLight(k);
   return k;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Street debris (decision 058: "mostly dirty, rocky"): loose pebbles and broken concrete bits along the kerbs, weed
+// tufts at the foot of the walls and in the gutters, a few litter scraps. All tiny and flat, so they never block or
+// hide anyone; they join the merged solid mesh (no extra draw calls). Own seed, so the rest of the street is unchanged.
+const PEBBLE = new THREE.IcosahedronGeometry(1, 0);
+function debris(k: StreetBuild): void {
+  const rand = rng(0xd1a7);
+  const STONE = ['#8d877c', '#6f6a62', '#a39d90', '#7b6e5c', '#5c5852'];
+  const WEED = ['#3f5e2c', '#4d6b33', '#5a7438', '#3a5228'];
+  const LITTER = ['#d9d4c7', '#c94b3b', '#3b7bc9', '#e8c547', '#ececec'];
+  for (const w of layout.walls) {
+    if (w.kind !== 'house' && w.kind !== 'shell') continue;
+    const faces = [
+      { x0: w.minX, z0: w.minZ, x1: w.maxX, z1: w.minZ, nx: 0, nz: -1 },
+      { x0: w.minX, z0: w.maxZ, x1: w.maxX, z1: w.maxZ, nx: 0, nz: 1 },
+      { x0: w.minX, z0: w.minZ, x1: w.minX, z1: w.maxZ, nx: -1, nz: 0 },
+      { x0: w.maxX, z0: w.minZ, x1: w.maxX, z1: w.maxZ, nx: 1, nz: 0 },
+    ];
+    for (const f of faces) {
+      const L = Math.hypot(f.x1 - f.x0, f.z1 - f.z0);
+      const at = (t: number, off: number) => [f.x0 + (f.x1 - f.x0) * t + f.nx * off, f.z0 + (f.z1 - f.z0) * t + f.nz * off] as const;
+      const [mx, mz] = at(0.5, 2);
+      if (mx < B.minX || mx > B.maxX || mz < B.minZ || mz > B.maxZ) continue; // the shell's outer side
+      // pebbles in clusters just past the gutter
+      for (let c = 0; c < L / 5; c++) {
+        const t = rand(), off = 1.4 + rand() * 0.9;
+        for (let i = 0; i < 3 + Math.floor(rand() * 5); i++) {
+          const [x, z] = at(Math.min(1, Math.max(0, t + (rand() - 0.5) * 0.6 / L)), off + (rand() - 0.5) * 0.5);
+          if (insideSolid(x, z, 0.05)) continue;
+          const r = 0.03 + rand() * 0.06;
+          k.solid.add(PEBBLE, new THREE.Matrix4().compose(new THREE.Vector3(x, r * 0.4, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rand() * 3, rand() * 3, rand() * 3)), new THREE.Vector3(r * (1 + rand() * 0.6), r * 0.6, r)), STONE[Math.floor(rand() * STONE.length)]);
+        }
+        if (rand() < 0.2) { // a broken bit of concrete
+          const [x, z] = at(t, off);
+          if (!insideSolid(x, z, 0.2)) k.solid.box(x, 0.04, z, 0.18 + rand() * 0.2, 0.08, 0.12 + rand() * 0.15, '#a7a196', rand() * Math.PI, rand() * 0.3);
+        }
+      }
+      // weeds at the foot of the wall and along the gutter edge
+      for (let c = 0; c < L / 4; c++) {
+        const t = rand(), off = rand() < 0.6 ? 0.08 : 0.9;
+        const [x, z] = at(t, off);
+        if (insideSolid(x + f.nx * 0.1, z + f.nz * 0.1, 0.02)) continue;
+        const col = WEED[Math.floor(rand() * WEED.length)];
+        for (let i = 0; i < 3; i++) {
+          const h = 0.12 + rand() * 0.2;
+          k.solid.add(CONE, new THREE.Matrix4().compose(new THREE.Vector3(x + (rand() - 0.5) * 0.15, h / 2, z + (rand() - 0.5) * 0.15), new THREE.Quaternion().setFromEuler(new THREE.Euler((rand() - 0.5) * 0.7, 0, (rand() - 0.5) * 0.7)), new THREE.Vector3(0.025, h, 0.025)), col);
+        }
+      }
+      // litter: flattened sachets and paper scraps, now and then
+      for (let c = 0; c < L / 9; c++) {
+        if (rand() < 0.5) continue;
+        const [x, z] = at(rand(), 1.3 + rand() * 1.4);
+        if (insideSolid(x, z, 0.1)) continue;
+        k.solid.box(x, 0.006, z, 0.1 + rand() * 0.08, 0.008, 0.06 + rand() * 0.06, LITTER[Math.floor(rand() * LITTER.length)], rand() * Math.PI);
+      }
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------

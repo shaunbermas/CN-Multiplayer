@@ -19,7 +19,7 @@ export type PlayerStatus = 'active' | 'finished' | 'spotted' | 'waiting' | 'capt
 export const ROUND = {
   briefingS: 6,         // S1 (skippable)            [15]
   countdownS: 3,        // S2                         [3]
-  roundS: 100,          // R1                         [120]
+  roundS: 90,           // R1 (owner, 3 Dec 2026: 1:30) [100; originally 120]
   /** New: once the first player finishes, the others have this long before the round closes. */
   closeAfterFirstS: 30, //                            [none: the full timer always ran]
   greenMinS: 3, greenMaxS: 5.5, firstGreenMinS: 4, // S3 [3, 6, 5]

@@ -40,7 +40,8 @@ try {
       await sleep(500);
     }
     await page.addStyleTag({ content: '.hud, .panel, .overlay, header, footer, .nametags, .game-hud, .perf { visibility: hidden !important; } body * { cursor: none !important; }' });
-    await page.evaluate((v) => { window.__cnHidePlayers = true; window.__cnView = v; }, shot.view);
+    // SHOW_PLAYERS=1 keeps the contestants (review shots of suits and team colours); menu art always hides them
+    await page.evaluate(([v, show]) => { window.__cnHidePlayers = !show; window.__cnView = v; }, [shot.view, process.env.SHOW_PLAYERS === '1']);
     await sleep(6000);
     await page.screenshot({ path: `${out}/${key}.png` });
     await page.close();
