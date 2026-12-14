@@ -132,11 +132,13 @@ try {
   // F with nothing held: nothing happens (the room ignores it)
   const usesBefore = await host.evaluate(() => window.__cn.rush().pub.inv[window.__cn.sessionId] ?? null);
   if (!usesBefore) { await host.keyboard.press('KeyF'); }
+  // watch the HUD every frame from the press on: the highest cooldown seen is the one set by the boost
+  await host.evaluate(() => { const w = (window.__boostWatch = { cd: 0, left: 0 }); const f = () => { const h = window.__cn.rush()?.hud; if (h) { w.cd = Math.max(w.cd, h.boostCd); w.left = Math.max(w.left, h.boostLeft); } requestAnimationFrame(f); }; f(); });
   await host.keyboard.down('Space'); await sleep(150);
   await host.keyboard.up('Space');
   // a tap: the press is latched, so it boosts even when a slow frame spans the whole tap
-  await until(host, () => window.__cn.rush().hud.boostCd > 0, 5000, 'the boost to start').catch(() => {});
-  const boost = await host.evaluate(() => window.__cn.rush().hud);
+  await until(host, () => window.__boostWatch.cd > 0, 10_000, 'the boost to start').catch(() => {});
+  const boost = await host.evaluate(() => ({ boostCd: window.__boostWatch.cd, boostLeft: window.__boostWatch.left }));
   const boostAt = Date.now();
   await sleep(1500);
   // read right away: on a slow runner the sampling below can take longer than the whole 8 s cooldown
@@ -164,6 +166,8 @@ try {
   check(Math.abs((guestPub.cp[mine.id] ?? -1) - (mine.pub.cp[mine.id] ?? -1)) <= 1, 'pages disagree on checkpoints');
   await guest.screenshot({ path: `${shots}/stage03-race-guest.png` });
   // Phase 02 on screen: dressing, obstacles, Santa, gift boxes (the room's boxes, drawn)
+  // the drawn boxes follow the room's on the next frame: wait for them to agree (a racer may take one in between)
+  await until(host, () => { const r = window.__cn.rush(); return r.live.boxes === r.pub.boxes.length; }, 5000, 'drawn boxes to match the room').catch(() => {});
   const live = await host.evaluate(() => { const r = window.__cn.rush(); return { live: r.live, dressing: r.dressing, boxes: r.pub.boxes.length, santa: r.pub.santa, inv: r.pub.inv } ; });
   report.phase02 = live;
   check(live.dressing.built && live.dressing.shapes > 1000, `course dressing: ${live.dressing.shapes} shapes`);

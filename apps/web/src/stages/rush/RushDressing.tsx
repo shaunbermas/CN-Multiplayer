@@ -50,7 +50,13 @@ function banner(text: string, bg: string, fg: string): THREE.Mesh {
   g.fillText(text, 256, 68);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.25), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, toneMapped: false }));
+  // two single-sided faces back to back, so the words read the right way round from both sides of the arch
+  const geo = new THREE.PlaneGeometry(1, 0.25);
+  const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.FrontSide, toneMapped: false });
+  const m = new THREE.Mesh(geo, mat);
+  const back = new THREE.Mesh(geo, mat);
+  back.rotation.y = Math.PI;
+  m.add(back);
   m.name = `RUSH_BANNER_${text}`;
   return m;
 }

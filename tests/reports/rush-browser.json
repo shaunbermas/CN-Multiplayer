@@ -39,26 +39,26 @@
   },
   "fleetRacing": {
     "maxKarts": 30,
-    "minKarts": 22,
+    "minKarts": 23,
     "players": 30
   },
   "drive": {
     "roomCorrections": 0,
-    "s0": 52.4,
-    "s": 108.90258236951979,
-    "boostLeftAtPress": 0.6666666666666662,
+    "s0": 52.34685221982866,
+    "s": 110.63963505223532,
+    "boostLeftAtPress": 1.0333333333333328,
     "boostReadyAfter": false,
-    "boostAfterS": 1.661,
-    "boostCdAtPress": 7.466666666666669,
+    "boostAfterS": 1.642,
+    "boostCdAtPress": 7.833333333333334,
     "cpHost": 0,
     "cpSeenByGuest": 0,
     "guestSeesHostAt": {
-      "x": 6.1,
-      "z": -111.445
+      "x": 7.338,
+      "z": -112.674
     },
     "hostAt": {
-      "x": 6.100112569851438,
-      "z": -111.44491710720114
+      "x": 7.3382544319997045,
+      "z": -112.67355396129842
     }
   },
   "phase02": {
@@ -68,10 +68,10 @@
       "santaVisible": true,
       "warnLane": "",
       "decoys": 0,
-      "frost": 0,
+      "frost": 8,
       "shields": 0,
       "obstacles": 15,
-      "obstaclesOut": 8
+      "obstaclesOut": 9
     },
     "dressing": {
       "shapes": 4282,
@@ -83,15 +83,15 @@
       "z": 0,
       "lane": 0,
       "s": 1241.3,
-      "at": -26.4
+      "at": -26.37
     },
     "inv": {
-      "b10": "decoy"
+      "b10": "float"
     }
   },
   "render": {
-    "calls": 60,
-    "triangles": 291354,
+    "calls": 61,
+    "triangles": 292902,
     "programs": 42,
     "textures": 37,
     "geometries": 55,
@@ -99,7 +99,7 @@
     "warmup": {
       "key": "STAGE_03_CHRISTMAS_RUSH:medium:30",
       "programs": 42,
-      "ms": 393
+      "ms": 190
     }
   },
   "pageErrors": [],

@@ -156,7 +156,8 @@ export function RushController({ room }: { room: TrialRoom }) {
       lk.prev = { x: k.x, z: k.z, h: k.h };
       const go = kartCanMove(room);
       const inp = go ? { throttle: input.forward, steer: input.right, boost: input.sprint || boostTap.current } : { throttle: 0, steer: 0, boost: false };
-      boostTap.current = false;
+      // a tap made while the kart cannot move (spun by a Pulse, countdown) waits for the next step that can use it
+      if (go) boostTap.current = false;
       // F: ask the room to use the power-up held (it checks there is one; one report carries it)
       const useItem = go && itemTap.current && !!room.round.rush?.inv?.[room.id];
       itemTap.current = false;
