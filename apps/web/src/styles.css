@@ -761,10 +761,22 @@ label.check { display: flex !important; align-items: center; gap: 8px; font: 500
 .briefing { max-height: calc(100vh - 140px); overflow-y: auto; }
 
 /* ---- Stage 03 · Christmas Rush (decision 060, Phase 01): same translucent panels and display type as the other stages */
-.rush-clock { display: grid; justify-items: end; gap: 2px; background: var(--glass); border: 1px solid var(--glass-line); border-bottom: 3px solid #d6336c; border-radius: 7px; padding: 8px 18px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.rush-clock { display: grid; justify-items: center; gap: 2px; background: var(--glass); border: 1px solid var(--glass-line); border-bottom: 3px solid #d6336c; border-radius: 7px; padding: 8px 18px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
 .rush-clock small { font: 700 calc(11px * var(--hud-scale))/1 var(--display); letter-spacing: 0.22em; text-transform: uppercase; color: var(--muted); }
 .rush-clock b { font: 800 calc(40px * var(--hud-scale))/1 var(--display); }
 .rush-clock.late b { color: var(--hold); }
+.rush-place { display: grid; justify-items: end; gap: 3px; background: var(--glass); border: 1px solid var(--glass-line); border-bottom: 3px solid #f3c623; border-radius: 7px; padding: 8px 18px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.rush-place small { font: 700 calc(11px * var(--hud-scale))/1 var(--display); letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); }
+.rush-item { position: fixed; right: 26px; bottom: calc(106px * var(--hud-scale)); display: flex; gap: 10px; align-items: center; background: var(--glass); border: 1px solid var(--glass-line); border-bottom: 3px solid #3a3f44; border-radius: 7px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); padding: 8px 14px; }
+.rush-item.full { border-bottom-color: #f3c623; }
+.rush-item b { font: 800 calc(18px * var(--hud-scale))/1.1 var(--display); letter-spacing: 0.04em; text-transform: uppercase; display: block; }
+.rush-item small { color: var(--muted); font: 600 calc(12px * var(--hud-scale))/1.2 var(--display); letter-spacing: 0.1em; text-transform: uppercase; display: block; }
+.rush-item-box { width: 52px; height: 52px; display: grid; place-items: center; border-radius: 9px; background: rgba(255, 255, 255, 0.06); }
+.rush-item.full .rush-item-box { background: rgba(243, 198, 35, 0.16); animation: pop 0.25s ease-out; }
+.banner.rush-note.santa, .banner.rush-note.santa-warn { border-top: 4px solid #e8364a; } .banner.rush-note.santa b, .banner.rush-note.santa-warn b { color: #ff8787; }
+.banner.rush-note.santa-warn { animation: rush-flash 0.4s steps(2) infinite; }
+@keyframes rush-flash { 50% { border-top-color: #ffd43b; } }
+.rush-cp-flash.item { color: #ffd43b; top: 30%; }
 .rush-pos { font: 700 calc(18px * var(--hud-scale))/1 var(--display); letter-spacing: 0.06em; color: #c4d0d2; }
 .rush-pos em { font-style: normal; font-size: calc(30px * var(--hud-scale)); color: #fff; }
 .rush-panel { position: fixed; left: 26px; bottom: calc(106px * var(--hud-scale)); display: flex; gap: 10px; align-items: stretch; }

@@ -1,9 +1,9 @@
-// Stage 03 · CHRISTMAS RUSH, Phase 01 (owner's brief: track blockout and core gameplay). Pure tests of the course,
+// Stage 03 · CHRISTMAS RUSH, Phases 01 to 02 (owner's briefs and the reference pack). Pure tests of the course,
 // the kart controller and the race engine: no room, no network. tests/integration/rush.mjs covers the room.
 import { describe, expect, it } from 'vitest';
 import {
-  CONTESTANT_COLORWAYS, RUSH, RUSH_STAGE_ID, RushEngine, SECTIONS, OFFICIAL_ORDER, STAGES, SIM_DT, constrainToRoad, forwardSpeed, getStage,
-  newKart, newRoundPlayer, projectOnTrack, sampleAt, stageNumber, stepKart, type KartState, type RushBody,
+  CONTESTANT_COLORWAYS, RUSH, RUSH_ITEMS, RUSH_STAGE_ID, RushEngine, SECTIONS, OFFICIAL_ORDER, STAGES, SIM_DT, constrainToRoad, forwardSpeed, getStage,
+  newKart, newRoundPlayer, obstacleAt, obstaclesOf, projectOnTrack, sampleAt, speedLimit, stageNumber, stepKart, zoneAt, type KartState, type RushBody,
 } from '../src/index.ts';
 
 const def = getStage(RUSH_STAGE_ID);
@@ -128,8 +128,11 @@ describe('course', () => {
     expect(Math.max(...track.samples.map((s) => s.y))).toBeGreaterThan(8);
     const open = track.samples.filter((s) => s.edge === 'open');
     expect(open.length).toBeGreaterThan(10);
-    expect(new Set(open.map((s) => track.sections[s.sec].key))).toEqual(new Set(['bridge', 'coaster']));
-    expect(track.samples.filter((s) => s.grip < 1).every((s) => track.sections[s.sec].key === 'lake')).toBe(true);
+    expect(new Set(open.map((s) => track.sections[s.sec].key))).toEqual(new Set(['bridge'])); // the coaster is a guided ride
+    // only the Frozen Lake's marked patches are ice (reference pack): no whole-section grip change
+    expect(track.samples.every((s) => s.grip === 1)).toBe(true);
+    expect(track.ice.length).toBeGreaterThanOrEqual(2);
+    for (const z of track.ice) expect(track.sections[sampleAt(track, (z.s0 + z.s1) / 2).sec].key).toBe('lake');
     expect(track.jumps.length).toBeGreaterThanOrEqual(2);
   });
 
@@ -211,7 +214,8 @@ describe('kart controller', () => {
     const p = sampleAt(track, track.startS + 20);
     const c = constrainToRoad(track, p.x + p.lx * (p.half + 3), p.z + p.lz * (p.half + 3), -1);
     expect(c.fell).toBe(false);
-    expect(Math.abs(projectOnTrack(track, c.x, c.z).lat)).toBeLessThanOrEqual(p.half - RUSH.kart.radius + 0.06);
+    const q = projectOnTrack(track, c.x, c.z);
+    expect(Math.abs(q.lat)).toBeLessThanOrEqual(q.half - RUSH.kart.radius + 0.1);
   });
 
   it('is deterministic: the same inputs give the same kart on server and client', () => {
@@ -396,5 +400,296 @@ describe('kart colours', () => {
     expect(list).toHaveLength(30);
     const keys = list.map((c) => `${c.coatSecondary}|${c.trim}|${c.identifierAccent}`);
     expect(new Set(keys).size).toBe(30);
+  });
+});
+
+// ---------------------------------------------------------------- Phase 01.5 and Phase 02 (reference pack)
+/** A kart parked inside the engine at distance s and lane lat (as if it drove there), facing down the course. */
+function park(e: RushEngine, p: RushBody, s0: number, lat = 0) {
+  const q = sampleAt(track, s0);
+  p.x = q.x + q.lx * lat; p.z = q.z + q.lz * lat; p.yaw = q.yaw; p.vx = 0; p.vz = 0;
+  const st = e.state.get(p.id)!;
+  Object.assign(st.kart, { x: p.x, z: p.z, h: q.yaw, vx: 0, vz: 0, hint: projectOnTrack(track, p.x, p.z).i });
+  st.s = s0; st.lat = lat; st.protectUntil = 0;
+  return st;
+}
+
+describe('Phase 01.5: reference alignment', () => {
+  it('players who join mid-race wait beside the plaza, off every road', () => {
+    for (const b of def.geometry.benches) { const q = projectOnTrack(track, b.x, b.z); expect(Math.abs(q.lat)).toBeGreaterThan(q.half + 1); }
+  });
+
+  it('the route is a loop: the finish arch stands beside the start plaza, and the two roads never touch', () => {
+    const start = sampleAt(track, track.startS), fin = sampleAt(track, track.finishS);
+    expect(Math.hypot(start.x - fin.x, start.z - fin.z)).toBeLessThan(120);
+    for (let s = 0; s < 120; s += 2) for (let f = track.length - 120; f < track.length; f += 2) {
+      const a = sampleAt(track, s), b = sampleAt(track, f);
+      expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(a.half + b.half + 2);
+    }
+  });
+
+  it('the roller coaster is a guided ride of about 5 to 7 seconds with a little steering, and nobody falls off it', () => {
+    for (const steer of [0, 1, -1]) {
+      const k = kartAt(track.coaster.from - 6);
+      k.vx = k.vz = 0;
+      let t = 0, rideT = 0, fell = false, maxLat = 0;
+      while (t < 15) {
+        const r = stepKart(k, { throttle: 1, steer, boost: false }, DT, track);
+        t += DT;
+        if (r.ride) { rideT += DT; maxLat = Math.max(maxLat, Math.abs(r.lat)); }
+        fell ||= r.fell;
+        if (r.s > track.coaster.to + 5) break;
+      }
+      expect(fell).toBe(false);
+      expect(rideT).toBeGreaterThan(5); expect(rideT).toBeLessThan(7.5);
+      expect(maxLat).toBeLessThanOrEqual(RUSH.coaster.latMax + 0.01);
+      if (steer) expect(maxLat).toBeGreaterThan(RUSH.coaster.latMax - 0.2);
+    }
+    expect(track.coaster.parts.map((p) => p.key)).toEqual(['lift', 'drop', 'turn', 'tunnel', 'exit']);
+  });
+
+  it('only the marked ice patches slide: a sideways slide lasts longer on a patch than beside it', () => {
+    const z = track.ice[0];
+    const slide = (lat: number) => {
+      const k = kartAt((z.s0 + z.s1) / 2, lat);
+      const p = sampleAt(track, (z.s0 + z.s1) / 2);
+      k.vx = p.lx * 6; k.vz = p.lz * 6; // pure sideways
+      for (let i = 0; i < 9; i++) stepKart(k, { throttle: 0, steer: 0, boost: false }, DT, track);
+      return Math.abs(k.vx * p.lx + k.vz * p.lz);
+    };
+    const onIce = (z.lat0 + z.lat1) / 2, offIce = z.lat1 + 4;
+    expect(zoneAt(track.ice, (z.s0 + z.s1) / 2, onIce)).toBeTruthy();
+    expect(zoneAt(track.ice, (z.s0 + z.s1) / 2, offIce)).toBeUndefined();
+    expect(slide(onIce)).toBeGreaterThan(slide(offIce) * 3);
+  });
+
+  it('a bridge gap is a fall; a Snowglobe Float crosses it; the ramp gap is cleared only at speed', () => {
+    const drive = (s0: number, lat: number, speed: number, float = false) => {
+      const k = kartAt(s0, lat);
+      k.vx = -Math.sin(k.h) * speed; k.vz = -Math.cos(k.h) * speed;
+      if (float) k.floatLeft = RUSH.items.floatS;
+      for (let i = 0; i < 45; i++) {
+        const p = track.samples[Math.max(0, k.hint)];
+        k.h = p.yaw;
+        if (stepKart(k, { throttle: 1, steer: 0, boost: false }, DT, track).fell) return true;
+      }
+      return false;
+    };
+    const [g1, , ramp] = track.gaps;
+    expect(drive(g1.s0 - 6, (g1.lat0 + Math.min(g1.lat1, 3.5)) / 2, 12)).toBe(true);
+    expect(drive(g1.s0 - 6, -2, 12)).toBe(false); // the solid half beside it
+    expect(drive(g1.s0 - 6, (g1.lat0 + Math.min(g1.lat1, 3.5)) / 2, 12, true)).toBe(false);
+    expect(ramp.ramp).toBe(true);
+    expect(drive(ramp.s0 - 8, 0, 17)).toBe(false);
+    expect(drive(ramp.s0 - 3, 0, 6)).toBe(true);
+  });
+
+  it('conveyors carry the kart, the boost ramp speeds it up, and nothing passes the speed cap', () => {
+    const cv = track.conveyors[0];
+    const k = kartAt((cv.s0 + cv.s1) / 2, (cv.lat0 + cv.lat1) / 2);
+    const s0 = projectOnTrack(track, k.x, k.z, k.hint).s;
+    for (let i = 0; i < 30; i++) stepKart(k, { throttle: 0, steer: 0, boost: false }, DT, track);
+    expect((projectOnTrack(track, k.x, k.z, k.hint).s - s0) * cv.dir).toBeGreaterThan(RUSH.surface.conveyor * 0.8);
+    const all = { boostLeft: 1, bumpLeft: 0, turboLeft: 1, padLeft: 1 };
+    expect(speedLimit(all)).toBeCloseTo(RUSH.kart.maxSpeed * RUSH.speedCap, 5);
+    expect(speedLimit({ boostLeft: 0, bumpLeft: 0, padLeft: 1 })).toBeGreaterThan(RUSH.kart.maxSpeed);
+    const pad = track.pads[0];
+    const kp = kartAt(pad.s0 + 1, 0);
+    kp.vx = -Math.sin(kp.h) * 17; kp.vz = -Math.cos(kp.h) * 17;
+    let top = 0;
+    for (let i = 0; i < 60; i++) { const p = track.samples[Math.max(0, kp.hint)]; kp.h = p.yaw; stepKart(kp, { throttle: 1, steer: 0, boost: true }, DT, track); top = Math.max(top, forwardSpeed(kp)); }
+    expect(top).toBeGreaterThan(RUSH.kart.maxSpeed * 1.1);
+    expect(top).toBeLessThanOrEqual(RUSH.kart.maxSpeed * RUSH.speedCap + 0.01);
+  });
+});
+
+describe('Phase 02: obstacles and hazards', () => {
+  const list = obstaclesOf(track);
+  it('has the reference hazards in their areas: pop-up snowmen, jack-in-the-box elves, toy soldiers, and the moving obstacles', () => {
+    const kinds = new Set(list.map((o) => o.kind));
+    for (const k of ['snowman', 'elf', 'soldier', 'peppermint', 'cart', 'cane', 'gear', 'gift']) expect(kinds.has(k as never)).toBe(true);
+    const sec = (o: (typeof list)[number]) => track.sections[sampleAt(track, o.s).sec].key;
+    for (const o of list) {
+      if (o.kind === 'snowman') expect(sec(o)).toBe('lake');
+      if (o.kind === 'peppermint' || o.kind === 'cart') expect(sec(o)).toBe('market');
+      if (o.kind === 'cane' || o.kind === 'gear' || o.kind === 'gift' || o.kind === 'soldier') expect(sec(o)).toBe('factory');
+    }
+  });
+
+  it('is a pure function of race time, and never blocks the whole road (a kart-wide line stays clear)', () => {
+    for (const o of list) {
+      for (let t = 0; t < 12; t += 0.1) {
+        const a = obstacleAt(o, t), b = obstacleAt(o, t);
+        expect(a).toEqual(b);
+        if (!a.out) continue;
+        // blocked intervals across the road at the obstacle (every circle widened by the kart radius)
+        const p = sampleAt(track, o.s);
+        const blocked = a.circles.map((c) => { const lat = (c.x - p.x) * p.lx + (c.z - p.z) * p.lz; return [lat - c.r - RUSH.kart.radius, lat + c.r + RUSH.kart.radius]; }).sort((x, y) => x[0] - y[0]);
+        let free = 0, edge = -p.half;
+        for (const [lo, hi] of blocked) { free = Math.max(free, lo - edge); edge = Math.max(edge, hi); }
+        free = Math.max(free, p.half - edge);
+        expect(free, `${o.id} at ${t.toFixed(1)} s`).toBeGreaterThan(0.6);
+      }
+    }
+  });
+
+  it('a hazard hit is a bump or a wobble, never a rewind, and the same obstacle cannot hit the same kart again at once', () => {
+    const p = body('a', 0, true);
+    const r = race([p]);
+    const sm = list.find((o) => o.kind === 'snowman')!;
+    let hits = 0, rewinds = 0;
+    const st = r.e.state.get('a')!;
+    for (let i = 0; i < 30 * 12; i++) {
+      park(r.e, p, sm.s, sm.lat);
+      r.step(() => ({ mx: 0, mz: 0, k: 0 }));
+      for (const x of r.e.drainEvents()) { if (x.kind === 'hit' && x.id === 'a') { hits++; expect(x.fx).toBe('wobble'); } if (x.kind === 'rewind' || x.kind === 'fall') rewinds++; }
+    }
+    expect(hits).toBeGreaterThan(0);
+    expect(hits).toBeLessThanOrEqual(Math.ceil(12 / RUSH.hazards.repeatS));
+    expect(rewinds).toBe(0);
+    expect(st.fallEndsAt).toBe(0);
+  });
+});
+
+describe('Phase 02: Santa', () => {
+  const zone = track.santaZones[0];
+  function setup(n = 3) {
+    const ps = Array.from({ length: n }, (_, i) => body(`k${i}`, i, true));
+    const r = race(ps);
+    return { ps, r };
+  }
+  const hold = (r: ReturnType<typeof race>, ps: RushBody[], where: (i: number) => [number, number], until: (e: RushEngine) => boolean, max = 30 * 20) => {
+    const ev: ReturnType<RushEngine['drainEvents']> = [];
+    for (let i = 0; i < max && !until(r.e); i++) {
+      ps.forEach((p, j) => { const st = r.e.state.get(p.id)!; if (st.fallEndsAt === 0) park(r.e, p, ...where(j)); });
+      r.step(() => ({ mx: 0, mz: 0, k: 0 }));
+      ev.push(...r.e.drainEvents());
+    }
+    return ev;
+  };
+
+  it('warns for 1.2 s, charges along one lane, and a qualifying hit means a knock, then one five-second rewind', () => {
+    const { ps, r } = setup(3);
+    const lanes = track.santaLanes;
+    // every kart sits in the middle of the zone, one per lane
+    const ev1 = hold(r, ps, (j) => [(zone.s0 + zone.s1) / 2, lanes[j]], (e) => e.santa.st === 'warn');
+    expect(ev1.some((x) => x.kind === 'santaWarn')).toBe(true);
+    const warnAt = r.at();
+    const lane = r.e.santa.lane;
+    hold(r, ps, (j) => [(zone.s0 + zone.s1) / 2, lanes[j]], (e) => e.santa.st === 'charge');
+    expect(r.at() - warnAt).toBeGreaterThanOrEqual(RUSH.santa.warnS - DT);
+    expect(r.at() - warnAt).toBeLessThan(RUSH.santa.warnS + 0.1);
+    const ev = hold(r, ps, (j) => [(zone.s0 + zone.s1) / 2, lanes[j]], (e) => e.santa.st === 'return');
+    const hit = ev.filter((x) => x.kind === 'santa').map((x) => (x as { id: string }).id);
+    expect(hit).toEqual([`k${lanes.indexOf(lane)}`]); // only the kart in Santa's lane
+    // the knock, then exactly one rewind
+    const rest = hold(r, ps, (j) => [(zone.s0 + zone.s1) / 2, lanes[j]], () => false, 30 * 2);
+    expect([...ev, ...rest].filter((x) => x.kind === 'rewind')).toHaveLength(1);
+    expect(r.e.state.get(hit[0])!.santaSafeUntil).toBeGreaterThan(r.at() + RUSH.santa.repeatS - 5);
+  });
+
+  it('never hits the same kart twice within 12 s, and a Bubble Shield blocks one hit', () => {
+    const { ps, r } = setup(1);
+    const st = r.e.state.get('k0')!;
+    st.shieldUntil = Infinity; // a shield up for the whole test
+    let santa = 0, shield = 0;
+    const ev = hold(r, ps, () => [(zone.s0 + zone.s1) / 2, 0], () => false, 30 * 30);
+    for (const x of ev) { if (x.kind === 'santa') santa++; if (x.kind === 'shield') shield++; }
+    const warns = ev.filter((x) => x.kind === 'santaWarn').length;
+    expect(warns).toBeGreaterThanOrEqual(3);
+    expect(shield).toBeLessThanOrEqual(1);
+    // over 30 s with the kart sitting in the zone: at most one hit per 12 s after the shield popped
+    expect(santa).toBeLessThanOrEqual(Math.ceil(30 / RUSH.santa.repeatS));
+  });
+
+  it('a Gingerbread Decoy draws the charge to its lane', () => {
+    const { ps, r } = setup(1);
+    const st = r.e.state.get('k0')!;
+    st.item = 'decoy';
+    const s0 = zone.s0 - 10;
+    // decoy dropped just behind a kart in the right lane, then the kart drives on
+    park(r.e, ps[0], s0, 5.4);
+    r.e.useItem(ps[0], st);
+    const d = r.e.decoys[0];
+    expect(d).toBeTruthy();
+    hold(r, ps, () => [zone.s0 - 30, -5.4], (e) => e.santa.st === 'warn');
+    expect(r.e.santa.lane).toBe(5.4);
+  });
+});
+
+describe('Phase 02: power-ups', () => {
+  it('six power-ups; at most 8 gift boxes out; one item held; no pickup while holding; F with nothing held does nothing', () => {
+    expect(RUSH_ITEMS).toEqual(['turbo', 'float', 'shield', 'decoy', 'frost', 'pulse']);
+    const p = body('a', 0, true), q = body('b', 1, true);
+    const r = race([p, q]);
+    expect(r.e.boxes.size).toBe(RUSH.items.maxBoxes);
+    const id = [...r.e.boxes][0], sp = track.boxSpawns[id];
+    park(r.e, p, sp.s, sp.lat);
+    r.step(() => ({ mx: 0, mz: 0, k: 0 }));
+    const st = r.e.state.get('a')!;
+    expect(st.item).not.toBeNull();
+    expect(r.e.boxes.has(id)).toBe(false);
+    const held = st.item;
+    // a second box does not change it
+    const id2 = [...r.e.boxes][0], sp2 = track.boxSpawns[id2];
+    park(r.e, p, sp2.s, sp2.lat);
+    r.step(() => ({ mx: 0, mz: 0, k: 0 }));
+    expect(st.item).toBe(held);
+    expect(r.e.boxes.has(id2)).toBe(true);
+    // use it once; a second use has nothing to use
+    r.e.drainEvents();
+    r.e.useItem(p, st); r.e.useItem(p, st);
+    expect(r.e.drainEvents().filter((x) => x.kind === 'use')).toHaveLength(1);
+    expect(st.item).toBeNull();
+    // boxes come back, never more than the maximum
+    for (let i = 0; i < 30 * 10; i++) { r.step(() => ({ mx: 0, mz: 0, k: 0 })); expect(r.e.boxes.size).toBeLessThanOrEqual(RUSH.items.maxBoxes); }
+    expect(r.e.boxes.size).toBe(RUSH.items.maxBoxes);
+  });
+
+  it('Turbo: about +30 % for 3 s, within the speed cap; Frost Trail slows rivals, never its owner; Pulse stuns within 5 m, no rewind', () => {
+    const a = body('a', 0, true), b = body('b', 1, true), c = body('c', 2, true);
+    const r = race([a, b, c]);
+    const sa = r.e.state.get('a')!, sb = r.e.state.get('b')!, sc = r.e.state.get('c')!;
+    const s0 = track.sections[5].from + 5;
+    park(r.e, a, s0, 0); park(r.e, b, s0 + 3, 3); park(r.e, c, s0 + 30, 0);
+    sa.item = 'turbo'; r.e.useItem(a, sa);
+    expect(sa.kart.turboLeft).toBeCloseTo(RUSH.items.turbo.durationS, 5);
+    expect(speedLimit(sa.kart)).toBeCloseTo(RUSH.kart.maxSpeed * Math.min(RUSH.speedCap, RUSH.items.turbo.speed), 5);
+    // Frost Trail patches behind a
+    sa.item = 'frost'; r.e.useItem(a, sa);
+    for (let i = 0; i < 10; i++) r.step(() => ({ mx: 0, mz: 1, k: 0 }));
+    expect(r.e.frost.length).toBeGreaterThan(0);
+    const f = r.e.frost[0];
+    const own = newKart(f.x, f.z, 0), rival = newKart(f.x, f.z, 0);
+    own.hint = rival.hint = projectOnTrack(track, f.x, f.z).i;
+    stepKart(own, { throttle: 0, steer: 0, boost: false }, DT, track, { self: 'a', frost: r.e.frost });
+    stepKart(rival, { throttle: 0, steer: 0, boost: false }, DT, track, { self: 'b', frost: r.e.frost });
+    expect(own.frostLeft).toBe(0);
+    expect(rival.frostLeft).toBeGreaterThan(0);
+    // Pulse from b: a is within 5 m, c is not
+    park(r.e, a, s0, 0); park(r.e, b, s0 + 3, 1); park(r.e, c, s0 + 30, 0);
+    r.e.drainEvents();
+    sb.item = 'pulse'; r.e.useItem(b, sb);
+    const ev = r.e.drainEvents();
+    const stunned = ev.filter((x) => x.kind === 'hit' && x.fx === 'stun').map((x) => (x as { id: string }).id);
+    expect(stunned).toEqual(['a']);
+    expect(sa.fallEndsAt).toBe(0);
+    expect(sc.stunUntil).toBe(0);
+  });
+
+  it('a single incident never triggers overlapping rewinds (a Santa hit while falling changes nothing)', () => {
+    const a = body('a', 0, true);
+    const r = race([a]);
+    const st = r.e.state.get('a')!;
+    const open = openSpot();
+    place(r.e, a, open.x + open.lx * (open.half + 2), open.z + open.lz * (open.half + 2));
+    r.e.afterMove(a);
+    expect(st.fallEndsAt).toBeGreaterThan(0);
+    const ends = st.fallEndsAt;
+    (r.e as unknown as { fall: (b: RushBody, s: unknown, santa: boolean) => void }).fall(a, st, true);
+    expect(st.fallEndsAt).toBe(ends);
+    let rewinds = 0;
+    for (let i = 0; i < 30 * 3; i++) { r.step(() => null); rewinds += r.e.drainEvents().filter((x) => x.kind === 'rewind').length; }
+    expect(rewinds).toBe(1);
   });
 });

@@ -1,8 +1,10 @@
-// Stage 03 · CHRISTMAS RUSH scene module (decision 060, Phase 01): a greybox of the course, drawn from the same track
-// the room simulates (packages/shared/src/rush/track.ts), so what you see is exactly what you drive on. Colourful
-// candy-land blockout, cheap enough for integrated graphics: the road, its kerbs and the elevated skirts are one
-// vertex-coloured mesh; barriers one mesh; pillars, checkpoint arches, props and scenery are instanced (one draw call
-// each). No real-time shadows from the scenery, no volumetrics, no particles. Final art replaces this in Phase 03.
+// Stage 03 · CHRISTMAS RUSH scene module (decision 060; Phase 02 environments from the reference pack): the course,
+// drawn from the same track the room simulates (packages/shared/src/rush/track.ts), so what you see is exactly what
+// you drive on. A Christmas evening: dusk sky, warm lamps and string lights. Cheap enough for integrated graphics:
+// the road, its kerbs and the elevated skirts are one vertex-coloured mesh (with real holes where the bridge deck
+// has gaps); the marked ice patches one glossy mesh; barriers one mesh; pillars, checkpoint gates, props and scenery
+// are instanced; each area's dressing is merged into one lit and one glowing mesh (RushDressing.tsx); moving
+// obstacles, Santa and the power-ups are in RushLive.tsx. No real-time shadows, no volumetrics, no particles.
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
@@ -10,6 +12,8 @@ import { RUSH, projectOnTrack, rng, sampleAt, type Prop } from '@cn-trials/share
 import type { TrialRoom } from '../../net.ts';
 import { useQuality } from '../../game/quality.ts';
 import { rushTrack as track } from './rushClient.ts';
+import { RushDressing } from './RushDressing.tsx';
+import { RushLive } from './RushLive.tsx';
 
 /** Load status for tests and the HUD's loading screen (a greybox has nothing to download). */
 export const rushAssets = {
@@ -22,7 +26,7 @@ export const rushAssets = {
 };
 
 /** Road colour per section (blockout palette: each section reads at a glance). */
-const ROAD: string[] = ['#c9b8a3', '#b07a4e', '#f3eeee', '#8d97a3', '#cdeaf6', '#e6ecf1', '#9b7a5f'];
+const ROAD: string[] = ['#c9b8a3', '#b07a4e', '#f3eeee', '#8d97a3', '#e9f1f7', '#e6ecf1', '#9b7a5f'];
 const KERB_A = '#d8283b', KERB_B = '#fbf7f2';
 
 function disposeAll(...objs: (THREE.Mesh | THREE.InstancedMesh)[]) {
@@ -46,12 +50,20 @@ function Road() {
       let base = ROAD[p.sec];
       if (p.sec === 2 && Math.floor(p.s / 3) % 2 === 0) base = '#e04a5a'; // peppermint stripes
       if (p.sec === 3) base = Math.floor(p.s / 4) % 2 ? '#8d97a3' : '#7f8995'; // coaster sleepers
+      // a gap in the bridge deck is a real hole: the surface and kerbs are drawn only beside it
+      const gap = track.gaps.find((g) => (p.s + q.s) / 2 >= g.s0 && (p.s + q.s) / 2 <= g.s1);
+      const strip = (lo: number, hi: number, hex: string, dy = 0.02) => {
+        const a = gap ? [[lo, Math.min(hi, gap.lat0)], [Math.max(lo, gap.lat1), hi]] : [[lo, hi]];
+        for (const [l0, l1] of a) if (l1 > l0 + 0.01) quad(at(p, l1, dy), at(p, l0, dy), at(q, l0 * (q.half / p.half), dy), at(q, l1 * (q.half / p.half), dy), hex);
+      };
       // surface (between the kerbs)
-      quad(at(p, p.half - kerb), at(p, -(p.half - kerb)), at(q, -(q.half - kerb)), at(q, q.half - kerb), base);
+      strip(-(p.half - kerb), p.half - kerb, base);
+      // conveyor belts: dark rubber
+      for (const cv of track.conveyors) if ((p.s + q.s) / 2 >= cv.s0 && (p.s + q.s) / 2 <= cv.s1) quad(at(p, cv.lat1, 0.04), at(p, cv.lat0, 0.04), at(q, cv.lat0, 0.04), at(q, cv.lat1, 0.04), i % 2 ? '#2b2f36' : '#343a40');
       // kerbs: red and white blocks every 2 m
       const kc = i % 2 ? KERB_A : KERB_B;
-      quad(at(p, p.half, 0.05), at(p, p.half - kerb, 0.05), at(q, q.half - kerb, 0.05), at(q, q.half, 0.05), p.edge === 'open' ? '#ffd23f' : kc);
-      quad(at(p, -(p.half - kerb), 0.05), at(p, -p.half, 0.05), at(q, -q.half, 0.05), at(q, -(q.half - kerb), 0.05), p.edge === 'open' ? '#ffd23f' : kc);
+      strip(p.half - kerb, p.half, p.edge === 'open' ? '#ffd23f' : kc, 0.05);
+      strip(-p.half, -(p.half - kerb), p.edge === 'open' ? '#ffd23f' : kc, 0.05);
       // skirts under raised road, down to the ground
       if (p.y > 0.05 || q.y > 0.05) {
         const low = 0;
@@ -80,6 +92,27 @@ function Road() {
     const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }));
     m.name = 'RUSH_ROAD';
     m.receiveShadow = true;
+    return m;
+  }, []);
+  useEffect(() => () => disposeAll(mesh), [mesh]);
+  return <primitive object={mesh} />;
+}
+
+/** The Frozen Lake's marked ice patches: glossy blue over the snow-packed road (only these slide). */
+function Ice() {
+  const mesh = useMemo(() => {
+    const pos: number[] = [];
+    for (const z of track.ice) for (let s = z.s0; s < z.s1; s += 2) {
+      const p = sampleAt(track, s), q = sampleAt(track, Math.min(z.s1, s + 2));
+      const l0 = Math.max(z.lat0, -p.half + 0.7), l1 = Math.min(z.lat1, p.half - 0.7);
+      const at = (a: typeof p, o: number) => [a.x + a.lx * o, a.y + 0.035, a.z + a.lz * o];
+      pos.push(...at(p, l1), ...at(p, l0), ...at(q, l0), ...at(p, l1), ...at(q, l0), ...at(q, l1));
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#9fd3f0', roughness: 0.06, metalness: 0.35, side: THREE.DoubleSide }));
+    m.name = 'RUSH_ICE_PATCHES';
     return m;
   }, []);
   useEffect(() => () => disposeAll(mesh), [mesh]);
@@ -166,6 +199,7 @@ function Arches() {
   const posts = useMemo(() => {
     const out: { m: THREE.Matrix4; c: string }[] = [];
     for (const g of track.checkpoints) {
+      if (g.index === 0 || g.index === track.checkpoints.length - 1) continue; // the start and finish arches are candy canes (RushDressing)
       const p = sampleAt(track, g.s);
       const last = g.index === track.checkpoints.length - 1, first = g.index === 0;
       const h = last || first ? 6 : 4.6;
@@ -182,7 +216,8 @@ function Arches() {
 /** Layout props that collide (stall islands, snowmen, ice rocks, the plaza tree), drawn by kind. */
 function Props() {
   const byKind = useMemo(() => {
-    const k: Record<Prop['kind'], Prop[]> = { stall: [], tree: [], snowman: [], rock: [], present: [] };
+    // poles, snow mounds and ice crystals are drawn by the dressing (RushDressing.tsx)
+    const k: Record<Prop['kind'], Prop[]> = { stall: [], tree: [], snowman: [], rock: [], present: [], pole: [], mound: [], crystal: [] };
     for (const p of track.props) k[p.kind].push(p);
     return k;
   }, []);
@@ -219,6 +254,7 @@ function Scenery() {
         const off = side * (p.half + 4 + r() * 18);
         const x = p.x + p.lx * off + (r() - 0.5) * 4, z = p.z + p.lz * off + (r() - 0.5) * 4;
         if (!clear(x, z, 3)) continue;
+        if (p.sec === 1) continue; // the market's gingerbread houses and stalls are in RushDressing
         if (p.sec === 1 && r() < 0.8) houses.push({ m: M(x, 2, z, 4 + r() * 3, 4 + r() * 2, 4 + r() * 3, p.yaw), c: ['#a0613a', '#b87445', '#c98c58'][Math.floor(r() * 3)] });
         else if (p.sec === 2 && r() < 0.5) canes.push({ m: M(x, 1.5, z, 0.3, 3 + r() * 2, 0.3), c: r() < 0.5 ? '#e8364a' : '#fff4f4' });
         else if (r() < (p.sec === 0 || p.sec === 6 ? 0.25 : 0.7)) { const h = 5 + r() * 6; pines.push({ m: M(x, h / 2, z, 1.4 + r(), h, 1.4 + r()), c: r() < 0.15 ? '#2e8b57' : '#1d5e36' }); }
@@ -233,71 +269,85 @@ function Scenery() {
   return <>{[pm, hm, cm].map((m) => <primitive key={m.name} object={m} />)}</>;
 }
 
-/** Ground: snow everywhere, the candy river under the Peppermint Bridge, the frozen lake, the toy factory. */
+/** Ground: snow everywhere, the snowy canyon under the Peppermint Bridge, the frozen lake. */
 function Ground() {
   const b = track.bounds;
-  const br = track.sections[2], lk = track.sections[4], fac = sampleAt(track, track.length - 2);
-  const river = sampleAt(track, (br.from + br.to) / 2 + 10);
+  const br = track.sections[2], lk = track.sections[4];
+  const canyon = sampleAt(track, (br.from + br.to) / 2);
   const lake = sampleAt(track, (lk.from + lk.to) / 2);
   return (
     <group name="RUSH_GROUND">
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[(b.minX + b.maxX) / 2, -0.12, (b.minZ + b.maxZ) / 2]} receiveShadow>
         <planeGeometry args={[b.maxX - b.minX + 400, b.maxZ - b.minZ + 400]} />
-        <meshStandardMaterial color="#eef3f8" roughness={0.95} />
+        <meshStandardMaterial color="#d5dfeb" roughness={0.95} />
       </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, river.yaw]} position={[river.x, -0.05, river.z]}>
-        <planeGeometry args={[34, 220]} />
-        <meshStandardMaterial color="#e89ab8" roughness={0.3} emissive="#5a1530" emissiveIntensity={0.15} />
+      <mesh rotation={[-Math.PI / 2, 0, canyon.yaw]} position={[canyon.x, -0.06, canyon.z]}>
+        <planeGeometry args={[40, 250]} />
+        <meshStandardMaterial color="#9fb6cc" roughness={0.6} />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[lake.x, -0.05, lake.z]}>
         <circleGeometry args={[95, 40]} />
         <meshStandardMaterial color="#bfe3f3" roughness={0.15} metalness={0.15} />
       </mesh>
-      {/* The toy factory: the course ends inside its open doors. */}
-      <mesh position={[fac.x - fac.tx * 14, 7, fac.z - fac.tz * 14]} rotation={[0, fac.yaw, 0]}>
-        <boxGeometry args={[46, 14, 26]} />
-        <meshStandardMaterial color="#b23a48" roughness={0.7} />
-      </mesh>
-      <mesh position={[fac.x - fac.tx * 14, 15.5, fac.z - fac.tz * 14]} rotation={[0, fac.yaw + Math.PI / 4, 0]}>
-        <coneGeometry args={[30, 6, 4]} />
-        <meshStandardMaterial color="#f7f3ee" roughness={0.8} />
-      </mesh>
     </group>
   );
 }
 
-/** Bright winter daylight: sky colour, distance fog, a sun and a sky fill. */
-function Daylight() {
+/** A Christmas evening (reference pack mood): a dusk sky dome (deep blue above, a warm glow at the horizon), soft blue
+ *  moonlight and a sky fill bright enough to read the road; the warmth comes from the lamps and string lights. */
+function Evening() {
   const { scene, gl } = useThree();
   const quality = useQuality();
+  const sky = useMemo(() => {
+    const g = new THREE.SphereGeometry(900, 24, 16);
+    const col: number[] = [];
+    const top = new THREE.Color('#14204a'), mid = new THREE.Color('#3b4f8c'), low = new THREE.Color('#f0a46e');
+    const c = new THREE.Color();
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const h = p.getY(i) / 900;
+      if (h > 0.25) c.copy(mid).lerp(top, Math.min(1, (h - 0.25) / 0.6)); else c.copy(low).lerp(mid, Math.max(0, (h + 0.05) / 0.3));
+      col.push(c.r, c.g, c.b);
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+    m.name = 'RUSH_SKY';
+    m.renderOrder = -1;
+    return m;
+  }, []);
+  useEffect(() => () => disposeAll(sky), [sky]);
   useEffect(() => {
     const prevFog = scene.fog, prevBg = scene.background, prevExp = gl.toneMappingExposure;
-    scene.fog = new THREE.Fog('#dbe8f4', 90, quality === 'low' ? 420 : 620);
-    scene.background = new THREE.Color('#b9d6f0');
-    gl.toneMappingExposure = 1.05;
+    scene.fog = new THREE.Fog('#4a5a8a', 110, quality === 'low' ? 420 : 650);
+    scene.background = new THREE.Color('#1c2a55');
+    gl.toneMappingExposure = 1.1;
     return () => { scene.fog = prevFog; scene.background = prevBg; gl.toneMappingExposure = prevExp; };
   }, [scene, gl, quality]);
-  useFrame(({ gl: r }) => { rushAssets.drawCalls = r.info.render.calls; });
+  useFrame(({ gl: r, camera }) => { rushAssets.drawCalls = r.info.render.calls; sky.position.copy(camera.position); });
   return (
     <>
-      <hemisphereLight args={['#e8f2ff', '#b7c4d1', 1.6]} />
-      <directionalLight position={[120, 220, 80]} intensity={2.1} color="#fff4e0" />
+      <primitive object={sky} />
+      <hemisphereLight args={['#b6c8f5', '#5f5878', 1.45]} />
+      <directionalLight position={[-140, 200, 90]} intensity={1.25} color="#c8d6ff" />
+      <directionalLight position={[160, 60, -120]} intensity={0.55} color="#ffc28a" />
     </>
   );
 }
 
 export function RushScene({ room }: { room: TrialRoom }) {
-  void room;
   return (
     <group name="STG03_CHRISTMAS_RUSH">
-      <Daylight />
+      <Evening />
       <Ground />
       <Road />
+      <Ice />
       <Barriers />
       <Pillars />
       <Arches />
       <Props />
       <Scenery />
+      <RushDressing />
+      <RushLive room={room} />
     </group>
   );
 }

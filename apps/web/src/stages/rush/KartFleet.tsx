@@ -162,7 +162,7 @@ export function driveKartContestant(args: {
   for (let k = room.rushFeed.length - 1; k >= 0; k--) {
     const e = room.rushFeed[k];
     if (e.n <= st.feedN) break;
-    if (e.kind === 'bump' && e.id === id) st.wobbleUntil = now + 0.8;
+    if ((e.kind === 'bump' || e.kind === 'hit') && e.id === id) st.wobbleUntil = now + 0.8;
   }
   if (room.rushFeed.length) st.feedN = room.rushFeed[room.rushFeed.length - 1].n;
   let x: number, z: number, yaw: number, steer: number;
@@ -184,6 +184,10 @@ export function driveKartContestant(args: {
     steer = st.steer;
   }
   const falling = local ? lk.fallT >= 0 : !!room.round.rush?.falls.includes(id);
+  // Santa's knock: the kart spins on the spot until the rewind; a Snowglobe Float lifts it off the road
+  const knocked = !!room.round.rush?.spin?.includes(id) || (local && lk.spinFx > 0);
+  if (knocked) yaw += now * 14 % (Math.PI * 2);
+  const floatY = room.round.rush?.fx?.[id]?.includes('F') ? 0.75 + Math.sin(now * 5) * 0.12 : 0;
   if (falling && st.fallAt < 0) st.fallAt = now;
   if (!falling) st.fallAt = -1;
   const ft = st.fallAt >= 0 ? (local ? lk.fallT : now - st.fallAt) : 0;
@@ -197,11 +201,11 @@ export function driveKartContestant(args: {
   const roll = wob + steer * Math.min(1, speed / RUSH.kart.maxSpeed) * -0.05 + (falling ? Math.min(1.2, ft * 2.2) * (ground.lat > 0 ? 1 : -1) : 0);
   const ghost = !!room.round.rush?.ghost.includes(id);
   const blink = ghost && Math.floor(now * 9) % 2 === 0;
-  g.position.set(x, ground.y - drop, z);
+  g.position.set(x, ground.y - drop + floatY + (knocked ? 0.4 : 0), z);
   g.rotation.set(ground.pitch, yaw, roll, 'YXZ');
   g.visible = !blink && p.status !== 'waiting' && !(window as unknown as { __cnHidePlayers?: boolean }).__cnHidePlayers;
   const pose: KartPose = kartPoses.get(id) ?? { x, y: 0, z, yaw, pitch: 0, roll: 0, speed: 0, steer: 0, spin: 0, visible: true, colorway: args.colorway, ghost, frame: 0 };
-  Object.assign(pose, { x, y: ground.y - drop, z, yaw, pitch: ground.pitch, roll, speed, steer, spin: st.spin, visible: g.visible, colorway: args.colorway, ghost, frame: fleetFrame() });
+  Object.assign(pose, { x, y: ground.y - drop + floatY + (knocked ? 0.4 : 0), z, yaw, pitch: ground.pitch, roll, speed, steer, spin: st.spin, visible: g.visible, colorway: args.colorway, ghost, frame: fleetFrame() });
   kartPoses.set(id, pose);
   if (inst) {
     inst.root.position.set(0, SEAT.y, SEAT.z);

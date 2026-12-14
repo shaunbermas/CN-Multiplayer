@@ -1,11 +1,14 @@
-// Stage 03 · CHRISTMAS RUSH interface (decision 060, Phase 01). Same design system as the other stages (translucent
-// panels, display type); the stage chip "Stage 03 / 03 · Christmas Rush", the pause and the results come from GameHud.
-//   top right   race clock and your race position (3rd / 30)
-//   lower left  speed, Left Shift boost (ready / cooldown ring), power-up slot (Space; power-ups arrive in Phase 02)
-//   bottom      course progress: the seven sections, the checkpoint gates, you and the karts around you
-//   centre      checkpoint, fall and rewind notices
+// Stage 03 · CHRISTMAS RUSH interface (decision 060; layout from the reference pack's HUD sheet, Phase 01.5). Same
+// design system as the other stages (translucent panels, display type); the stage chip "Stage 03 / 03 · Christmas
+// Rush" (top left), the pause and the results come from GameHud.
+//   top centre     race clock
+//   top right      your race position (3rd / 30)
+//   bottom left    speed and the Space boost (ready / cooldown ring)
+//   bottom centre  course progress: the seven sections, the checkpoint gates, you and the karts around you
+//   bottom right   the power-up held (F)
+//   centre         Santa's warning, checkpoint, fall, rewind and power-up notices
 // Driven by the room's public race state (round.rush), the race feed and your own kart (rushHud).
-import { RUSH, sectionAt } from '@cn-trials/shared';
+import { RUSH, RUSH_ITEM_NAMES, sectionAt, type RushItem } from '@cn-trials/shared';
 import type { TrialRoom } from '../net.ts';
 import { rushHud } from '../stages/rush/RushController.tsx';
 import { localKart, rushTrack } from '../stages/rush/rushClient.ts';
@@ -26,17 +29,61 @@ export function raceOrder(room: TrialRoom): string[] {
   });
 }
 
-export function RushTop({ room }: { room: TrialRoom }) {
+/** Top centre: the race clock. */
+export function RushClock({ room }: { room: TrialRoom }) {
   const r = room.round;
   if (!r.rush || r.phase !== 'active') return null;
-  const order = raceOrder(room);
-  const place = order.indexOf(room.id) + 1;
   const left = room.remaining();
   return (
     <div className={`rush-clock${left <= 15 ? ' late' : ''}`} data-testid="rush-clock">
       <small>Race</small>
       <b className="num" data-testid="timer">{fmt(left)}</b>
+    </div>
+  );
+}
+
+/** Top right: your race position and checkpoints. */
+export function RushTop({ room }: { room: TrialRoom }) {
+  const r = room.round;
+  if (!r.rush || r.phase !== 'active') return null;
+  const order = raceOrder(room);
+  const place = order.indexOf(room.id) + 1;
+  const cp = Math.max(0, r.rush.cp[room.id] ?? 0);
+  return (
+    <div className="rush-place" data-testid="rush-place">
+      <small>Position</small>
       {place > 0 && <span className="rush-pos num" data-testid="rush-position"><em>{ordinal(place)}</em> / {order.length}</span>}
+      {room.self?.status === 'active' && <small className="num" data-testid="rush-checkpoint">Checkpoint {cp} / {r.rush.gates}</small>}
+    </div>
+  );
+}
+
+/** The six power-up icons (one gift-box shape, six symbols; reference pack asset bible). */
+export function ItemIcon({ item, size = 34 }: { item: RushItem; size?: number }) {
+  const c = { turbo: '#e8364a', float: '#74c0fc', shield: '#63e6be', decoy: '#c98c58', frost: '#a5d8ff', pulse: '#ffd43b' }[item];
+  return (
+    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" className={`rush-icon ${item}`}>
+      {item === 'turbo' && <><circle cx="16" cy="16" r="12" fill="#fff" stroke={c} strokeWidth="2" /><path d="M16 4a12 12 0 0 1 0 24M16 4a12 12 0 0 0-8 21M16 4a12 12 0 0 1 9 20" stroke={c} strokeWidth="3.4" fill="none" /></>}
+      {item === 'float' && <><circle cx="16" cy="14" r="10" fill={c} fillOpacity="0.35" stroke={c} strokeWidth="2" /><rect x="9" y="24" width="14" height="5" rx="1.5" fill="#8d5a3b" /><circle cx="13" cy="11" r="1.4" fill="#fff" /><circle cx="19" cy="15" r="1.1" fill="#fff" /></>}
+      {item === 'shield' && <><circle cx="16" cy="16" r="12" fill={c} fillOpacity="0.25" stroke={c} strokeWidth="2.4" /><path d="M10 12a7 7 0 0 1 6-4" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round" /></>}
+      {item === 'decoy' && <><circle cx="16" cy="9" r="5" fill={c} /><path d="M8 28l3-12h10l3 12z" fill={c} /><path d="M9 18h14" stroke="#fff" strokeWidth="1.6" strokeDasharray="2 2" /><circle cx="14.3" cy="8.5" r="0.9" fill="#3b2314" /><circle cx="17.7" cy="8.5" r="0.9" fill="#3b2314" /></>}
+      {item === 'frost' && <g stroke={c} strokeWidth="2.4" strokeLinecap="round"><path d="M16 3v26M4.7 9.5l22.6 13M4.7 22.5l22.6-13" /><path d="M13 6l3 3 3-3M13 26l3-3 3 3" fill="none" /></g>}
+      {item === 'pulse' && <><path d="M16 5c-5 0-8 4-8 10v5l-2 3h20l-2-3v-5c0-6-3-10-8-10z" fill={c} /><circle cx="16" cy="26" r="2.4" fill={c} /><path d="M3 12a14 14 0 0 1 3-6M29 12a14 14 0 0 0-3-6" stroke={c} strokeWidth="2" fill="none" strokeLinecap="round" /></>}
+    </svg>
+  );
+}
+
+/** Bottom right: the power-up held, and the one running. */
+export function RushItemBox({ room }: { room: TrialRoom }) {
+  const r = room.round;
+  if (!r.rush || (r.phase !== 'active' && r.phase !== 'lobby' && r.phase !== 'countdown')) return null;
+  const item = rushHud.item;
+  const fx = rushHud.fx;
+  const running = fx.includes('T') ? 'Turbo' : fx.includes('F') ? 'Floating' : fx.includes('S') ? 'Shield up' : fx.includes('R') ? 'Frost Trail' : '';
+  return (
+    <div className={`rush-item${item ? ' full' : ''}`} data-testid="rush-powerup" data-item={item ?? ''}>
+      <span className="rush-item-box">{item ? <ItemIcon item={item} /> : <span className="rush-slot-box" aria-hidden="true" />}</span>
+      <span><b>{item ? RUSH_ITEM_NAMES[item] : running || 'Power-up'}</b><small>{item ? <><kbd>F</kbd> use</> : running ? 'active' : 'drive through a gift box'}</small></span>
     </div>
   );
 }
@@ -44,18 +91,14 @@ export function RushTop({ room }: { room: TrialRoom }) {
 export function RushPanel({ room }: { room: TrialRoom }) {
   const r = room.round;
   if (!r.rush || (r.phase !== 'active' && r.phase !== 'lobby' && r.phase !== 'countdown')) return null;
-  const me = room.self;
-  const cp = Math.max(0, r.rush.cp[room.id] ?? 0);
   const boostShare = rushHud.boostReady ? 1 : 1 - rushHud.boostCd / RUSH.boost.cooldownS;
   return (
     <div className="rush-panel" data-testid="rush-panel">
       <div className="rush-speed"><small>Speed</small><b className="num" data-testid="rush-speed">{rushHud.speedKmh}</b><small>km/h</small></div>
       <div className={`rush-boost${rushHud.boostReady ? ' ready' : ''}${rushHud.boostLeft > 0 ? ' on' : ''}`} data-testid="rush-boost" data-ready={rushHud.boostReady ? '1' : '0'}>
-        <span className="rush-dial" style={{ ['--cd' as string]: boostShare.toFixed(3) }}><kbd>Shift</kbd></span>
+        <span className="rush-dial" style={{ ['--cd' as string]: boostShare.toFixed(3) }}><kbd>Space</kbd></span>
         <span><b>{rushHud.boostLeft > 0 ? 'Boosting' : rushHud.boostReady ? 'Boost ready' : 'Boost'}</b><small>{rushHud.boostReady ? '+15% for 1.2 s' : `${Math.ceil(rushHud.boostCd)} s`}</small></span>
       </div>
-      <div className="rush-slot" data-testid="rush-powerup"><span className="rush-slot-box" aria-hidden="true" /><span><b>Power-up</b><small><kbd>Space</kbd> empty</small></span></div>
-      {r.phase === 'active' && me?.status === 'active' && <div className="rush-cp"><small>Checkpoint</small><b className="num" data-testid="rush-checkpoint">{cp} / {r.rush.gates}</b></div>}
     </div>
   );
 }
@@ -93,13 +136,20 @@ export function RushNotices({ room }: { room: TrialRoom }) {
   const last = mine[mine.length - 1];
   const falling = rushHud.falling;
   const order = raceOrder(room);
+  // Santa: warn the karts in and just before the zone he is about to charge (reference pack toast)
+  const sa = r.rush.santa, zone = sa ? rushTrack.santaZones[sa.z] : undefined;
+  const santaNear = !!zone && (sa.st === 'warn' || sa.st === 'charge') && rushHud.s > zone.s0 - RUSH.santa.triggerAheadM && rushHud.s < zone.s1 && room.self?.status === 'active';
+  const used = mine.filter((e) => e.kind === 'use' || e.kind === 'shield' || e.kind === 'item').pop();
   return (
     <>
       {localKart.rewindFx > 0 && <div className="rush-rewind-fx" aria-hidden="true" />}
-      {falling ? <div className="banner rush-note fall" data-testid="rush-fall"><b>Whoops!</b><span>Rewinding five seconds</span></div>
+      {r.rush.spin?.includes(room.id) ? <div className="banner rush-note santa" data-testid="rush-santa-hit"><b>Santa got you!</b><span>Rewinding • 5 seconds</span></div>
+        : falling ? <div className="banner rush-note fall" data-testid="rush-fall"><b>Whoops!</b><span>Rewinding • 5 seconds</span></div>
+        : santaNear ? <div className="banner rush-note santa-warn" data-testid="rush-santa-warn"><b>Santa is charging!</b><span>Move to a safe lane</span></div>
         : last?.kind === 'rewind' && now - last.at < 1800 ? <div className="banner rush-note rewind" data-testid="rush-rewind"><b>Rewind</b><span>{last.fallback ? 'Back to your last checkpoint' : 'Back five seconds'} · a moment of protection</span></div>
         : last?.kind === 'finish' ? <div className="banner finished" data-testid="rush-finished"><b>Finished {ordinal(last.place)}</b><span>{last.time.toFixed(2)} s</span></div>
         : last?.kind === 'checkpoint' && now - last.at < 1200 ? <div className="rush-cp-flash" data-testid="rush-cp-flash">Checkpoint {last.cp} / {r.rush.gates}</div>
+        : used && now - used.at < 1400 ? <div className="rush-cp-flash item" data-testid="rush-item-flash">{used.kind === 'shield' ? 'Shield blocked it!' : used.kind === 'item' ? `Got ${RUSH_ITEM_NAMES[used.item]}` : RUSH_ITEM_NAMES[used.item]}</div>
         : null}
       {r.phase === 'active' && room.self?.status === 'finished' && !(last?.kind === 'finish') && (
         <div className="spectator status-in" data-testid="qualified">Finished {ordinal(order.indexOf(room.id) + 1)} in {room.self.finishTime.toFixed(2)} s · keep cruising</div>
@@ -111,8 +161,9 @@ export function RushNotices({ room }: { room: TrialRoom }) {
 /** Race feed lines for other karts (falls and finishes), for the shared toast column. */
 export function rushFeedLines(room: TrialRoom): { key: string; text: string; cls: string }[] {
   const now = Date.now();
-  return room.rushFeed.filter((e) => now - e.at < 3500 && e.id !== room.id && (e.kind === 'fall' || e.kind === 'finish')).slice(-3).map((e) => {
+  return room.rushFeed.filter((e) => now - e.at < 3500 && e.id !== room.id && (e.kind === 'fall' || e.kind === 'finish' || e.kind === 'santa')).slice(-3).map((e) => {
     const name = room.players.get(e.id)?.name ?? 'Someone';
-    return { key: `${e.kind}${e.n}`, cls: e.kind === 'fall' ? 'collision' : 'finished', text: e.kind === 'fall' ? `${name} fell off the course` : `${name} finished ${ordinal((e as { place: number }).place)}` };
+    const text = e.kind === 'fall' ? `${name} fell off the course` : e.kind === 'santa' ? `Santa caught ${name}` : `${name} finished ${ordinal((e as { place: number }).place)}`;
+    return { key: `${e.kind}${e.n}`, cls: e.kind === 'finish' ? 'finished' : 'collision', text };
   });
 }

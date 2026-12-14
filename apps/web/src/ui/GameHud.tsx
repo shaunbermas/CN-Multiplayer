@@ -18,7 +18,7 @@ import { settings, updateSettings } from './settings.ts';
 import { IconBars, IconCheck, IconFlag, IconGear, IconHome, IconMouse, IconPause, IconPin, IconPlay, IconRestart, IconRestartCcw, IconUsers, IconVolume, IconVolumeOff, IconX } from './icons.tsx';
 import { setMuted } from '../game/audio.ts';
 import { HuntBriefingRole, HuntPanel, HuntRoleChip, HuntTop, captureText } from './HuntHud.tsx';
-import { RushNotices, RushPanel, RushProgress, RushTop, rushFeedLines } from './RushHud.tsx';
+import { RushClock, RushItemBox, RushNotices, RushPanel, RushProgress, RushTop, rushFeedLines } from './RushHud.tsx';
 import { AgawanPanel, AgawanResultsBoard, AgawanTeamChip, AgawanTeamStatus, AgawanTop, TeamChampionshipBoard, teamName } from './AgawanHud.tsx';
 import { TeamLobby, teamsVisible } from './TeamLobby.tsx';
 import { WinnerCeremony } from './WinnerCeremony.tsx';
@@ -316,6 +316,7 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
           )}
         </div>
         <div className="hud-centre">
+          {isRush && <RushClock room={room} />}
           {ui && (
             <div className={`glass signal ${ui.cls}`} data-testid="signal" aria-live="assertive">
               <span className="word">{ui.word}</span>
@@ -402,6 +403,7 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
       {isHunt && <HuntPanel room={room} />}
       {isAgawan && <AgawanPanel room={room} />}
       {isRush && <RushPanel room={room} />}
+      {isRush && <RushItemBox room={room} />}
       {isRush && <RushProgress room={room} />}
       {isRush && <RushNotices room={room} />}
       {isAgawan && playing && <AgawanTeamStatus room={room} />}
@@ -441,7 +443,7 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
         <span className="hb-cell hb-dist num">{isAgawan && r.phase !== 'lobby' ? <>{room.agawan ? (room.teams?.teams.find((t) => t.slot === room.agawan!.team)?.name ?? `Team ${room.agawan.team}`) : 'Agawan Base'}</> : isHunt && r.phase !== 'lobby' ? <>{room.hunt?.role === 'hunter' ? 'Hunter' : room.hunt?.role === 'hider' ? 'Hider' : 'The Hunt'}</> : noCourse ? <>{stage.name}</> : <><IconPin size={24} /><span><b>{hud.distance.toFixed(0)}</b> m to go</span></>}</span>
         <i className="sep" />
         <span className="hb-cell hb-keys">{isRush
-          ? <><kbd>W</kbd><em>Gas</em><kbd>S</kbd><em>Brake</em><kbd>A</kbd><kbd>D</kbd><em>Steer</em><span className="dot" aria-hidden="true">•</span><kbd>Shift</kbd><em>Boost</em><kbd>Space</kbd><em>Power-up</em></>
+          ? <><kbd>W</kbd><em>Gas</em><kbd>S</kbd><em>Brake</em><kbd>A</kbd><kbd>D</kbd><em>Steer</em><span className="dot" aria-hidden="true">•</span><kbd>Space</kbd><em>Boost</em><kbd>F</kbd><em>Power-up</em></>
           : <><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><em>Move</em><span className="dot" aria-hidden="true">•</span><IconMouse size={26} /><em>Look</em></>}
           {isAgawan && r.phase === 'active' && <em className="extra"><kbd>E</kbd> Hit (tap) / Free (hold) · <kbd>Tab</kbd> Team status</em>}
           {isHunt && r.phase === 'active' && <em className="extra">{room.hunt?.role === 'hunter' ? 'Q pulse · hold E capture · Shift sprint' : 'E hide · Shift sprint · C crouch'}</em>}

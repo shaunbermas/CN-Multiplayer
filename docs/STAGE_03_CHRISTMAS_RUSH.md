@@ -9,11 +9,46 @@ Built in three phases, each gated by the owner's acceptance:
 
 | Phase | Scope | Status |
 |-------|-------|--------|
-| 01 | Track blockout and core gameplay: kart controller, controls, boost, seated contestant, 30 kart colours, greybox course, checkpoints, bumps, falls and the 5 s rewind, race flow, ranking, HUD | **Built, waiting for the owner's gate** |
-| 02 | Obstacles, Santa's reindeer sleigh, six random power-ups (Space), hazards, heavy-hit rewinds | Not started |
+| 01 | Track blockout and core gameplay: kart controller, controls, boost, seated contestant, 30 kart colours, greybox course, checkpoints, bumps, falls and the 5 s rewind, race flow, ranking, HUD | Built (PR #48) |
+| 01.5 | Reference alignment (reference pack, 15 Dec 2026): Space boost / F power-up, loop course back to the plaza, ice only in marked patches, guided roller coaster, HUD layout | **Built (PR #48), waiting for the owner's review** |
+| 02 | Seven environments, Santa's Reindeer Pursuit, six power-ups, three hazards and the moving obstacles | **Built (PR #48), waiting for the owner's review** |
 | 03 | Visual polish, UI, sound, full multiplayer testing | Not started |
 
 Every tuning number lives in `packages/shared/src/rush/config.ts` (`RUSH`); this page explains them.
+
+## Reference pack (owner, 15 Dec 2026)
+
+`CN_TRIAL_CHRISTMAS_RUSH_REFERENCE_PACK.zip` (27 files) is the visual and gameplay reference. It is **not** in the
+repository (images are large and the cloud cannot push new LFS files); ask the owner for it. Where an image and the
+written spec differ, the written spec (`09_TECHNICAL_SPECS`) wins. What each part is used for:
+
+| Pack folder | Used in | For |
+|-------------|---------|-----|
+| `00_README` (README, asset index, 4 boards) | all | Scope, file list, the overall look |
+| `01_ENVIRONMENT_OVERVIEW` | 02, 03 | Christmas candy-land evening mood, colours |
+| `02_TRACK_SECTIONS` (7 images) | 02 (dressing), 03 (art) | What stands in each of the seven areas |
+| `03_TRACK_MAP` (map + notes) | 01.5 | Clockwise loop, finish beside the start, section order, hazard places |
+| `04_KART_AND_PLAYER` | 01 (done), 03 | One shared kart, colour variants, seated driver |
+| `05_SANTA_AND_HAZARDS` | 02 | Santa on a reindeer sleigh, pop-up snowman, jack-in-the-box elf, toy soldier |
+| `06_POWERUPS` | 02 | The six power-ups and their icons (one gift box, six symbols) |
+| `07_OBSTACLES_AND_PROPS` | 02 | Rotating peppermint barrier, gift cart, conveyor, swinging candy cane, ice, mounds, gaps |
+| `08_UI_AND_HUD` (overlay, layout notes, results) | 01.5, 03 | HUD placement, toasts, results screen |
+| `09_TECHNICAL_SPECS` (gameplay spec, asset bible) | 01.5, 02, 03 | Controls, numbers, asset rules (low-poly, shared materials, no particles or physics) |
+| `10_PROMPT_GUIDE` | process | When to send which part |
+
+## Phase 01 audit against the pack (Part 2 and 3 of the revised Phase 02 prompt)
+
+PASS overall; no MAJOR GAP. Five MINOR CORRECTIONS were made as "Phase 01.5" (no rebuild):
+
+| Area | Finding | Class | Phase 01.5 correction |
+|------|---------|-------|-----------------------|
+| Kart: geometry, attachment, colours, accel / brake, steering, max speed, cooldown, collisions, sync | Matches the pack | PASS | none |
+| Kart: boost key | Pack: Space = boost, F = power-up (Phase 01 had Left Shift / Space) | MINOR | Space boosts (Left Shift kept as an alias), F uses the power-up |
+| Track: route | Pack: a clockwise loop ending beside the start plaza (Phase 01: point to point) | MINOR | The course is a clockwise loop; the Toy Factory finish arch stands beside the start plaza (one timed run, no laps) |
+| Frozen Lake | Pack: only marked ice patches change the handling (Phase 01: the whole lake slid) | MINOR | Three marked ice patches; the rest of the lake is snow-packed |
+| Roller coaster | Pack: a guided 5 to 7 s ride (Phase 01: open-edged free driving) | MINOR | Guided ride: lift hill, steep drop, banked turn, tunnel, exit ramp; limited steering, no falls |
+| HUD | Pack: timer top centre, position top right, boost bottom left, progress bottom centre, power-up bottom right | MINOR | HUD laid out as the pack's sheet |
+| Checkpoints, rewind, multiplayer, performance, Peppermint Bridge, Santa lanes, Toy Factory | Match the pack or are Phase 02 work | PASS | none |
 
 ## Controls
 
@@ -22,8 +57,8 @@ Every tuning number lives in `packages/shared/src/rush/config.ts` (`RUSH`); this
 | W / Up | Accelerate |
 | S / Down | Brake, then reverse |
 | A / D (Left / Right) | Steer |
-| Left Shift | Quick boost |
-| Space | Use the collected power-up (Phase 02; the HUD slot is there, empty) |
+| Space (or Left Shift) | Quick boost |
+| F | Use the power-up held |
 | Esc (or P) | Pause / settings (host pauses the room, as in every stage) |
 
 ## The kart
@@ -46,34 +81,43 @@ no suspension. The same function runs in the browser (your kart, at 30 Hz) and i
 | Braking | 26 m/s² | Stops from top speed in under a second |
 | Reverse | 7 m/s² up to 5 m/s | To back out of a wall |
 | Steering | 2.6 rad/s at low speed, 1.75 at top speed, full strength from 5 m/s; the wheel follows the keys at 9 /s | Predictable taps, less twitchy when fast, no spinning on the spot |
-| Grip | Sideways sliding dies at 9 /s (0.42 of that on the Frozen Lake) | Arcade grip, no excessive drifting; the lake slides |
+| Grip | Sideways sliding dies at 9 /s (0.3 of that on the Frozen Lake's marked ice patches, 0.35 on a rival's Frost Trail) | Arcade grip, no excessive drifting; only marked ice slides |
 | Walls | Clamp to the road, keep 98.5 % per scrape step, lose up to 60 % of the speed going into a head-on hit | Scraping a wall is cheap, hitting one is not |
-| Boost (Left Shift) | +15 % top speed and 1.6x acceleration for 1.2 s, then an 8 s cooldown | Owner's numbers; HUD dial shows the cooldown |
+| Boost (Space) | +15 % top speed and 1.6x acceleration for 1.2 s, then an 8 s cooldown | Owner's numbers; HUD dial shows the cooldown |
+| Speed cap | Boost, Peppermint Turbo and the boost ramp together never pass 1.3x top speed (23.4 m/s) | Pack: power-ups respect the max speed |
 
 ## The course
 
 `packages/shared/src/rush/track.ts` builds the course from a list of straights and arcs, sampled every 2 m
-(width, edge type, grip, height, section). It is one point-to-point run from the start grid to the Toy Factory
-finish line (no laps).
+(width, edge type, grip, height, section). Since Phase 01.5 it is a **clockwise loop** (reference pack track map):
+the Toy Factory road comes back past the start plaza and the finish arch stands beside it. It is still one timed run
+from the grid to the finish line (no laps), and the finish road never touches the start road (unit test).
 
-| # | Section | Length | Owner target | Bot pace (clean run) | What is there |
-|---|---------|--------|--------------|----------------------|---------------|
-| 1 | Jingle Bell Plaza | 197 m | 15 s | 10 s | 27 m wide start straight for the 30-kart grid, sweeping right and left, the plaza tree to pass either side |
-| 2 | Gingerbread Market | 237 m | 20 s | 14 s | Narrower streets between gingerbread houses, two market stalls in the road (two lines each) |
-| 3 | Peppermint Bridge | 244 m | 15 s | 13 s | Rises to 4.2 m over the candy river; narrow (8 m), **open edges: fall off and you rewind** |
-| 4 | North Pole Roller Coaster | 309 m | 20 s | 17 s | Climbs to 10.5 m with dips and two jumps; open edges on the straights |
-| 5 | Frozen Lake | 206 m | 15 s | 11 s | 30 m wide, slippery (grip 0.42), snowmen and ice rocks to weave through (several lines) |
-| 6 | Santa's Reindeer Pursuit | 248 m | 20 s | 14 s | Forest road with a pine to pass; Santa's sleigh comes in Phase 02 |
-| 7 | Toy Factory Finish | 193 m | 15 s | 8 s | Final bends into the toy factory and the finish line |
-| | **Total** | **1634 m** | **120 s** | **85 to 97 s** | |
+| # | Section | Length | Owner target | What is there (Phase 02) |
+|---|---------|--------|--------------|--------------------------|
+| 1 | Jingle Bell Plaza | 213 m | 15 s | 27 m wide start for the 30-kart grid under a candy-cane arch, the big tree (baubles, star, gift piles) to pass either side, a lit village, lamp posts |
+| 2 | Gingerbread Market | 247 m | 20 s | Gingerbread houses with icing, candy stalls with striped awnings, peppermint signs, a candy-cane slalom, a stall island, the **rotating peppermint barrier**, a **gift cart** rolling across the road, two **jack-in-the-box elves** |
+| 3 | Peppermint Bridge | 220 m | 15 s | Narrow (8 m), 7 m over a snowy canyon, **open edges**, two **half-width gaps** in the deck and a **ramp gap** after a kicker (clear it at 11 m/s or more) |
+| 4 | North Pole Roller Coaster | 256 m | 20 s | Station, then a **guided ride** (lift hill to 12 m, steep drop, banked turn, striped tunnel, exit ramp): about 6.8 s on the rails |
+| 5 | Frozen Lake | 219 m | 15 s | 30 m wide snow-packed road, **three marked ice patches** with cracks, snow mounds and ice crystals (several lines), four **pop-up snowmen**, a small jump |
+| 6 | Santa's Reindeer Pursuit | 275 m | 20 s | Three lanes through the pines, lane dashes and warning signs in **Santa's three charge zones** |
+| 7 | Toy Factory Finish | 213 m | 15 s | The workshop hall: **conveyor belts** (one with, one against the race), two **toy soldiers**, two **swinging candy canes**, a **spinning gear**, two **falling gift boxes**, the **boost ramp**, the giant candy-cane finish arch |
+| | **Total** | **1645 m** | **120 s** | |
 
-Each section's share of the course follows the owner's targets (within 7 points). A clean bot run takes 85 to 97 s
-and a scripted human-style driver in traffic finished in 101 s, so the course leaves room for Phase 02's obstacles,
-Santa and power-ups inside the two-minute timer. If the race needs to be longer, `PIECES` in `track.ts` is the one
-place to change.
+A clean bot race (28 to 30 bots with Santa, power-ups and hazards) finishes in 84 to 97 s; the scripted driver in
+the room test finished in 88 s. Start grid: 30 slots, 6 rows of 5 (5 m apart, rows 4.6 m apart, staggered),
+shuffled by the round's seed. Players who join during a race wait beside the plaza, off every road.
 
-Start grid: 30 slots, 6 rows of 5 (5 m apart, rows 4.6 m apart, staggered), shuffled by the round's seed.
+### Surfaces and the guided coaster (Phase 01.5)
 
+| What | Rule | Value |
+|------|------|-------|
+| Ice patches (Frozen Lake only) | Sideways grip x0.3 while on a patch | `track.ice`, `RUSH.surface.iceGrip` |
+| Bridge gaps | Over a gap = a fall (five-second rewind), unless floating (Snowglobe Float) | two 6 m half-width gaps |
+| Ramp gap | Cleared at a forward speed of 11 m/s or more, else a fall | `RUSH.surface.gapJumpSpeed` |
+| Conveyors | Carry the kart 3.5 m/s along or against the course | `track.conveyors` |
+| Boost ramp | Speed limit x1.25 for 1 s (within the cap) | `track.pads` |
+| Roller coaster | Guided along the rails: lift 16 m/s, drop up to 23, banked turn and tunnel 22, exit 21; steering slides the kart at most 2.2 m across the rails; no falls, no walls to hit | `RUSH.coaster`, `rideCoaster` in `kart.ts` |
 ## Checkpoints (server-validated)
 
 29 gates: gate 0 is the start line, then one about every 55 m with at least one in every section, and the last
@@ -102,8 +146,64 @@ edge, not falling), 14 samples. Driving more than 0.35 m past an open edge is a 
 kart drops on screen), then the rewind puts **only that kart** back at its latest safe sample at least 5 s old. With
 no such sample it goes to its last checkpoint (or its grid slot before the first gate). Newer samples are dropped so
 a second fall goes back further. After a rewind the kart is protected for 2 s (ghost to other karts, cannot be
-bumped; it blinks). Points and inventory are never reversed. Phase 02's heavy hits (Santa, big hazards) call the same
-`rewind`.
+bumped; it blinks). Points and inventory are never reversed. A Santa hit uses the same rewind after a 0.7 s knock. One incident
+gives one rewind: a kart that is already falling or knocked cannot start another (unit test). Only falls, gaps and
+Santa rewind; bumps, hazards and power-ups never do.
+
+## Santa's Reindeer Pursuit (Phase 02)
+
+One original Santa (red coat, white beard, black belt, red hat) on a red and gold sleigh pulled by two reindeer with
+**brown** noses. No pathfinding: three fixed charge zones of 70 m in the Pursuit, three fixed lanes (-5.4, 0, +5.4 m).
+
+1. Santa hovers over the zone ahead of the most karts (karts already hit in the last 12 s do not count).
+2. **Warning, 1.2 s**: the lane flashes red on the road, sleigh bells for karts near the zone, the HUD toast
+   "SANTA IS CHARGING! MOVE TO A SAFE LANE"; the sleigh swoops down, the reindeer lower their heads. The lane is the
+   one most karts in and before the zone are driving in (ties: seeded pick), or the lane of a Gingerbread Decoy near
+   the zone.
+3. **Charge**: along that lane against the race at 27 m/s (2.6 s for the zone). A kart in the lane (2.3 m either
+   side) is hit: a 0.7 s knock (the kart spins), then the five-second rewind. The same kart cannot be hit again for
+   12 s. A Bubble Shield blocks the hit and pops. A decoy in the lane is knocked away instead.
+4. Return (1.6 s) and rest (1.4 s), then the next charge. About one charge every 6.8 s while karts are in the Pursuit.
+
+Measured: 4 to 6 charges and 0 to 2 hits per 30-kart race (bots move out of the warned lane; people who ignore the
+warning get caught).
+
+## Power-ups (Phase 02)
+
+Gift boxes on 18 fixed spawns; at most 8 out at once (the most spread-out 8 at the start). A box taken comes back 4 s
+later on the free spawn with the most karts coming up to it. Drive through a box (2.2 m, with a clear line: no pickup
+through a prop or an obstacle) with nothing held to get a random power-up. One held at a time; **F** uses it. The
+room decides everything (pickup, item, use); a second F with nothing held does nothing.
+
+| Power-up | Effect | Values (`RUSH.items`) |
+|----------|--------|-----------------------|
+| Peppermint Turbo | Speed limit x1.3 and boost acceleration, within the speed cap | 3 s |
+| Snowglobe Float | Hover over the bridge gaps (open edges hold you on the deck); cannot skip a section | 2.5 s |
+| Bubble Shield | Blocks one Santa hit, then pops; hazards and Pulses bounce off while it is up | 5 s |
+| Gingerbread Decoy | A gingerbread kart left on the road; Santa charges its lane if it is near his zone | 4 s |
+| Frost Trail | Icy patches behind you every 0.25 s: rivals on them slide (grip x0.35) and slow (x0.8); never you | 3 s, patches last 4 s |
+| Jingle Bell Pulse | Karts within 5 m are stunned (speed x0.55, a wobble); never a rewind | 0.7 s |
+
+Bots use their item at a sensible moment (Float before a gap, Shield when Santa warns, Decoy before a zone, Pulse
+when a kart is close) or after a few seconds.
+
+## Hazards and moving obstacles (Phase 02)
+
+`packages/shared/src/rush/obstacles.ts`: every one is a pure function of race time, so the room and every browser
+agree without sending them. Each leaves a kart-wide line clear at all times (unit test). A hit is a bump (a sideways
+nudge and 0.8 s at 70 % speed) or a wobble (0.7 s), never a rewind; the same obstacle cannot hit the same kart again
+for 1.6 s.
+
+| Area | Obstacle | Behaviour | Hit |
+|------|----------|-----------|-----|
+| Market | Rotating peppermint barrier | Two 4.4 m candy arms spin at 1.3 rad/s through the middle of the road | bump |
+| Market | Gift cart | Rolls 4.6 m either side of the centre, 5.5 s cycle | bump |
+| Market | Jack-in-the-box elf (x2, reference hazard) | The hat peeks out (0.6 s warning), the elf springs out for 1 s, every 4 s | bump |
+| Lake | Pop-up snowman (x4, reference hazard) | Snow shakes (0.8 s), the snowman pops out of its bank for 1.8 s, every 5.2 s | wobble |
+| Factory | Toy soldier (x2, reference hazard) | A flashing lane light and a drum (1 s), then marches into the lane for 2.6 s, every 6 s | bump (solid) |
+| Factory | Swinging candy cane (x2) | Hangs from a gantry, the tip swings 6 m across the road, 3.2 s cycle | bump |
+| Factory | Spinning gear | A toothed wheel with one arm at the roadside | bump |
+| Factory | Falling gift box (x2) | A shadow grows for 1 s, the box drops and stays 1.4 s, every 4 s | bump (solid) |
 
 ## Race flow and ranking
 
@@ -115,37 +215,64 @@ board shows the finish time, checkpoints and falls.
 ## Multiplayer
 
 Same room, protocol and player-side movement as every stage (decision 054): each browser drives its own kart and
-sends its position; the room checks every report (speed within the kart's limit, road edges, props), owns
-checkpoints, falls, rewinds, bumps, finish and results, and corrects a browser through the teleport epoch when it
+sends its position; the room checks every report (speed within the kart's limit, road edges, gaps, props), owns
+checkpoints, falls, rewinds, bumps, Santa, gift boxes, power-ups, hazard hits, finish and results, and corrects a browser through the teleport epoch when it
 moves a kart (rewind, checkpoint pull-back). Bots drive the same controller in the room. Race events go out as
 `{ t: 'rush' }` messages: bump, fall, rewind and finish to everyone (effects and the feed), checkpoints to their own
-player only. Protocol v16 adds `round.rush` (`cp`, `prog`, `fin`, `falls`, `ghost`, `gates`).
+player only. Protocol v16 adds `round.rush` (`cp`, `prog`, `fin`, `falls`, `ghost`, `gates`; Phase 02: `spin`,
+`boxes`, `inv`, `fx`, `frost`, `decoys`, `santa`). Phase 02 events: `item` (to its own player), `use`, `hit`, `shield`,
+`santa`, `santaWarn`. A position report's flag 4 asks to use the power-up held. A hazard hit or a Pulse stun on a
+browser's kart arrives as an event and the browser applies it (as with bumps).
 
 ## HUD
 
-Same frosted style as the other stages: `STAGE 03 / 03 · CHRISTMAS RUSH` chip, race clock and position (top right),
-speed, boost dial with cooldown, power-up slot (empty in Phase 01), checkpoint count, and a progress strip coloured
-by section with every kart's dot and the section name. Notices: checkpoint flash, fall, rewind (with a short screen
-effect), finish, and a spectator line after you finish. No Red Light signal panel.
+Laid out as the reference pack's HUD sheet, in the same frosted style as the other stages:
 
-## Performance (Phase 01, measured)
+| Where | What |
+|-------|------|
+| Top left | `STAGE 03 / 03 · CHRISTMAS RUSH` chip, points |
+| Top centre | Race clock (red in the last 15 s) |
+| Top right | Position (3rd / 30) and checkpoints |
+| Bottom left | Speed and the Space boost dial with its cooldown |
+| Bottom centre | Progress strip coloured by section, every kart's dot, the section name |
+| Bottom right | The power-up held (icon, name, F) or what is running |
+| Centre | Santa's warning, "Santa got you! Rewinding • 5 seconds", falls, rewinds, checkpoints, power-up notices, finish |
+
+No Red Light signal panel. The control hints at the bottom read W gas, S brake, A D steer, Space boost, F power-up.
+
+## Performance (Phase 02, measured)
 
 | What | Number | Where |
 |------|--------|-------|
-| Room tick with 30 karts (28 bots + 2 drivers) | 0.5 to 0.65 ms average, 1 ms p95, 6 ms max (budget 33 ms) | `npm run test:rush` |
-| Engine only, 30 bots | about 0.1 ms per tick | unit test |
-| Snapshot | about 2.7 KB at 20 Hz for 30 players | `npm run test:rush` |
+| Room tick, 30 karts (28 bots + 2 drivers) with Santa, power-ups and hazards | 0.64 ms average, 1 ms p95, 5 ms max (budget 33 ms) | `npm run test:rush` |
+| Engine only, 30 bots | about 0.3 to 0.4 ms per tick | `/tmp` simulation, unit test |
+| Snapshot | about 3.0 KB at 20 Hz for 30 players (was 2.7 KB) | `npm run test:rush` |
 | Kart fleet | 30 karts in 5 draw calls | `npm run test:e2e:rush` |
-| Whole frame, Medium, 30 karts + drivers | about 41 draw calls, 128k triangles | `npm run test:e2e:rush` (SwiftShader) |
+| Course dressing | about 4,300 low-poly shapes merged into 2 draw calls (Low quality: about half the small details) | `npm run test:e2e:rush` |
+| Whole frame, Medium, 30 karts + drivers, Phase 02 | about 60 draw calls, 290k triangles (Phase 01: 41, 128k) | `npm run test:e2e:rush` (SwiftShader) |
 
-No physics engine, no new dependencies, no volumetrics or particles. Real Intel Mac frame rates are still to be
-measured on the hardware (Phase 03 full multiplayer test).
+Rendering and network are measured separately: the numbers above are the room (server tick, snapshot size) and the
+frame (draw calls, triangles). No physics engine, no new dependencies, no volumetrics or particles, no real-time
+lights beyond the sky fill and two directional lights (every bulb and lamp is an unlit glowing mesh). Real Intel Mac
+and integrated-GPU frame rates are still to be measured on the hardware (Phase 03 full multiplayer test); the cloud
+renders with SwiftShader, which says nothing about frame rate.
 
 ## Tests
 
-- `npm test`: `packages/shared/test/rush.test.ts` (course, controller, boost, walls and falls, checkpoints, rewind
-  and fallback, bumps and cooldowns, ghosting, 120 s timer and ranking, a 30-bot race, 30 kart colours)
-- `npm run test:rush`: 30 players in a real room (2 scripted drivers + 28 bots), a full 120 s race, a fall off the
-  bridge and its rewind, a teleport report that cannot skip gates, checkpoints in order, results and points
-- `npm run test:e2e:rush`: two browsers + 28 bots: menu card, 30 coloured karts, HUD, driving, boost, sync
+- `npm test`: `packages/shared/test/rush.test.ts`, 38 tests: course, controller, boost, walls and falls, checkpoints,
+  rewind and fallback, bumps and cooldowns, ghosting, 120 s timer and ranking, a 30-bot race, 30 kart colours;
+  Phase 01.5: the loop, the guided coaster (5 to 7.5 s, steering limited, no falls), ice patches only, bridge gaps
+  (fall, Float crosses, ramp gap at speed), conveyors, boost ramp and the speed cap, the waiting spot off the road;
+  Phase 02: hazards in their areas, obstacles deterministic and never blocking the road, hazard hits never rewind and
+  have a cooldown, Santa (1.2 s warning, one lane, knock then one rewind, 12 s repeat guard, shield, decoy),
+  power-ups (8 boxes max, one held, no pickup while holding, F once, Turbo, Frost Trail, Pulse), no overlapping
+  rewinds
+- `npm run test:rush`: 30 players in a real room (2 scripted drivers + 28 bots), a full race: grid and colours, a
+  fall off the bridge and its rewind, a teleport report that cannot skip gates, checkpoints in order, results and
+  points; Phase 02: Santa warns before every hit, every Santa hit gives exactly one rewind and never twice in 12 s,
+  never more than 8 boxes, pickups private, F (flag 4) uses the item, hazard hits never cause falls, the coaster
+  ride takes about 6.7 s for a real driver. This is a simulation with 2 scripted clients and 28 bots, **not** 30
+  real players.
+- `npm run test:e2e:rush`: two browsers + 28 bots: menu card, 30 coloured karts, HUD parts and their places, driving,
+  Space boost and its cooldown, F with nothing held, sync, the dressing, obstacles, Santa and the gift boxes drawn
 - `tsx tests/e2e/menu-art.mjs STG03`: the main menu background (the start grid)

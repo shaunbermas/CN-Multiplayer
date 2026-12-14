@@ -2,9 +2,19 @@
 // contestants (each driver's pose) and the kart fleet (one set of instanced meshes for every kart).
 // Presentation and prediction only: the room checks every reported position and owns checkpoints, falls, rewinds,
 // bumps and results.
-import { RUSH, getStage, jumpLift, newKart, projectOnTrack, sampleAt, type KartState, type Track } from '@cn-trials/shared';
+import { RUSH, getStage, jumpLift, newKart, obstacleClock, obstaclesOf, projectOnTrack, sampleAt, type KartState, type Obstacle, type Track } from '@cn-trials/shared';
+import type { TrialRoom } from '../../net.ts';
 
 export const rushTrack: Track = getStage(RUSH.id).rush!.track;
+/** The moving obstacles and hazards (the same list the room uses). */
+export const rushObstacles: Obstacle[] = obstaclesOf(rushTrack);
+
+/** Race time for the obstacles and Santa (seconds since GO, smoothed between snapshots; 0 outside the race). */
+export function rushRaceT(room: TrialRoom): number {
+  const r = room.round;
+  if (r.phase !== 'active') return 0;
+  return obstacleClock(r.phase, r.elapsed + (r.paused ? 0 : (Date.now() - room.roundAt) / 1000));
+}
 
 /** Your own kart: the browser simulates it (stepKart) and reports where it is. */
 export const localKart = {
@@ -23,14 +33,17 @@ export const localKart = {
   boostFx: 0,
   /** Seconds of the "rewind" screen effect left. */
   rewindFx: 0,
+  /** Seconds of Santa's knock (the kart spins) left. */
+  spinFx: 0,
   active: false,
 };
 
 export function resetLocalKart(x: number, z: number, h: number): void {
-  // The room moved the kart (a correction, a rewind): the boost cooldown carries over, like the room's own kart.
-  const cd = localKart.k ? localKart.k.boostCd : 0;
+  // The room moved the kart (a correction, a rewind): the boost cooldown and running power-ups carry over, like the
+  // room's own kart.
+  const o = localKart.k;
   localKart.k = newKart(x, z, h);
-  localKart.k.boostCd = cd;
+  if (o) Object.assign(localKart.k, { boostCd: o.boostCd, turboLeft: o.turboLeft, floatLeft: o.floatLeft });
   localKart.prev = { x, z, h };
   localKart.render = { x, z, h };
   localKart.fallT = -1;

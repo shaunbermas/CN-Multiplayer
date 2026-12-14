@@ -14,7 +14,7 @@ import { AGAWAN_ENABLED } from './constants.ts';
 import { AGAWAN } from './agawan/config.ts';
 import { agawanGeometry, buildAgawanLayout, type AgawanLayout } from './agawan/layout.ts';
 import { RUSH } from './rush/config.ts';
-import { buildTrack, type Track } from './rush/track.ts';
+import { buildTrack, sampleAt, type Track } from './rush/track.ts';
 
 export type StageRuleSet = 'red_light_green_light' | 'hide_and_hunt' | 'agawan_base' | 'kart_race';
 
@@ -93,7 +93,13 @@ function christmasRush(): StageDefinition {
   const b = track.bounds;
   // Late arrivals wait in the stands beside the start grid (outside the road, so nobody drives into them).
   const g0 = track.grid[0];
-  const benches = Array.from({ length: 30 }, (_, i) => ({ x: g0.x - 22 - (i % 3) * 1.4, z: g0.z + 12 - Math.floor(i / 3) * 1.4 }));
+  // Waiting players (joined mid-race) wait beside the plaza, off every road (the loop's finish road passes nearby).
+  const side = sampleAt(track, track.startS - 20);
+  const benches = Array.from({ length: 30 }, (_, i) => {
+    const off = side.half + 6 + (i % 3) * 1.4, along = -Math.floor(i / 3) * 1.4;
+    return { x: side.x - side.lx * off + side.tx * along, z: side.z - side.lz * off + side.tz * along };
+  });
+  void g0;
   return {
     id: RUSH.id,
     number: stageNumber(RUSH.id),
@@ -101,7 +107,7 @@ function christmasRush(): StageDefinition {
     rules: 'kart_race',
     briefing: {
       rule: 'Race your kart to the Toy Factory before the two minutes run out.',
-      detail: 'W accelerate, S brake, A / D steer, Left Shift quick boost. Fall off the course and you rewind five seconds. Bump other karts, but keep your own wheels on the road.',
+      detail: 'W accelerate, S brake, A / D steer, Space quick boost, F uses the power-up from a gift box. Fall off the course or get caught by Santa and you rewind five seconds. Bump other karts, but keep your own wheels on the road.',
     },
     figure: 'Santa and the reindeer',
     metadata: null,

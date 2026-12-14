@@ -155,7 +155,7 @@ export class TrialRoom extends DurableObject<Env> {
       case 'input':
         if (typeof msg.seq !== 'number' || !Number.isFinite(msg.seq)) return;
         if (p.queue.length >= INPUT_QUEUE_MAX) { this.stats.dropped++; return; }
-        p.queue.push({ seq: msg.seq, mx: msg.mx, mz: msg.mz, yaw: msg.yaw, k: typeof msg.k === 'number' ? msg.k & 3 : 0 });
+        p.queue.push({ seq: msg.seq, mx: msg.mx, mz: msg.mz, yaw: msg.yaw, k: typeof msg.k === 'number' ? msg.k & 7 : 0 });
         this.stats.accepted++;
         break;
       case 'pos': {
@@ -165,7 +165,7 @@ export class TrialRoom extends DurableObject<Env> {
         if (p.bot || msg.tp !== p.tp) return; // made before the room moved the player: stale
         if (p.posQueue.length >= INPUT_QUEUE_MAX) { this.stats.dropped++; return; }
         p.clientAuth = true;
-        p.posQueue.push({ seq: msg.seq, x: msg.x, z: msg.z, vx: msg.vx, vz: msg.vz, yaw: typeof msg.yaw === 'number' && Number.isFinite(msg.yaw) ? msg.yaw : p.yaw, k: typeof msg.k === 'number' ? msg.k & 3 : 0 });
+        p.posQueue.push({ seq: msg.seq, x: msg.x, z: msg.z, vx: msg.vx, vz: msg.vz, yaw: typeof msg.yaw === 'number' && Number.isFinite(msg.yaw) ? msg.yaw : p.yaw, k: typeof msg.k === 'number' ? msg.k & 7 : 0 });
         this.stats.accepted++;
         break;
       }
@@ -845,9 +845,9 @@ export class TrialRoom extends DurableObject<Env> {
     }
     if (ru) for (const x of ru.drainEvents()) {
       // Checkpoints go to their own player only; bumps, falls, rewinds and finishes to everyone (effects, the feed).
-      if (x.kind === 'checkpoint') { const ws = this.sockets.get(x.id); if (ws) send(ws, { t: 'rush', ev: x, at }); continue; }
+      if (x.kind === 'checkpoint' || x.kind === 'item') { const ws = this.sockets.get(x.id); if (ws) send(ws, { t: 'rush', ev: x, at }); continue; }
       this.broadcast({ t: 'rush', ev: x, at });
-      if (x.kind !== 'bump') console.log(JSON.stringify({ ev: `rush_${x.kind}`, room: this.roomCode, round: this.roundId, at, ...x }));
+      if (x.kind !== 'bump' && x.kind !== 'hit') console.log(JSON.stringify({ ev: `rush_${x.kind}`, room: this.roomCode, round: this.roundId, at, ...x }));
       if (x.kind === 'bump') this.stats.knockdowns++;
     }
     for (const [id, by] of ag ? [] : ev.captured ?? []) {

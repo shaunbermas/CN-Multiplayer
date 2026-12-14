@@ -1,11 +1,14 @@
-// Stage 03 · CHRISTMAS RUSH in a real browser (Phase 01), against the Worker under `wrangler dev`. Two people in two
+// Stage 03 · CHRISTMAS RUSH in a real browser (Phases 01 to 02), against the Worker under `wrangler dev`. Two people in two
 // browser pages plus 28 bots, through the web app:
 //  - the main menu lists Christmas Rush as Stage 03 (The Hunt is not listed)
 //  - the course, the 30-kart fleet (one shared kart, 5 instanced draws) and 30 seated drivers draw, no page errors
 //  - every kart's body colour comes from its driver's colourway, 30 distinct colours
-//  - the HUD shows Stage 03 / 03, the race clock, position, speed, boost, power-up slot, checkpoint and progress strip;
-//    no Red Light signal panel
-//  - W drives the local kart forward (responsive, client-side) and the room agrees; Left Shift boosts with a cooldown
+//  - the HUD shows Stage 03 / 03, the race clock, position, speed, boost, power-up slot, checkpoint and progress strip,
+//    laid out as the reference pack's HUD sheet (clock top centre, position top right, boost bottom left, progress
+//    bottom centre, power-up bottom right); no Red Light signal panel
+//  - W drives the local kart forward (responsive, client-side) and the room agrees; Space boosts with a cooldown;
+//    F with nothing held does nothing
+//  - Phase 02 on screen: the seven areas' dressing, the moving obstacles, Santa and the gift boxes the room put out
 //  - both pages see the same race state (checkpoints and the other kart's position)
 // Screenshots go to tests/reports/screenshots/stage03-*.png. Usage: npm run test:e2e:rush
 import { execSync } from 'node:child_process';
@@ -102,9 +105,18 @@ try {
   const hud = await host.evaluate(() => ({
     text: document.querySelector('[data-testid=hud]')?.innerText ?? '',
     signal: !!document.querySelector('[data-testid=signal]'),
-    ids: ['rush-clock', 'rush-position', 'rush-speed', 'rush-boost', 'rush-powerup', 'rush-checkpoint', 'rush-progress', 'rush-section'].filter((id) => !document.querySelector(`[data-testid=${id}]`)),
+    ids: ['rush-clock', 'rush-place', 'rush-position', 'rush-speed', 'rush-boost', 'rush-powerup', 'rush-checkpoint', 'rush-progress', 'rush-section'].filter((id) => !document.querySelector(`[data-testid=${id}]`)),
+    // where each part sits, as a share of the window (centre point)
+    at: Object.fromEntries(['rush-clock', 'rush-place', 'rush-boost', 'rush-progress', 'rush-powerup'].map((id) => {
+      const r = document.querySelector(`[data-testid=${id}]`)?.getBoundingClientRect();
+      return [id, r ? [+((r.left + r.width / 2) / innerWidth).toFixed(2), +((r.top + r.height / 2) / innerHeight).toFixed(2)] : null];
+    })),
   }));
-  report.hud = { missing: hud.ids, signal: hud.signal, stage: /STAGE 03 \/ 03|Stage 03 \/ 03/i.test(hud.text), title: /CHRISTMAS RUSH/i.test(hud.text) };
+  const at = hud.at;
+  const where = { 'rush-clock': ([x, y]) => Math.abs(x - 0.5) < 0.12 && y < 0.2, 'rush-place': ([x, y]) => x > 0.7 && y < 0.25, 'rush-boost': ([x, y]) => x < 0.4 && y > 0.6,
+    'rush-progress': ([x, y]) => Math.abs(x - 0.5) < 0.12 && y > 0.7, 'rush-powerup': ([x, y]) => x > 0.6 && y > 0.6 };
+  for (const [id, ok] of Object.entries(where)) check(at[id] && ok(at[id]), `HUD part ${id} is at ${JSON.stringify(at[id])}, not where the reference HUD sheet puts it`);
+  report.hud = { missing: hud.ids, at, signal: hud.signal, stage: /STAGE 03 \/ 03|Stage 03 \/ 03/i.test(hud.text), title: /CHRISTMAS RUSH/i.test(hud.text) };
   check(hud.ids.length === 0, `HUD parts missing: ${hud.ids}`);
   check(!hud.signal, 'the Red Light signal panel shows in Christmas Rush');
   check(report.hud.stage, 'HUD does not say Stage 03 / 03');
@@ -117,8 +129,11 @@ try {
   await host.keyboard.down('KeyW');
   await guest.keyboard.down('KeyW');
   await sleep(2500);
-  await host.keyboard.down('ShiftLeft'); await sleep(150);
-  await host.keyboard.up('ShiftLeft');
+  // F with nothing held: nothing happens (the room ignores it)
+  const usesBefore = await host.evaluate(() => window.__cn.rush().pub.inv[window.__cn.sessionId] ?? null);
+  if (!usesBefore) { await host.keyboard.press('KeyF'); }
+  await host.keyboard.down('Space'); await sleep(150);
+  await host.keyboard.up('Space');
   // a tap: the press is latched, so it boosts even when a slow frame spans the whole tap
   await until(host, () => window.__cn.rush().hud.boostCd > 0, 5000, 'the boost to start').catch(() => {});
   const boost = await host.evaluate(() => window.__cn.rush().hud);
@@ -142,12 +157,23 @@ try {
   report.drive = { roomCorrections: (await tpOf(host)) - tp0, s0, s: mine.s, boostLeftAtPress: boost.boostLeft, boostReadyAfter: boostAfter.boostReady, boostAfterS, boostCdAtPress: boost.boostCd, cpHost: mine.pub.cp[mine.id], cpSeenByGuest: guestPub.cp[mine.id],
     guestSeesHostAt: seenByGuest, hostAt: { x: mine.self.x, z: mine.self.z } };
   check(mine.s - s0 > 40, `local kart moved only ${(mine.s - s0).toFixed(1)} m in 6.5 s`);
-  check(boost.boostLeft > 0 || boostAfter.boostCd > 0, 'Left Shift did not start a boost');
+  check(boost.boostLeft > 0 || boostAfter.boostCd > 0, 'Space did not start a boost');
   check(boostAfterS > 5 || !boostAfter.boostReady, `boost ready again ${boostAfterS.toFixed(1)} s after boosting (no cooldown)`);
   check(boost.boostCd > 5, `boost cooldown ${boost.boostCd} s right after the boost (expected about 8)`);
   check(seenByGuest && Math.hypot(seenByGuest.x - mine.self.x, seenByGuest.z - mine.self.z) < 8, `guest sees the host kart ${seenByGuest ? Math.hypot(seenByGuest.x - mine.self.x, seenByGuest.z - mine.self.z).toFixed(1) : '?'} m away`);
   check(Math.abs((guestPub.cp[mine.id] ?? -1) - (mine.pub.cp[mine.id] ?? -1)) <= 1, 'pages disagree on checkpoints');
   await guest.screenshot({ path: `${shots}/stage03-race-guest.png` });
+  // Phase 02 on screen: dressing, obstacles, Santa, gift boxes (the room's boxes, drawn)
+  const live = await host.evaluate(() => { const r = window.__cn.rush(); return { live: r.live, dressing: r.dressing, boxes: r.pub.boxes.length, santa: r.pub.santa, inv: r.pub.inv } ; });
+  report.phase02 = live;
+  check(live.dressing.built && live.dressing.shapes > 1000, `course dressing: ${live.dressing.shapes} shapes`);
+  check(live.live.obstacles >= 13, `moving obstacles drawn: ${live.live.obstacles}`);
+  check(live.boxes > 0 && live.boxes <= 8 && live.live.boxes === live.boxes, `gift boxes: room ${live.boxes}, drawn ${live.live.boxes}`);
+  check(live.live.santaVisible, 'Santa is not drawn');
+  if (!usesBefore) {
+    const fx = await host.evaluate(() => window.__cn.rush().pub.fx[window.__cn.sessionId] ?? '');
+    check(!/[TFSR]/.test(fx), `F with nothing held started an effect (${fx})`);
+  }
   await host.keyboard.up('KeyW'); await guest.keyboard.up('KeyW');
 
   report.render = await host.evaluate(() => window.__cn.renderInfo());

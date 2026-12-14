@@ -6,65 +6,84 @@
       "colorways": 30
     },
     "D": {
-      "reportedS": 390,
-      "roomS": 121,
+      "reportedS": 392,
+      "roomS": 130,
       "cp": 1,
       "hostCpBefore": 0,
       "hostAt": [
-        14.803,
-        -104.741
+        18.622,
+        -116.923
       ]
     },
     "C": {
-      "fellAtS": 540,
-      "rewoundToS": 472,
+      "fellAtS": 549,
+      "rewoundToS": 487,
       "lagS": 1.13,
       "fallback": false
     },
     "B": {
       "checkpoints": 28,
-      "finishTime": 100.967,
-      "place": 29,
-      "reportsSent": 3048
+      "finishTime": 88.133,
+      "place": 2,
+      "reportsSent": 2660
     },
     "E": {
-      "bumps": 114,
-      "falls": 1,
-      "rewinds": 1
+      "bumps": 162,
+      "falls": 2,
+      "rewinds": 3
+    },
+    "G": {
+      "santaWarns": 4,
+      "santaHits": 1,
+      "maxBoxes": 8,
+      "hostPickups": 2,
+      "hostUses": 2,
+      "uses": 22,
+      "usesByItem": {
+        "turbo": 9,
+        "float": 2,
+        "shield": 3,
+        "decoy": 1,
+        "frost": 6,
+        "pulse": 1
+      },
+      "hazardHits": 69,
+      "shieldBlocks": 0,
+      "coasterRideS": 6.73
     },
     "F": {
       "rows": 30,
       "finished": 30,
-      "raceWallS": 108.1,
+      "raceWallS": 98.1,
       "top3": [
         [
-          "Willow",
-          85.467,
+          "Gizmo",
+          86.467,
           30
         ],
         [
-          "Waffle",
-          85.7,
+          "Host",
+          88.133,
           29
         ],
         [
-          "Sprout",
-          86.167,
+          "Orbit",
+          89.4,
           28
         ]
       ],
       "second": {
         "id": "p2",
-        "place": 30,
+        "place": 22,
         "status": "finished",
-        "finishTime": 108.1,
+        "finishTime": 92.633,
         "progress": 1,
         "qualified": false,
         "checkpoints": 28,
         "falls": 1,
-        "bumps": 1,
+        "bumps": 6,
         "name": "Second",
-        "points": 1,
+        "points": 9,
         "first": false
       }
     }
@@ -83,19 +102,19 @@
       "final": true,
       "champion": false
     },
-    "knockdowns": 114,
+    "knockdowns": 162,
     "snapshot": {
-      "count": 2196,
-      "avgBytes": 2731
+      "count": 2000,
+      "avgBytes": 2937
     },
-    "ticks": 3379,
+    "ticks": 3080,
     "tickMs": {
-      "avg": 0.427,
+      "avg": 0.559,
       "p95": 1,
-      "max": 4
+      "max": 6
     },
     "inputs": {
-      "accepted": 6276,
+      "accepted": 5420,
       "dropped": 0
     }
   },

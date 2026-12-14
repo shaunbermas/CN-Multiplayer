@@ -29,4 +29,5 @@ export * from './agawan/agawanBots.ts';
 export * from './rush/config.ts';
 export * from './rush/track.ts';
 export * from './rush/kart.ts';
+export * from './rush/obstacles.ts';
 export * from './rush/rush.ts';

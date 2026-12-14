@@ -1,6 +1,8 @@
-// Stage 03 · CHRISTMAS RUSH: the course. One continuous point-to-point route through the owner's seven sections
-// (brief, 14 Dec 2026): Jingle Bell Plaza (start grid for 30), Gingerbread Market, Peppermint Bridge, North Pole Roller
-// Coaster, Frozen Lake, Santa's Reindeer Pursuit and Toy Factory Finish.
+// Stage 03 · CHRISTMAS RUSH: the course. One continuous route through the owner's seven sections (brief, 14 Dec
+// 2026): Jingle Bell Plaza (start grid for 30), Gingerbread Market, Peppermint Bridge, North Pole Roller Coaster,
+// Frozen Lake, Santa's Reindeer Pursuit and Toy Factory Finish. Phase 01.5 (reference pack track map, 15 Dec 2026):
+// the route is a clockwise loop that comes back to the plaza, so the Toy Factory's finish arch stands beside the start
+// grid; it is still one timed run (no laps), and the finish road never touches the start road.
 //
 // The course is a centreline built like a turtle drawing (straights and arcs, so every corner is a clean, readable
 // radius), sampled every 2 m. Each sample carries the road's half-width, its edges (a candy barrier wall or an open
@@ -25,9 +27,16 @@ export interface TrackSample {
   half: number; edge: Edge; grip: number; y: number; sec: number;
 }
 
-export interface Prop { id: string; x: number; z: number; r: number; kind: 'stall' | 'tree' | 'snowman' | 'rock' | 'present' }
+export interface Prop { id: string; x: number; z: number; r: number; kind: 'stall' | 'tree' | 'snowman' | 'rock' | 'present' | 'pole' | 'mound' | 'crystal' }
 export interface Checkpoint { index: number; s: number; x: number; z: number; yaw: number; half: number }
 export interface Jump { s: number; len: number; h: number }
+
+/** A patch of the road in course coordinates: from s0 to s1 along it, lat0..lat1 across it (left positive). */
+export interface Zone { s0: number; s1: number; lat0: number; lat1: number }
+/** A hole in the bridge deck. `ramp`: a full-width gap after a kicker, cleared at speed (RUSH.surface.gapJumpSpeed). */
+export interface Gap extends Zone { ramp: boolean }
+/** The guided roller-coaster ride: where it starts and ends, and its parts (lift, drop, turn, tunnel, exit). */
+export interface CoasterRide { from: number; to: number; parts: { key: 'lift' | 'drop' | 'turn' | 'tunnel' | 'exit'; from: number; to: number }[] }
 
 export interface Track {
   samples: TrackSample[];
@@ -41,6 +50,23 @@ export interface Track {
   /** Start grid: 30 slots, rows of five, facing down the course. */
   grid: { index: number; x: number; z: number; yaw: number }[];
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+  /** Phase 02 gameplay zones (all fixed, shared by the room and the browser). */
+  coaster: CoasterRide;
+  ice: Zone[];
+  gaps: Gap[];
+  conveyors: (Zone & { dir: 1 | -1 })[];
+  pads: Zone[];
+  /** Fixed gift-box spawn points (the room keeps at most RUSH.items.maxBoxes of them filled). */
+  boxSpawns: { id: number; s: number; lat: number; x: number; z: number }[];
+  /** Santa's charge zones (in the Reindeer Pursuit) and the three lanes he charges along (lat, m). */
+  santaZones: { s0: number; s1: number }[];
+  santaLanes: number[];
+}
+
+/** The zone of `list` that contains this point, if any. */
+export function zoneAt<Z extends Zone>(list: Z[], s: number, lat: number): Z | undefined {
+  for (const z of list) if (s >= z.s0 && s <= z.s1 && lat >= z.lat0 && lat <= z.lat1) return z;
+  return undefined;
 }
 
 export const SECTIONS = [
@@ -53,27 +79,31 @@ export const SECTIONS = [
   { key: 'factory', name: 'Toy Factory Finish' },
 ] as const;
 
-// The route (owner pacing targets: 15 / 20 / 15 / 20 / 15 / 20 / 15 s). Walls unless marked open; the Frozen Lake is
-// slippery (lower grip), wide, with snowmen and ice rocks to steer around (several racing lines).
+// The route (owner pacing targets: 15 / 20 / 15 / 20 / 15 / 20 / 15 s), a clockwise loop (right turns are negative)
+// whose last straight runs back past the start plaza. Walls unless marked open. The turn angles were fitted so the
+// Toy Factory road ends 39 m behind the grid, heading back across the plaza (tests check it never meets the start road).
 const PIECES: Piece[] = [
-  // 1 · Jingle Bell Plaza: a wide straight for the 30-kart grid, then a sweeping right and left.
-  { sec: 0, len: 72, w: 27 }, { sec: 0, r: 50, deg: -55, w: 20 }, { sec: 0, len: 38, w: 17 }, { sec: 0, r: 45, deg: 50, w: 17 },
-  // 2 · Gingerbread Market: tight stalls, a chicane and two stall islands to pass on either side.
-  { sec: 1, r: 28, deg: 65, w: 14 }, { sec: 1, r: 30, deg: -100, w: 14 }, { sec: 1, len: 35, w: 19 }, { sec: 1, r: 32, deg: 80, w: 14 },
-  { sec: 1, len: 42, w: 20 }, { sec: 1, r: 40, deg: -45, w: 15 },
-  // 3 · Peppermint Bridge: narrow, raised over the candy river, open edges (fall = five-second rewind).
-  { sec: 2, len: 30, w: 9 }, { sec: 2, len: 20, w: 8, edge: 'open' }, { sec: 2, r: 90, deg: 35, w: 8, edge: 'open' },
-  { sec: 2, len: 70, w: 8, edge: 'open' }, { sec: 2, r: 90, deg: -30, w: 8.5 }, { sec: 2, len: 22, w: 9 },
-  // 4 · North Pole Roller Coaster: rails up and down; the big turn has guard rails, the straights do not.
-  { sec: 3, r: 45, deg: -95, w: 9.5 }, { sec: 3, len: 75, w: 9, edge: 'open' }, { sec: 3, r: 40, deg: 150, w: 10 },
-  { sec: 3, len: 55, w: 9, edge: 'open' },
-  // 5 · Frozen Lake: wide open ice, slippery.
-  { sec: 4, r: 75, deg: -60, w: 30, grip: 0.42 }, { sec: 4, len: 65, w: 30, grip: 0.42 }, { sec: 4, r: 65, deg: -55, w: 28, grip: 0.42 },
-  // 6 · Santa's Reindeer Pursuit: fast S-bends through the pines (Santa's sleigh arrives in Phase 02), one jump.
-  { sec: 5, len: 30, w: 16 }, { sec: 5, r: 45, deg: 75, w: 16 }, { sec: 5, r: 45, deg: -80, w: 16 }, { sec: 5, len: 45, w: 16 },
-  { sec: 5, r: 45, deg: 65, w: 16 },
-  // 7 · Toy Factory Finish: a last hairpin-ish right and the home straight into the factory.
-  { sec: 6, len: 30, w: 18 }, { sec: 6, r: 40, deg: -90, w: 18 }, { sec: 6, len: 100, w: 18 },
+  // 1 · Jingle Bell Plaza: a wide straight for the 30-kart grid, then a broad right and a long sweep.
+  { sec: 0, len: 72, w: 27 }, { sec: 0, r: 50, deg: -40, w: 20 }, { sec: 0, len: 86, w: 18 }, { sec: 0, r: 45, deg: -26, w: 17 },
+  // 2 · Gingerbread Market: a hairpin left through the stalls, then right, with two stall islands (two lines each).
+  { sec: 1, r: 28, deg: 134, w: 14 }, { sec: 1, r: 30, deg: -95, w: 14 }, { sec: 1, len: 35, w: 19 }, { sec: 1, r: 32, deg: -19, w: 14 },
+  { sec: 1, len: 40, w: 20 }, { sec: 1, r: 40, deg: -66, w: 15 },
+  // 3 · Peppermint Bridge: narrow, raised over the snowy canyon, open edges (fall = five-second rewind), deck gaps.
+  { sec: 2, len: 26, w: 9 }, { sec: 2, len: 24, w: 8, edge: 'open' }, { sec: 2, r: 90, deg: 17, w: 8, edge: 'open' },
+  { sec: 2, len: 70, w: 8, edge: 'open' }, { sec: 2, r: 90, deg: -34, w: 8.5 }, { sec: 2, len: 20, w: 9 },
+  // 4 · North Pole Roller Coaster: the station approach, then the guided ride (lift hill, steep drop, banked turn,
+  //     curved tunnel, exit ramp; RUSH.coaster), then the run-out to the lake.
+  { sec: 3, len: 64, w: 10 }, { sec: 3, len: 24, w: 8 }, { sec: 3, len: 30, w: 8 }, { sec: 3, r: 25, deg: -95, w: 9 },
+  { sec: 3, len: 28, w: 8 }, { sec: 3, len: 18, w: 9 }, { sec: 3, r: 40, deg: 73, w: 10 },
+  // 5 · Frozen Lake: wide and mostly snow-packed; marked ice patches slide (RUSH.surface.iceGrip), snow mounds and ice
+  //     crystals give several lines, a small jump.
+  { sec: 4, r: 70, deg: -64, w: 30 }, { sec: 4, len: 68, w: 30 }, { sec: 4, r: 60, deg: -70, w: 28 },
+  // 6 · Santa's Reindeer Pursuit: fast S-bends through the pines, three lanes wide for Santa's charges.
+  { sec: 5, len: 30, w: 18 }, { sec: 5, r: 45, deg: 32, w: 18 }, { sec: 5, r: 45, deg: -96, w: 18 }, { sec: 5, len: 42, w: 18 },
+  { sec: 5, r: 45, deg: 131, w: 18 },
+  // 7 · Toy Factory Finish: through the workshop (conveyors, swinging canes, machinery), the boost ramp, the finish
+  //     arch beside the start plaza.
+  { sec: 6, len: 90, w: 18 }, { sec: 6, r: 35, deg: -54, w: 18 }, { sec: 6, len: 90, w: 18 },
 ];
 
 const STEP = 2;
@@ -85,11 +115,12 @@ const FINISH_BEFORE_END = 42;
 
 /** Height of the road (m) along the course: [s, height] keys, eased between them. */
 function heightKeys(sec: TrackSection[]): [number, number][] {
-  const b = sec[2], c = sec[3];
+  const b = sec[2], c = sec[3].from;
+  // coaster: station approach rises to 2.5 m, lift hill to 12 m, drop to 2.5 m, banked turn, tunnel at ground level
+  const lift = c + 64, drop = lift + 24, turn = drop + 30, tunnel = turn + 41.5, exit = tunnel + 28;
   return [
-    [0, 0], [b.from + 18, 0], [b.from + 42, 4.2], [b.to - 40, 4.2], [b.to - 12, 0],
-    [c.from, 0], [c.from + 45, 7], [c.from + 95, 9.5], [c.from + 125, 4], [c.from + 160, 10.5], [c.from + 230, 6],
-    [c.to - 35, 2], [c.to, 0], [Infinity, 0],
+    [0, 0], [b.from + 18, 0], [b.from + 46, 7], [b.to - 44, 7], [b.to - 12, 0],
+    [c, 0], [lift, 2.5], [drop, 12], [turn, 2.5], [turn + 20, 3.5], [tunnel, 0.4], [exit, 0], [Infinity, 0],
   ];
 }
 
@@ -156,6 +187,7 @@ export function buildTrack(): Track {
   const track: Track = {
     samples, length, sections, checkpoints: [], startS: START_S, finishS, props: [], jumps: [], grid: [],
     bounds: { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity },
+    coaster: { from: 0, to: 0, parts: [] }, ice: [], gaps: [], conveyors: [], pads: [], boxSpawns: [], santaZones: [], santaLanes: [],
   };
   for (const p of samples) {
     const r = p.half + 30;
@@ -177,23 +209,56 @@ export function buildTrack(): Track {
     const off = (col - 2) * 5 + (row % 2 ? 1.2 : -1.2); // staggered rows: nobody starts directly behind anyone
     track.grid.push({ index: i + 1, x: p.x + p.lx * off, z: p.z + p.lz * off, yaw: p.yaw });
   }
-  // Static layout props (collide like walls): market stall islands and lake snowmen / ice rocks give racing lines.
+  // Static layout props (collide like walls): they give racing lines and never block the whole road.
   const at = (id: string, kind: Prop['kind'], ss: number, lat: number, r: number) => {
     const p = sampleAt(track, ss);
     track.props.push({ id, kind, x: p.x + p.lx * lat, z: p.z + p.lz * lat, r });
   };
-  const m = sections[1], lk = sections[4], pu = sections[5], pz = sections[0];
-  at('PLAZA_TREE', 'tree', pz.from + 112, 0, 2.2);
-  at('MARKET_STALL_1', 'stall', m.from + 133, 0, 2.6);
-  at('MARKET_STALL_2', 'stall', m.from + 225, 0.5, 2.8);
-  at('LAKE_SNOWMAN_1', 'snowman', lk.from + 40, 6, 1.6);
-  at('LAKE_ROCK_1', 'rock', lk.from + 80, -7, 2.2);
-  at('LAKE_SNOWMAN_2', 'snowman', lk.from + 118, 3, 1.6);
-  at('LAKE_ROCK_2', 'rock', lk.from + 150, -5, 2);
-  at('LAKE_SNOWMAN_3', 'snowman', lk.from + 185, 7, 1.6);
-  at('PURSUIT_PINE_1', 'tree', pu.from + 150, -2, 1.8);
-  // Small jumps (visual hop; the road under them is solid): the bridge exit ramp and a snow kicker in the pursuit.
-  track.jumps.push({ s: sections[2].to - 10, len: 14, h: 1.1 }, { s: pu.from + 70, len: 16, h: 1.3 }, { s: sections[6].from + 18, len: 12, h: 0.9 });
+  const [pz, m, b, c, lk, pu, f] = sections.map((x) => x.from);
+  at('PLAZA_TREE', 'tree', pz + 125, 0, 2.2);
+  // Gingerbread Market: candy-cane slalom poles, then a stall island (pass either side)
+  [118, 126, 134, 142].forEach((d, i) => at(`MARKET_POLE_${i + 1}`, 'pole', m + d, i % 2 ? -3.2 : 3.2, 0.4));
+  at('MARKET_STALL_1', 'stall', m + 181, 0, 2.6);
+  // Frozen Lake: snow mounds and ice crystals between the ice patches
+  at('LAKE_MOUND_1', 'mound', lk + 40, 8, 2.2);
+  at('LAKE_CRYSTAL_1', 'crystal', lk + 70, -6, 1.8);
+  at('LAKE_MOUND_2', 'mound', lk + 105, -9, 2.4);
+  at('LAKE_CRYSTAL_2', 'crystal', lk + 140, 4, 1.6);
+  at('LAKE_MOUND_3', 'mound', lk + 172, 7, 2.2);
+  at('PURSUIT_PINE_1', 'tree', pu + 96, 0, 1.6); // between two of Santa's zones
+  // Small jumps (visual hop; the road under them is solid except the bridge's ramp gap)
+  track.jumps.push({ s: b + 148, len: 16, h: 1.4 }, { s: sections[2].to - 10, len: 14, h: 1.0 }, { s: lk + 200, len: 14, h: 1.1 }, { s: f + 150, len: 14, h: 1.3 });
+  // Phase 02 zones
+  const lift = c + 64;
+  track.coaster = {
+    from: lift, to: lift + 24 + 30 + 41.5 + 28 + 18,
+    parts: [
+      { key: 'lift', from: lift, to: lift + 24 }, { key: 'drop', from: lift + 24, to: lift + 54 }, { key: 'turn', from: lift + 54, to: lift + 95.5 },
+      { key: 'tunnel', from: lift + 95.5, to: lift + 123.5 }, { key: 'exit', from: lift + 123.5, to: lift + 141.5 },
+    ],
+  };
+  track.ice = [
+    { s0: lk + 18, s1: lk + 56, lat0: -15, lat1: 2 },
+    { s0: lk + 82, s1: lk + 126, lat0: -3, lat1: 15 },
+    { s0: lk + 148, s1: lk + 192, lat0: -14, lat1: -1 },
+  ];
+  track.gaps = [
+    { s0: b + 60, s1: b + 66, lat0: 0, lat1: 4.6, ramp: false },
+    { s0: b + 100, s1: b + 106, lat0: -4.6, lat1: 0, ramp: false },
+    { s0: b + 156, s1: b + 160, lat0: -6, lat1: 6, ramp: true },
+  ];
+  track.conveyors = [
+    { s0: f + 8, s1: f + 36, lat0: -9, lat1: -2, dir: 1 },
+    { s0: f + 40, s1: f + 68, lat0: 2, lat1: 9, dir: -1 },
+  ];
+  track.pads = [{ s0: f + 144, s1: f + 152, lat0: -6, lat1: 6 }];
+  const spawns: [number, number][] = [
+    [pz + 160, 5], [pz + 160, -5], [m + 30, 0], [m + 205, 4], [m + 205, -4], [b + 40, 0], [b + 190, 0], [c + 30, 3], [c + 30, -3],
+    [lk + 10, -5], [lk + 95, 6], [lk + 205, 0], [pu + 6, 5], [pu + 6, -5], [pu + 100, 5], [pu + 180, -6], [f + 85, 0], [f + 125, 4],
+  ];
+  track.boxSpawns = spawns.map(([ss, lat], id) => { const p = sampleAt(track, ss); return { id, s: ss, lat, x: p.x + p.lx * lat, z: p.z + p.lz * lat }; });
+  track.santaZones = [{ s0: pu + 15, s1: pu + 85 }, { s0: pu + 108, s1: pu + 178 }, { s0: pu + 192, s1: pu + 262 }];
+  track.santaLanes = [-5.4, 0, 5.4];
   return track;
 }
 

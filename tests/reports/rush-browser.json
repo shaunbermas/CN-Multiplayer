@@ -11,45 +11,95 @@
   },
   "hud": {
     "missing": [],
+    "at": {
+      "rush-clock": [
+        0.5,
+        0.06
+      ],
+      "rush-place": [
+        0.94,
+        0.07
+      ],
+      "rush-boost": [
+        0.14,
+        0.84
+      ],
+      "rush-progress": [
+        0.5,
+        0.89
+      ],
+      "rush-powerup": [
+        0.9,
+        0.84
+      ]
+    },
     "signal": false,
     "stage": true,
     "title": true
   },
   "fleetRacing": {
     "maxKarts": 30,
-    "minKarts": 23,
+    "minKarts": 22,
     "players": 30
   },
   "drive": {
     "roomCorrections": 0,
-    "s0": 54.13506850027693,
-    "s": 107.52401637143281,
-    "boostLeftAtPress": 0.6999999999999995,
+    "s0": 52.4,
+    "s": 108.90258236951979,
+    "boostLeftAtPress": 0.6666666666666662,
     "boostReadyAfter": false,
-    "boostAfterS": 1.635,
-    "boostCdAtPress": 7.500000000000002,
+    "boostAfterS": 1.661,
+    "boostCdAtPress": 7.466666666666669,
     "cpHost": 0,
     "cpSeenByGuest": 0,
     "guestSeesHostAt": {
-      "x": 5.076,
-      "z": -110.311
+      "x": 6.1,
+      "z": -111.445
     },
     "hostAt": {
-      "x": 5.181914414528936,
-      "z": -110.43739695894027
+      "x": 6.100112569851438,
+      "z": -111.44491710720114
+    }
+  },
+  "phase02": {
+    "live": {
+      "boxes": 8,
+      "santa": "idle",
+      "santaVisible": true,
+      "warnLane": "",
+      "decoys": 0,
+      "frost": 0,
+      "shields": 0,
+      "obstacles": 15,
+      "obstaclesOut": 8
+    },
+    "dressing": {
+      "shapes": 4282,
+      "built": true
+    },
+    "boxes": 8,
+    "santa": {
+      "st": "idle",
+      "z": 0,
+      "lane": 0,
+      "s": 1241.3,
+      "at": -26.4
+    },
+    "inv": {
+      "b10": "decoy"
     }
   },
   "render": {
-    "calls": 50,
-    "triangles": 163168,
-    "programs": 13,
-    "textures": 33,
-    "geometries": 30,
+    "calls": 60,
+    "triangles": 291354,
+    "programs": 42,
+    "textures": 37,
+    "geometries": 55,
     "dpr": 1,
     "warmup": {
       "key": "STAGE_03_CHRISTMAS_RUSH:medium:30",
-      "programs": 13,
-      "ms": 506
+      "programs": 42,
+      "ms": 393
     }
   },
   "pageErrors": [],

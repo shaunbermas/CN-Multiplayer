@@ -3,17 +3,19 @@
 // velocity and heading to the room (player-side movement, decision 054). The room checks each report (speed, road,
 // props) and decides checkpoints, falls, rewinds and bumps: a rewind arrives as a teleport epoch, a bump as an event.
 //
-// Keys (owner's table): W / Up accelerate, S / Down brake then reverse, A D / Left Right steer, Left Shift quick
-// boost, Space power-up (Phase 02), Escape or P pause.
+// Keys (reference pack controls): W / Up accelerate, S / Down brake then reverse, A D / Left Right steer, Space quick
+// boost (Left Shift too), F use the power-up held, Escape or P pause.
+// Phase 02: the kart meets the same moving obstacles and rivals' Frost Trail as the room's karts (stepKart env); a
+// hazard hit, a Pulse stun or a Turbo / Float the room confirms arrives as an event and is applied here.
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { RUSH, SIM_DT, forwardSpeed, stepKart } from '@cn-trials/shared';
+import { RUSH, SIM_DT, forwardSpeed, solidsNear, stepKart, type RushItem } from '@cn-trials/shared';
 import type { TrialRoom } from '../../net.ts';
 import { attachInput, input } from '../../game/input.ts';
 import { hud } from '../../game/hudStore.ts';
 import { sfx } from '../../game/audio.ts';
-import { courseShare, groundAt, kartPoses, localKart, resetLocalKart, rushTrack } from './rushClient.ts';
+import { courseShare, groundAt, kartPoses, localKart, resetLocalKart, rushObstacles, rushRaceT, rushTrack } from './rushClient.ts';
 
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
@@ -26,13 +28,18 @@ export const rushHud = {
   share: 0,
   s: 0,
   falling: false,
+  /** Power-up held (from the room), and the effects running on your kart. */
+  item: null as RushItem | null,
+  fx: '',
+  /** On the coaster ride / on ice right now. */
+  ride: false,
 };
 
 /** Can your kart drive right now? Lobby practice, or the race once GO has been given (not while falling). */
 export function kartCanMove(room: TrialRoom): boolean {
   const me = room.self;
   if (!me || room.round.paused) return false;
-  if (room.round.rush?.falls.includes(room.id)) return false;
+  if (room.round.rush?.falls.includes(room.id) || room.round.rush?.spin?.includes(room.id)) return false;
   if (localKart.fallT >= 0) return false;
   if (room.round.phase === 'lobby') return true;
   return room.round.phase === 'active' && (me.status === 'active' || me.status === 'finished');
@@ -69,6 +76,7 @@ export function RushController({ room }: { room: TrialRoom }) {
   const look = useRef(new THREE.Vector3());
 
   const boostTap = useRef(false);
+  const itemTap = useRef(false);
   useEffect(() => attachInput(gl.domElement), [gl]);
   useEffect(() => {
     localKart.active = true;
@@ -79,7 +87,8 @@ export function RushController({ room }: { room: TrialRoom }) {
     // A Shift tap shorter than a frame (slow computers) still boosts: the press is latched until a step uses it.
     const esc = (e: KeyboardEvent) => {
       if (e.code === 'Escape' && !e.repeat) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP' }));
-      if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat) boostTap.current = true;
+      if ((e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat) boostTap.current = true;
+      if (e.code === 'KeyF' && !e.repeat) itemTap.current = true;
     };
     window.addEventListener('keydown', esc);
     return () => { localKart.active = false; window.removeEventListener('keydown', esc); };
@@ -110,7 +119,22 @@ export function RushController({ room }: { room: TrialRoom }) {
         k.vx += Math.cos(k.h) * e.side * RUSH.bump.nudge; k.vz += -Math.sin(k.h) * e.side * RUSH.bump.nudge;
         lk.wobble = 0.8;
       }
-      if (e.kind === 'rewind' && e.id === room.id) lk.rewindFx = 1.2;
+      if (e.kind === 'rewind' && e.id === room.id) { lk.rewindFx = 1.2; lk.spinFx = 0; }
+      if (e.kind === 'hit' && e.id === room.id) {
+        const k = lk.k, H = RUSH.hazards;
+        if (e.fx === 'bump') { k.bumpLeft = H.slowS; k.vx += e.nx * H.nudge; k.vz += e.nz * H.nudge; lk.wobble = 0.8; sfx.bump(true); }
+        else if (e.fx === 'wobble') { k.wobbleLeft = H.wobbleS; lk.wobble = H.wobbleS; sfx.bump(false); }
+        else { k.stunLeft = RUSH.items.pulse.stunS; lk.wobble = RUSH.items.pulse.stunS; sfx.bell(660, 0, 0.06); }
+      }
+      if (e.kind === 'use' && e.id === room.id) {
+        if (e.item === 'turbo') { lk.k.turboLeft = RUSH.items.turbo.durationS; lk.boostFx = RUSH.items.turbo.durationS; }
+        if (e.item === 'float') lk.k.floatLeft = RUSH.items.floatS;
+        sfx.bell(e.item === 'pulse' ? 523 : 988, 0, 0.06);
+      }
+      if (e.kind === 'item' && e.id === room.id) sfx.bell(1568, 0, 0.05);
+      if (e.kind === 'shield' && e.id === room.id) sfx.bell(1175, 0, 0.06);
+      if (e.kind === 'santa' && e.id === room.id) { lk.spinFx = RUSH.santa.knockS + 0.4; sfx.spottedOther(); }
+      if (e.kind === 'santaWarn') sfx.bell(1046.5, 0, 0.05);
       if (e.kind === 'checkpoint' && e.id === room.id) sfx.bell(1318.5, 0, 0.05);
       if (e.kind === 'finish' && e.id === room.id) sfx.finishMe();
     }
@@ -133,15 +157,20 @@ export function RushController({ room }: { room: TrialRoom }) {
       const go = kartCanMove(room);
       const inp = go ? { throttle: input.forward, steer: input.right, boost: input.sprint || boostTap.current } : { throttle: 0, steer: 0, boost: false };
       boostTap.current = false;
+      // F: ask the room to use the power-up held (it checks there is one; one report carries it)
+      const useItem = go && itemTap.current && !!room.round.rush?.inv?.[room.id];
+      itemTap.current = false;
       if (go) {
-        const r = stepKart(k, inp, SIM_DT, rushTrack);
+        const env = { self: room.id, frost: room.round.rush?.frost, solids: solidsNear(rushObstacles, rushRaceT(room), lk.s || k.hint * 2) };
+        const r = stepKart(k, inp, SIM_DT, rushTrack, env);
+        rushHud.ride = r.ride;
         if (r.boosted) { lk.boostFx = RUSH.boost.durationS; sfx.bell(880, 0, 0.04); }
         lk.s = r.s; lk.lat = r.lat;
         separate(room);
         if (r.fell) { lk.fallT = 0; sfx.spottedOther(); }
       } else if (lk.fallT < 0) { k.vx = 0; k.vz = 0; }
       seq.current++;
-      room.send({ t: 'pos', seq: seq.current, x: r3(k.x), z: r3(k.z), vx: r3(k.vx), vz: r3(k.vz), yaw: Math.round(k.h * 1000) / 1000, tp: me.tp, ...(inp.boost ? { k: 2 } : {}) });
+      room.send({ t: 'pos', seq: seq.current, x: r3(k.x), z: r3(k.z), vx: r3(k.vx), vz: r3(k.vz), yaw: Math.round(k.h * 1000) / 1000, tp: me.tp, ...(inp.boost || useItem ? { k: (inp.boost ? 2 : 0) | (useItem ? 4 : 0) } : {}) });
     }
     // draw between the last two fixed steps
     const a = Math.max(0, Math.min(1, acc.current / SIM_DT));
@@ -153,6 +182,7 @@ export function RushController({ room }: { room: TrialRoom }) {
     lk.wobble = Math.max(0, lk.wobble - dt);
     lk.boostFx = Math.max(0, lk.boostFx - dt);
     lk.rewindFx = Math.max(0, lk.rewindFx - dt);
+    lk.spinFx = Math.max(0, lk.spinFx - dt);
 
     // Chase camera: behind the kart, swinging round with it a little late so corners read; pulls back with speed.
     // Waiting players (joined mid-race) watch the leader.
@@ -195,6 +225,8 @@ export function RushController({ room }: { room: TrialRoom }) {
     rushHud.s = lk.s;
     rushHud.share = courseShare(lk.s);
     rushHud.falling = lk.fallT >= 0 || !!room.round.rush?.falls.includes(room.id);
+    rushHud.item = room.round.rush?.inv?.[room.id] ?? null;
+    rushHud.fx = room.round.rush?.fx?.[room.id] ?? '';
     hud.status = me.status;
     hud.finishTime = me.finishTime;
     hud.down = 0;

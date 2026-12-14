@@ -20,6 +20,8 @@ import { AGAWAN, HUNT, greenTime, obstacleWalls, type Rect, type TeamSlot } from
 import { scheduleFor, signalView } from './roundClock.ts';
 import { RushController, kartCanMove, rushHud } from '../stages/rush/RushController.tsx';
 import { kartPoses, localKart } from '../stages/rush/rushClient.ts';
+import { rushLive } from '../stages/rush/RushLive.tsx';
+import { dressingStats } from '../stages/rush/RushDressing.tsx';
 import { KartFleet, driveKartContestant, forgetKart, fleetStatus, fleetFrame } from '../stages/rush/KartFleet.tsx';
 
 /** The room is racing karts (Stage 03 · Christmas Rush, decision 060). */
@@ -767,7 +769,7 @@ export function Scene({ room, onStageError }: { room: TrialRoom; onStageError: (
       contestants: () => (window as unknown as { __cnContestants?: () => unknown }).__cnContestants?.() ?? null,
       // In Christmas Rush the local kart is the player; elsewhere the walking predictor.
       self: () => (stage.def.rules === 'kart_race' ? { x: localKart.k.x, z: localKart.k.z, h: localKart.k.h, vx: localKart.k.vx, vz: localKart.k.vz, s: localKart.s, lat: localKart.lat } : predictor.current?.state),
-      rush: () => (stage.def.rules === 'kart_race' ? { hud: { ...rushHud }, fleet: { ...fleetStatus, frame: fleetFrame(), poses: [...kartPoses].map(([id, p]) => ({ id, frame: p.frame, visible: p.visible, x: p.x, z: p.z })) }, kart: { ...localKart.k }, s: localKart.s, falling: localKart.fallT > 0, pub: room.round.rush ? JSON.parse(JSON.stringify(room.round.rush)) : null } : null),
+      rush: () => (stage.def.rules === 'kart_race' ? { hud: { ...rushHud }, fleet: { ...fleetStatus, frame: fleetFrame(), poses: [...kartPoses].map(([id, p]) => ({ id, frame: p.frame, visible: p.visible, x: p.x, z: p.z })) }, kart: { ...localKart.k }, s: localKart.s, falling: localKart.fallT > 0, pub: room.round.rush ? JSON.parse(JSON.stringify(room.round.rush)) : null, live: { ...rushLive }, dressing: { ...dressingStats } } : null),
       round: () => ({ ...room.round }),
       results: () => room.results,
       resultsMeta: () => room.resultsMeta,

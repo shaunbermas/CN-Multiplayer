@@ -10,12 +10,21 @@
 //   tick(now, players)            phases, falls ending in a rewind, protection, the race end and the results
 // A browser drives its own kart (decision 054): it reports positions, the room checks them here, and anything the
 // room decides about that kart (a rewind, a bump) reaches the browser as a teleport epoch or a bump event.
+// Phase 02 (reference pack, 15 Dec 2026), all decided here, never by a browser:
+//   Santa's Reindeer Pursuit  one Santa, three charge zones: a lane warning (RUSH.santa.warnS), a charge along that lane
+//                             against the race, a qualifying hit = a short knock then the five-second rewind; the same
+//                             kart cannot be hit again for RUSH.santa.repeatS; a Bubble Shield blocks one hit; a
+//                             Gingerbread Decoy draws the charge. No pathfinding: fixed zones and lanes.
+//   Power-ups                 gift boxes on fixed spawns (at most RUSH.items.maxBoxes out), one item held, F uses it
+//                             (report flag 4); Turbo, Float, Shield, Decoy, Frost Trail, Jingle Bell Pulse.
+//   Hazards                   moving obstacles (obstacles.ts, a function of race time): a bump or a wobble, never a rewind.
 import { rng, shuffled, ROUND, type Phase, type Placing, type RoundEvents, type RoundPlayer, type Signal, type SignalSegment, type StartOptions } from '../round.ts';
 import type { Mode } from '../tournament.ts';
 import type { StageEngine } from '../engine.ts';
-import { RUSH, RUSH_WALK_SCALE } from './config.ts';
-import { constrainToRoad, newKart, sanitizeKartInput, stepKart, type KartState } from './kart.ts';
-import { projectOnTrack, sampleAt, type Track } from './track.ts';
+import { RUSH, RUSH_ITEMS, RUSH_WALK_SCALE, type RushItem } from './config.ts';
+import { constrainToRoad, newKart, onCoaster, sanitizeKartInput, stepKart, type KartEnv, type KartState } from './kart.ts';
+import { obstacleAt, obstacleClock, obstacleHit, obstaclesOf, solidsNear, type Obstacle } from './obstacles.ts';
+import { projectOnTrack, sampleAt, zoneAt, type Track } from './track.ts';
 
 /** A player as the engine sees it: the room's player carries its heading, velocity and how it moves. */
 export interface RushBody extends RoundPlayer { yaw: number; vx: number; vz: number; bot?: unknown; clientAuth?: boolean }
@@ -42,7 +51,21 @@ export interface RushState {
   falls: number; rewinds: number; bumps: number;
   /** Bots: preferred lane (-1..1 of the road), throttle cap, and the stuck / reverse helper. */
   lane: number; skill: number; laneDrift: number; stuckSince: number; reverseUntil: number;
+  /** The power-up held (one at most), and when a bot will use it. */
+  item: RushItem | null; botUseAt: number;
+  /** Power-up windows (room time): Turbo, Float, Shield, Frost Trail (and its next patch), Pulse stun. */
+  turboUntil: number; floatUntil: number; shieldUntil: number; frostUntil: number; nextFrostAt: number; stunUntil: number;
+  /** Santa: no second hit on this kart before this time. A knock (Santa hit) is running. */
+  santaSafeUntil: number; knocked: boolean;
+  /** Obstacle id -> last hit time (per-obstacle cooldown). */
+  obHit: Map<string, number>;
+  /** Lateral offset from the last check (for Santa's lanes and the items). */
+  lat: number;
+  items: number; santaHits: number; shieldBlocks: number;
 }
+
+/** Santa on his sleigh (public): state, charge zone, lane (lat, m), position along the course, when the state began. */
+export interface RushSanta { st: 'idle' | 'warn' | 'charge' | 'return' | 'rest'; z: number; lane: number; s: number; at: number }
 
 /** Public race state (everyone): enough for positions, the progress bar and the effects. */
 export interface RushPublic {
@@ -58,6 +81,18 @@ export interface RushPublic {
   ghost: string[];
   /** Checkpoint gates in the race, the finish line included. */
   gates: number;
+  /** Karts knocked by Santa right now (the rewind follows). */
+  spin: string[];
+  /** Gift-box spawn ids that hold a box now. */
+  boxes: number[];
+  /** Player id -> power-up held. */
+  inv: Record<string, RushItem>;
+  /** Player id -> running effects: T Turbo, F Float, S Shield, R Frost Trail, P stunned by a Pulse. */
+  fx: Record<string, string>;
+  /** Frost Trail patches on the road (owner id) and Gingerbread Decoys. */
+  frost: { x: number; z: number; o: string }[];
+  decoys: { x: number; z: number; yaw: number; o: string }[];
+  santa: RushSanta;
 }
 
 export type RushEvent =
@@ -65,7 +100,19 @@ export type RushEvent =
   | { kind: 'fall'; id: string }
   | { kind: 'rewind'; id: string; fallback: boolean }
   | { kind: 'checkpoint'; id: string; cp: number }
-  | { kind: 'finish'; id: string; place: number; time: number };
+  | { kind: 'finish'; id: string; place: number; time: number }
+  /** Picked up a power-up (to its player only). */
+  | { kind: 'item'; id: string; item: RushItem }
+  /** Used a power-up (everyone: sounds and effects). */
+  | { kind: 'use'; id: string; item: RushItem }
+  /** A hazard, obstacle or Jingle Bell Pulse hit this kart: push-away direction (world) and the effect. */
+  | { kind: 'hit'; id: string; by: string; fx: 'bump' | 'wobble' | 'stun'; nx: number; nz: number }
+  /** A Bubble Shield took a hit and popped. */
+  | { kind: 'shield'; id: string; by: string }
+  /** Santa's sleigh hit this kart (a knock, then the rewind). */
+  | { kind: 'santa'; id: string }
+  /** Santa started a warning (lane flashes, bells) or a charge. */
+  | { kind: 'santaWarn'; id: 'SANTA'; z: number; lane: number };
 
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -91,12 +138,28 @@ export class RushEngine implements StageEngine {
   private events: RushEvent[] = [];
   private pairs = new Map<string, { since: number; lastBump: number }>();
   private rand: () => number = Math.random;
+  readonly hazardList: Obstacle[];
+  /** Gift boxes: spawn ids holding a box, and when the taken ones come back. */
+  boxes = new Set<number>();
+  private boxQueue: number[] = [];
+  frost: { x: number; z: number; o: string; until: number }[] = [];
+  decoys: { x: number; z: number; yaw: number; s: number; lat: number; o: string; until: number }[] = [];
+  santa: RushSanta & { prevS: number } = { st: 'idle', z: 0, lane: 0, s: 0, at: 0, prevS: 0 };
 
   /** Layout props along the course (distance, lane offset, radius), for the bots' steering. */
   private readonly propsOnCourse: { s: number; lat: number; r: number }[];
 
   constructor(readonly track: Track) {
     this.propsOnCourse = track.props.map((p) => { const q = projectOnTrack(track, p.x, p.z); return { s: q.s, lat: q.lat, r: p.r }; });
+    this.hazardList = obstaclesOf(track);
+  }
+
+  /** Race time for the obstacles (seconds since GO in the race, 0 otherwise). */
+  raceT(): number { return obstacleClock(this.phase, this.now - this.goTime); }
+
+  /** What a kart the room simulates meets on the road: rivals' Frost Trail and solid obstacles near it. */
+  private env(id: string, s: number): KartEnv {
+    return { self: id, frost: this.frost, solids: solidsNear(this.hazardList, this.raceT(), s) };
   }
 
   private setPhase(p: Phase, duration: number): void { this.phase = p; this.phaseStart = this.now; this.phaseEnd = this.now + duration; }
@@ -110,6 +173,8 @@ export class RushEngine implements StageEngine {
         kart: newKart(p.x, p.z, p.yaw), cp: -1, s: 0, hist: [], lastSampleAt: -Infinity, fallEndsAt: 0, protectUntil: 0, ghostUntil: 0,
         boostUntil: 0, boostReadyAt: 0, bumpedAt: -Infinity, finishTime: -1, falls: 0, rewinds: 0, bumps: 0,
         lane: r() * 2 - 1, skill: RUSH.bots.skillMin + (RUSH.bots.skillMax - RUSH.bots.skillMin) * r(), laneDrift: r() * 6.28, stuckSince: -1, reverseUntil: 0,
+        item: null, botUseAt: 0, turboUntil: 0, floatUntil: 0, shieldUntil: 0, frostUntil: 0, nextFrostAt: 0, stunUntil: 0,
+        santaSafeUntil: 0, knocked: false, obHit: new Map(), lat: 0, items: 0, santaHits: 0, shieldBlocks: 0,
       };
       const pos = projectOnTrack(this.track, p.x, p.z);
       s.kart.hint = pos.i; s.s = pos.s;
@@ -126,6 +191,12 @@ export class RushEngine implements StageEngine {
     this.raceS = typeof opts.roundS === 'number' ? Math.max(5, opts.roundS) : RUSH.raceS;
     this.mode = opts.mode === 'tournament' ? 'tournament' : 'standup';
     this.lastResults = []; this.skipped.clear(); this.state.clear(); this.events = []; this.finishers = []; this.pairs.clear();
+    this.frost = []; this.decoys = []; this.boxQueue = [];
+    // Gift boxes: the most spread-out maxBoxes of the fixed spawns are filled at the start.
+    const n = this.track.boxSpawns.length, want = Math.min(RUSH.items.maxBoxes, n);
+    this.boxes = new Set(Array.from({ length: want }, (_, i) => Math.floor((i * n) / want)));
+    const z0 = this.track.santaZones[0];
+    this.santa = { st: 'idle', z: 0, lane: 0, s: z0 ? z0.s1 : 0, at: 0, prevS: 0 };
     const order = shuffled([...players].sort((a, b) => a.joinOrder - b.joinOrder), this.seed);
     const spawnOf = new Map<string, number>();
     order.forEach((p, i) => {
@@ -158,12 +229,22 @@ export class RushEngine implements StageEngine {
   /** The room's report check: the kart's top speed (with a boost when one is running) as a multiple of walking. */
   speedScale(p: RoundPlayer): number {
     const s = this.state.get(p.id);
-    return RUSH_WALK_SCALE * (s && s.boostUntil > this.now ? RUSH.boost.speed : 1) * RUSH.reportSlack / 1.3;
+    let up = 1;
+    if (s) {
+      if (s.boostUntil > this.now) up *= RUSH.boost.speed;
+      if (s.turboUntil + 0.6 > this.now) up *= RUSH.items.turbo.speed;
+      // the coaster ride and the factory boost ramp run faster than the throttle (both capped)
+      const pads = this.track.pads[0];
+      if (onCoaster(this.track, s.s) || (s.s > this.track.coaster.to - 2 && s.s < this.track.coaster.to + 30) || (pads && s.s > pads.s0 - 2 && s.s < pads.s1 + 40)) up = RUSH.speedCap;
+      up = Math.min(RUSH.speedCap, up);
+    }
+    return RUSH_WALK_SCALE * up * RUSH.reportSlack / 1.3;
   }
 
-  /** Report flags: 2 = Left Shift (boost). The room's speed check follows the boost the browser starts. */
+  /** Report flags: 2 = Space (boost), 4 = F (use the power-up held). The room's speed check follows the boost. */
   applyFlags(p: RoundPlayer, flags: number): void {
     const s = this.state.get(p.id);
+    if (s && flags & 4) this.useItem(p as RushBody, s);
     if (!s || !(flags & 2) || this.now < s.boostReadyAt) return;
     s.boostUntil = this.now + RUSH.boost.durationS + 0.4; // a little extra for the boost's fade back to normal speed
     s.boostReadyAt = this.now + RUSH.boost.cooldownS - 0.3; // lag: the browser's cooldown may end a little early
@@ -176,7 +257,8 @@ export class RushEngine implements StageEngine {
     const k = s.kart;
     if (Math.hypot(k.x - b.x, k.z - b.z) > 4) { k.hint = projectOnTrack(this.track, b.x, b.z, k.hint, 45).i; k.vx = 0; k.vz = 0; k.h = b.yaw; } // the room moved the kart
     k.x = b.x; k.z = b.z; // the room may have moved the kart (spawn, separation)
-    const r = stepKart(k, sanitizeKartInput(input.mz, input.mx, (flags & 2) !== 0), dt, this.track);
+    if (flags & 4) this.useItem(b, s);
+    const r = stepKart(k, sanitizeKartInput(input.mz, input.mx, (flags & 2) !== 0), dt, this.track, this.env(b.id, s.s));
     if (r.boosted) { s.boostUntil = this.now + RUSH.boost.durationS + 0.4; s.boostReadyAt = this.now + RUSH.boost.cooldownS - 0.3; }
     b.x = k.x; b.z = k.z; b.vx = k.vx; b.vz = k.vz; b.yaw = k.h;
     if (r.fell) this.fall(b, s);
@@ -193,9 +275,14 @@ export class RushEngine implements StageEngine {
     // A longer jump than one step (a burst of delayed reports) searches wider around where the kart was, never the
     // whole course: progress follows the road, so a report near another part of the course cannot skip ahead.
     const far = Math.hypot(s.kart.x - b.x, s.kart.z - b.z) > 6;
-    const c = constrainToRoad(this.track, b.x, b.z, s.kart.hint, far ? 45 : 14);
+    const floating = s.floatUntil + 0.3 > this.now;
+    const c = constrainToRoad(this.track, b.x, b.z, s.kart.hint, far ? 45 : 14, floating);
     s.kart.hint = c.i;
     if (c.fell) { this.fall(b, s); return; }
+    // a gap in the bridge deck: a fall unless floating or clearing the ramp gap at speed (lag allowance: 0.85)
+    const gap = floating ? undefined : zoneAt(this.track.gaps, c.s, c.lat);
+    if (gap && !(gap.ramp && Math.hypot(b.vx, b.vz) >= RUSH.surface.gapJumpSpeed * 0.85)) { this.fall(b, s); return; }
+    s.lat = c.lat;
     b.x = c.x; b.z = c.z;
     if (!b.bot) { s.kart.x = b.x; s.kart.z = b.z; s.kart.vx = b.vx; s.kart.vz = b.vz; s.kart.h = b.yaw; }
     this.progress(b, s, c.s, c.lat, c.i);
@@ -248,13 +335,14 @@ export class RushEngine implements StageEngine {
   }
 
   /** A fall: no control for fallS, then the rewind. Never reverses points or inventory. */
-  private fall(b: RushBody, s: RushState): void {
-    if (s.fallEndsAt > 0) return;
-    s.fallEndsAt = this.now + RUSH.rewind.fallS;
-    s.falls++;
+  private fall(b: RushBody, s: RushState, santa = false): void {
+    if (s.fallEndsAt > 0) return; // one incident, one rewind: never overlapping rewinds
+    s.fallEndsAt = this.now + (santa ? RUSH.santa.knockS : RUSH.rewind.fallS);
+    s.knocked = santa;
+    if (santa) s.santaHits++; else s.falls++;
     b.vx = 0; b.vz = 0;
     s.kart.vx = 0; s.kart.vz = 0;
-    this.events.push({ kind: 'fall', id: b.id });
+    this.events.push(santa ? { kind: 'santa', id: b.id } : { kind: 'fall', id: b.id });
   }
 
   /**
@@ -280,9 +368,10 @@ export class RushEngine implements StageEngine {
     // Later samples are dropped: the next rewind (if any) reaches back past this one, not to the drop.
     s.hist = s.hist.filter((h) => h.t <= pick!.t);
     b.x = pick.x; b.z = pick.z; b.yaw = pick.h; b.vx = 0; b.vz = 0;
-    s.kart = { ...newKart(pick.x, pick.z, pick.h), boostCd: s.kart.boostCd, hint: projectOnTrack(this.track, pick.x, pick.z).i };
+    s.kart = { ...newKart(pick.x, pick.z, pick.h), boostCd: s.kart.boostCd, hint: projectOnTrack(this.track, pick.x, pick.z, s.kart.hint, 200).i };
     s.s = pick.s; s.cp = Math.min(s.cp, pick.cp);
     s.fallEndsAt = 0;
+    s.knocked = false;
     s.protectUntil = this.now + RUSH.rewind.protectS;
     s.rewinds++;
     this.events.push({ kind: 'rewind', id: b.id, fallback });
@@ -356,12 +445,16 @@ export class RushEngine implements StageEngine {
     this.now = now;
     const ev: RoundEvents = { spotted: [], finished: [] };
     const bodies = players as RushBody[];
+    this.bodies = bodies;
     // falls end in a rewind (lobby practice too)
     for (const b of bodies) {
       const s = this.state.get(b.id);
       if (s && s.fallEndsAt > 0 && now >= s.fallEndsAt) this.rewind(b, s);
     }
     if (this.phase === 'active') {
+      this.hazards(bodies);
+      this.runSanta(bodies);
+      this.runItems(bodies);
       // Everyone still connected has finished: the race ends now (owner: all finished, or the two-minute timer).
       const racing = bodies.filter((b) => b.status === 'active' && !(b as { away?: boolean }).away);
       if (bodies.length && racing.length === 0) this.phaseEnd = now;
@@ -405,15 +498,247 @@ export class RushEngine implements StageEngine {
   publicState(): RushPublic {
     const span = this.track.finishS - this.track.startS;
     const cp: Record<string, number> = {}, prog: Record<string, number> = {};
-    const falls: string[] = [], ghost: string[] = [];
+    const falls: string[] = [], ghost: string[] = [], spin: string[] = [];
+    const inv: Record<string, RushItem> = {}, fx: Record<string, string> = {};
+    const t = this.now;
     for (const [id, s] of this.state) {
       cp[id] = s.cp;
       prog[id] = Math.round(Math.max(0, Math.min(1, (s.s - this.track.startS) / span)) * 1000) / 1000;
-      if (s.fallEndsAt > 0) falls.push(id);
-      if (s.protectUntil > this.now || s.ghostUntil > this.now) ghost.push(id);
+      if (s.fallEndsAt > 0) (s.knocked ? spin : falls).push(id);
+      if (s.protectUntil > t || s.ghostUntil > t) ghost.push(id);
+      if (s.item) inv[id] = s.item;
+      const f = (s.turboUntil > t ? 'T' : '') + (s.floatUntil > t ? 'F' : '') + (s.shieldUntil > t ? 'S' : '') + (s.frostUntil > t ? 'R' : '') + (s.stunUntil > t ? 'P' : '');
+      if (f) fx[id] = f;
     }
-    return { cp, prog, fin: [...this.finishers], falls, ghost, gates: this.track.checkpoints.length - 1 };
+    const r1 = (n: number) => Math.round(n * 10) / 10;
+    const sa = this.santa;
+    return {
+      cp, prog, fin: [...this.finishers], falls, ghost, gates: this.track.checkpoints.length - 1, spin,
+      boxes: [...this.boxes].sort((a, b) => a - b), inv, fx,
+      frost: this.frost.map((f) => ({ x: r1(f.x), z: r1(f.z), o: f.o })),
+      decoys: this.decoys.map((d) => ({ x: r1(d.x), z: r1(d.z), yaw: Math.round(d.yaw * 100) / 100, o: d.o })),
+      santa: { st: sa.st, z: sa.z, lane: sa.lane, s: r1(sa.s), at: Math.round((sa.at - this.goTime) * 100) / 100 },
+    };
   }
+
+  // ------------------------------------------------------------------ Phase 02: hazards, Santa, power-ups
+  /** Racing karts that can be hit right now (not falling, not in rewind protection, not finished). */
+  private hittable(bodies: RushBody[]): { b: RushBody; s: RushState }[] {
+    const out: { b: RushBody; s: RushState }[] = [];
+    for (const b of bodies) {
+      if (b.status !== 'active') continue;
+      const s = this.state.get(b.id);
+      if (!s || s.fallEndsAt > 0 || s.protectUntil > this.now) continue;
+      out.push({ b, s });
+    }
+    return out;
+  }
+
+  /** A minor hit on a kart (obstacle, hazard, Pulse): never a rewind. The room applies it to the karts it simulates;
+   *  a browser applies it to its own kart from the event. A Bubble Shield shrugs it off (and stays up). */
+  private minorHit(b: RushBody, s: RushState, by: string, fx: 'bump' | 'wobble' | 'stun', nx: number, nz: number): void {
+    if (s.shieldUntil > this.now) return;
+    const H = RUSH.hazards;
+    if (!b.clientAuth) {
+      const k = s.kart;
+      if (fx === 'bump') { k.bumpLeft = H.slowS; k.vx += nx * H.nudge; k.vz += nz * H.nudge; }
+      else if (fx === 'wobble') k.wobbleLeft = H.wobbleS;
+      else k.stunLeft = RUSH.items.pulse.stunS;
+      b.vx = k.vx; b.vz = k.vz;
+    }
+    if (fx === 'stun') s.stunUntil = this.now + RUSH.items.pulse.stunS;
+    s.bumps++;
+    this.events.push({ kind: 'hit', id: b.id, by, fx, nx: Math.round(nx * 100) / 100, nz: Math.round(nz * 100) / 100 });
+  }
+
+  /** Moving obstacles and scripted hazards against every racing kart (per-obstacle cooldown). */
+  private hazards(bodies: RushBody[]): void {
+    const t = this.raceT();
+    const near = this.hittable(bodies);
+    if (!near.length) return;
+    for (const o of this.hazardList) {
+      let now: ReturnType<typeof obstacleAt> | null = null;
+      for (const { b, s } of near) {
+        if (Math.abs(s.s - o.s) > 8) continue;
+        now ??= obstacleAt(o, t);
+        if (!now.out) break;
+        const h = obstacleHit(now, b.x, b.z);
+        if (!h) continue;
+        const last = s.obHit.get(o.id) ?? -Infinity;
+        if (this.now - last < RUSH.hazards.repeatS) continue;
+        s.obHit.set(o.id, this.now);
+        this.minorHit(b, s, o.id, o.effect, h.nx, h.nz);
+      }
+    }
+  }
+
+  /**
+   * Santa's Reindeer Pursuit: idle over the zone ahead of the most karts, then warn (lane flashes, bells: warnS),
+   * charge along that lane against the race, fly back, rest, repeat. A Gingerbread Decoy near the zone takes the
+   * charge instead. Fair by rule: one lane of three, a clear warning, and no kart hit twice within repeatS.
+   */
+  private runSanta(bodies: RushBody[]): void {
+    const S = RUSH.santa, Z = this.track.santaZones, sa = this.santa;
+    if (!Z.length) return;
+    const zone = Z[sa.z];
+    const el = this.now - sa.at;
+    const go = (st: RushSanta['st']) => { sa.st = st; sa.at = this.now; };
+    switch (sa.st) {
+      case 'idle': {
+        let best = -1, bestN = 0;
+        Z.forEach((z, i) => {
+          let n = 0;
+          for (const b of bodies) {
+            const st = this.state.get(b.id);
+            if (b.status === 'active' && st && st.fallEndsAt === 0 && st.santaSafeUntil <= this.now && st.s > z.s0 - S.triggerAheadM && st.s < z.s1 - 12) n++;
+          }
+          if (n > bestN) { bestN = n; best = i; }
+        });
+        if (best < 0) break;
+        sa.z = best;
+        const zz = Z[best];
+        const decoy = this.decoys.find((d) => d.s > zz.s0 - S.decoyRangeM && d.s < zz.s1 + 5);
+        if (decoy) sa.lane = this.nearestLane(decoy.lat);
+        else {
+          // the lane most karts in and before the zone are driving in (ties: seeded pick)
+          const count = this.track.santaLanes.map(() => 0);
+          for (const b of bodies) {
+            const st = this.state.get(b.id);
+            if (!st || b.status !== 'active' || st.s < zz.s0 - S.triggerAheadM || st.s > zz.s1) continue;
+            count[this.track.santaLanes.indexOf(this.nearestLane(st.lat))]++;
+          }
+          const top = Math.max(...count);
+          const picks = this.track.santaLanes.filter((_, i) => count[i] === top);
+          sa.lane = picks[Math.floor(this.rand() * picks.length) % picks.length];
+        }
+        sa.s = zz.s1; sa.prevS = zz.s1;
+        go('warn');
+        this.events.push({ kind: 'santaWarn', id: 'SANTA', z: sa.z, lane: sa.lane });
+        break;
+      }
+      case 'warn': if (el >= S.warnS) { go('charge'); sa.prevS = zone.s1; } break;
+      case 'charge': {
+        sa.prevS = sa.s;
+        sa.s = Math.max(zone.s0, zone.s1 - S.chargeSpeed * el);
+        const lo = sa.s - S.hitHalfLength, hi = sa.prevS + S.hitHalfLength;
+        // the decoy takes the charge
+        this.decoys = this.decoys.filter((d) => !(d.s >= lo && d.s <= hi && Math.abs(d.lat - sa.lane) < S.hitHalfWidth + 0.6));
+        for (const { b, s } of this.hittable(bodies)) {
+          if (s.s < lo || s.s > hi || Math.abs(s.lat - sa.lane) > S.hitHalfWidth || s.santaSafeUntil > this.now) continue;
+          if (s.shieldUntil > this.now) {
+            s.shieldUntil = 0; s.santaSafeUntil = this.now + 2; s.shieldBlocks++;
+            this.events.push({ kind: 'shield', id: b.id, by: 'SANTA' });
+            continue;
+          }
+          s.santaSafeUntil = this.now + S.repeatS;
+          this.fall(b, s, true);
+        }
+        if (sa.s <= zone.s0) go('return');
+        break;
+      }
+      case 'return':
+        sa.s = zone.s0 + (zone.s1 - zone.s0) * Math.min(1, el / S.returnS);
+        if (el >= S.returnS) go('rest');
+        break;
+      case 'rest': if (el >= S.restS) go('idle'); break;
+    }
+  }
+
+  private nearestLane(lat: number): number {
+    let best = this.track.santaLanes[0];
+    for (const l of this.track.santaLanes) if (Math.abs(l - lat) < Math.abs(best - lat)) best = l;
+    return best;
+  }
+
+  /** Gift boxes (pickup, respawn), Frost Trail patches, decoys running out. */
+  private runItems(bodies: RushBody[]): void {
+    const I = RUSH.items, t = this.now;
+    // boxes come back respawnS after one is taken, on a free spawn (never the same one straight away)
+    while (this.boxQueue.length && this.boxQueue[0] <= t && this.boxes.size < I.maxBoxes) {
+      this.boxQueue.shift();
+      // the free spawn with the most karts coming up to it (boxes stay in front of the racers, not behind them)
+      let best = -1, bestN = -1;
+      for (const sp of this.track.boxSpawns) {
+        if (this.boxes.has(sp.id) || sp.id === this.lastTaken) continue;
+        let n = 0;
+        for (const st of this.state.values()) if (st.s < sp.s - 15 && st.s > sp.s - 160) n++;
+        if (n > bestN) { bestN = n; best = sp.id; }
+      }
+      if (best >= 0) this.boxes.add(best);
+    }
+    for (const b of bodies) {
+      if (b.status !== 'active') continue;
+      const s = this.state.get(b.id);
+      if (!s || s.fallEndsAt > 0) continue;
+      // Frost Trail: a patch behind the kart every dropEveryS
+      if (s.frostUntil > t && t >= s.nextFrostAt) {
+        s.nextFrostAt = t + I.frost.dropEveryS;
+        const bx = b.x + Math.sin(b.yaw) * 1.6, bz = b.z + Math.cos(b.yaw) * 1.6;
+        this.frost.push({ x: bx, z: bz, o: b.id, until: t + I.frost.patchLifeS });
+      }
+      if (s.item) continue;
+      for (const id of this.boxes) {
+        const sp = this.track.boxSpawns[id];
+        if (Math.abs(sp.s - s.s) > 6 || Math.hypot(sp.x - b.x, sp.z - b.z) > I.pickupR) continue;
+        if (!this.clearLine(b.x, b.z, sp.x, sp.z)) continue; // no pickup through an obstacle
+        this.boxes.delete(id);
+        this.lastTaken = id;
+        this.boxQueue.push(t + I.respawnS);
+        s.item = RUSH_ITEMS[Math.floor(this.rand() * RUSH_ITEMS.length) % RUSH_ITEMS.length];
+        s.items++;
+        s.botUseAt = t + I.botUseMinS + (I.botUseMaxS - I.botUseMinS) * this.rand();
+        this.events.push({ kind: 'item', id: b.id, item: s.item });
+        break;
+      }
+    }
+    if (this.frost.length) this.frost = this.frost.filter((f) => f.until > t);
+    if (this.decoys.length) this.decoys = this.decoys.filter((d) => d.until > t);
+  }
+  private lastTaken = -1;
+
+  /** Nothing solid (a prop or an obstacle that is out) between two points. */
+  private clearLine(ax: number, az: number, bx: number, bz: number): boolean {
+    const solids = [...this.track.props, ...solidsNear(this.hazardList, this.raceT(), projectOnTrack(this.track, bx, bz).s, 12)];
+    const ex = bx - ax, ez = bz - az, l2 = ex * ex + ez * ez || 1e-9;
+    for (const c of solids) {
+      const u = Math.max(0, Math.min(1, ((c.x - ax) * ex + (c.z - az) * ez) / l2));
+      if (Math.hypot(ax + ex * u - c.x, az + ez * u - c.z) < c.r) return false;
+    }
+    return true;
+  }
+
+  /** F: use the power-up held (server-validated: one held, only while racing, never twice). */
+  useItem(b: RushBody, s: RushState): void {
+    const it = s.item;
+    if (!it || this.phase !== 'active' || b.status !== 'active' || s.fallEndsAt > 0) return;
+    s.item = null;
+    const I = RUSH.items, t = this.now, k = s.kart;
+    switch (it) {
+      case 'turbo': s.turboUntil = t + I.turbo.durationS; if (!b.clientAuth) k.turboLeft = I.turbo.durationS; break;
+      case 'float': s.floatUntil = t + I.floatS; if (!b.clientAuth) k.floatLeft = I.floatS; break;
+      case 'shield': s.shieldUntil = t + I.shieldS; break;
+      case 'frost': s.frostUntil = t + I.frost.durationS; s.nextFrostAt = t; break;
+      case 'decoy': {
+        const bx = b.x + Math.sin(b.yaw) * 2.4, bz = b.z + Math.cos(b.yaw) * 2.4;
+        const q = projectOnTrack(this.track, bx, bz, k.hint);
+        this.decoys.push({ x: bx, z: bz, yaw: b.yaw, s: q.s, lat: q.lat, o: b.id, until: t + I.decoyS });
+        break;
+      }
+      case 'pulse':
+        for (const { b: o, s: os } of this.hittable([...this.bodiesNear(b)])) {
+          if (o.id === b.id) continue;
+          const dx = o.x - b.x, dz = o.z - b.z, d = Math.hypot(dx, dz);
+          if (d > I.pulse.radius) continue;
+          this.minorHit(o, os, b.id, 'stun', d > 1e-6 ? dx / d : 1, d > 1e-6 ? dz / d : 0);
+        }
+        break;
+    }
+    this.events.push({ kind: 'use', id: b.id, item: it });
+  }
+
+  /** Bodies the engine has seen this tick (for the Pulse). */
+  private bodies: RushBody[] = [];
+  private *bodiesNear(b: RushBody): Iterable<RushBody> { for (const o of this.bodies) if (Math.abs(o.x - b.x) < 8 && Math.abs(o.z - b.z) < 8) yield o; }
 
   // ------------------------------------------------------------------ bots
   /**
@@ -440,12 +765,37 @@ export class RushEngine implements StageEngine {
     const lane = Math.max(-1, Math.min(1, s.lane * 0.8 + Math.sin(s.laneDrift) * 0.35)) * laneShare;
     let latT = lane * ahead.half;
     // steer round a prop (tree, stall, snowman) on the way: pass it on the side the lane is already on
-    for (const pr of this.propsOnCourse) {
+    // a gift box close to its line: go and get it (no item held)
+    if (!s.item) for (const id of this.boxes) {
+      const sp = this.track.boxSpawns[id];
+      if (sp.s > s.s + 4 && sp.s < s.s + look + 10 && Math.abs(sp.lat - latT) < 4.5) { latT = sp.lat; break; }
+    }
+    // and round the moving obstacles that are out right now, as they are now
+    const t = this.raceT();
+    const avoid = [...this.propsOnCourse];
+    for (const o of this.hazardList) {
+      if (o.s < s.s - 2 || o.s > s.s + look + 14) continue;
+      for (const c of obstacleAt(o, t).circles) { const q = projectOnTrack(this.track, c.x, c.z, k.hint, 30); avoid.push({ s: q.s, lat: q.lat, r: c.r }); }
+    }
+    for (const pr of avoid) {
       if (pr.s < s.s - 2 || pr.s > s.s + look + 14) continue;
       const clear = pr.r + RUSH.kart.radius + 1.4;
       if (Math.abs(latT - pr.lat) >= clear) continue;
       const side = Math.sign(latT - pr.lat) || (pr.lat <= 0 ? 1 : -1);
       latT = Math.max(-ahead.half + 1.2, Math.min(ahead.half - 1.2, pr.lat + side * clear));
+    }
+    // gaps in the bridge deck: drive on the solid half (the ramp gap is cleared at speed)
+    let rampAhead = false;
+    for (const g of this.track.gaps) {
+      if (g.s1 < s.s - 1 || g.s0 > s.s + look + 16) continue;
+      if (g.ramp) { rampAhead = true; continue; }
+      if (k.floatLeft > 0) continue;
+      latT = g.lat0 >= 0 ? -1.9 : 1.9;
+    }
+    // Santa's warned lane: get out of it
+    const sa = this.santa, zone = this.track.santaZones[sa.z];
+    if (zone && (sa.st === 'warn' || sa.st === 'charge') && s.s > zone.s0 - RUSH.santa.triggerAheadM && s.s < zone.s1 && s.shieldUntil <= this.now) {
+      if (Math.abs(latT - sa.lane) < RUSH.santa.hitHalfWidth + 1.4) latT = sa.lane + (sa.lane > 0 ? -5.4 : sa.lane < 0 ? 5.4 : (s.lane >= 0 ? 5.4 : -5.4));
     }
     const tx = ahead.x + ahead.lx * latT, tz = ahead.z + ahead.lz * latT;
     const want = Math.atan2(-(tx - b.x), -(tz - b.z));
@@ -458,8 +808,23 @@ export class RushEngine implements StageEngine {
     if (bend > 0.75 && speed > RUSH.kart.maxSpeed * 0.62) throttle = B.cornerThrottle;
     if (here.grip < 1 && bend > 0.5 && speed > RUSH.kart.maxSpeed * 0.55) throttle = Math.min(throttle, 0.3);
     if (Math.abs(diff) > 0.9 && speed > 6) throttle = -0.4;
+    if (rampAhead) throttle = 1;
     const boost = bend < 0.25 && Math.abs(diff) < 0.12 && k.boostCd <= 0 && this.rand() < 0.04;
-    return { mx: steer, mz: throttle, k: boost ? 2 : 0 };
+    return { mx: steer, mz: throttle, k: (boost ? 2 : 0) | (this.botWantsItem(b, s) ? 4 : 0) };
+  }
+
+  /** When a bot uses its power-up: at the right moment for it, or after a while anyway. */
+  private botWantsItem(b: RushBody, s: RushState): boolean {
+    if (!s.item || this.now < s.botUseAt) return false;
+    const late = this.now > s.botUseAt + 8;
+    const sa = this.santa, zone = this.track.santaZones[sa.z];
+    switch (s.item) {
+      case 'float': return late || this.track.gaps.some((g) => !g.ramp && g.s0 - s.s > 4 && g.s0 - s.s < 26);
+      case 'shield': return late || (!!zone && sa.st === 'warn' && s.s > zone.s0 - RUSH.santa.triggerAheadM && s.s < zone.s1);
+      case 'decoy': return late || this.track.santaZones.some((z) => z.s0 - s.s > 0 && z.s0 - s.s < 20);
+      case 'pulse': return late || this.bodies.some((o) => o.id !== b.id && o.status === 'active' && Math.hypot(o.x - b.x, o.z - b.z) < RUSH.items.pulse.radius * 0.8);
+      default: return true;
+    }
   }
 }
 

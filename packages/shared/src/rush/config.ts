@@ -43,8 +43,10 @@ export const RUSH = {
     wallImpactLoss: 0.6,
   },
 
-  // ---- Left Shift: quick boost (owner: about +15 %, 1.2 s, 8 s cooldown)
+  // ---- Space (or Left Shift): quick boost (owner: about +15 %, 1.2 s, 8 s cooldown)
   boost: { speed: 1.15, durationS: 1.2, cooldownS: 8 },
+  /** Absolute speed cap (share of top speed): boost, Turbo and pads together never pass it (owner: respect max speed). */
+  speedCap: 1.3,
 
   // ---- player-to-player bumps (owner: a sideways nudge, about 0.8 s slower, a wobble, control kept, no rewind)
   bump: {
@@ -101,6 +103,67 @@ export const RUSH = {
     skillMin: 0.86, skillMax: 1,
   },
 
+  // ---- Phase 02 (reference pack, 15 Dec 2026). Every value is a playtesting default.
+
+  /** North Pole Roller Coaster: a guided ride (no physics). Speeds (m/s) by part of the ride (never over the speed
+   *  cap); steering moves the kart across the rails by at most `latMax` (m) at `latRate` m/s. About 7 s in all. */
+  coaster: { lift: 16, dropTop: 23, turn: 22, tunnel: 22, exit: 21, latMax: 2.2, latRate: 2.4 },
+
+  /** Surfaces. Ice patches (Frozen Lake only), the Frost Trail, conveyors and the factory boost ramp. */
+  surface: {
+    iceGrip: 0.3,
+    /** A rival on a Frost Trail patch: grip and speed limit while on it and for `frostS` after. */
+    frostGrip: 0.35, frostSpeed: 0.8, frostS: 0.6,
+    /** Conveyor push along the course (m/s; negative = against the race). */
+    conveyor: 3.5,
+    /** Boost pad: speed limit multiplier and how long it lasts. */
+    padSpeed: 1.25, padS: 1.0,
+    /** Ramp gap on the bridge: the slowest forward speed (m/s) that clears it. */
+    gapJumpSpeed: 11,
+  },
+
+  /** Santa's Reindeer Pursuit (owner: 1.2 s warning, 12 s per-player protection, Bubble Shield blocks one hit). */
+  santa: {
+    warnS: 1.2,
+    /** Charge speed along the lane (m/s, against the race) and the length of a charge (m). */
+    chargeSpeed: 27, chargeLen: 70,
+    /** Lane half-width hit band (m) and the sleigh's length along the lane (m). */
+    hitHalfWidth: 2.3, hitHalfLength: 2.6,
+    /** Back to the route after a charge, and the gap before the next charge (s). */
+    returnS: 1.6, restS: 1.4,
+    /** A zone charges only when a kart is this far (m) before its end or inside it. */
+    triggerAheadM: 55,
+    /** Same-player repeated hit protection (s). */
+    repeatS: 12,
+    /** A Gingerbread Decoy draws the charge when it is this close (m) to the zone. */
+    decoyRangeM: 30,
+    /** After a hit: the knock lasts this long before the rewind (s). */
+    knockS: 0.7,
+  },
+
+  /** Power-ups (owner: one held, F activates, server-authoritative, max 8 boxes, fixed spawns). */
+  items: {
+    maxBoxes: 8, respawnS: 4, pickupR: 2.2,
+    turbo: { speed: 1.3, durationS: 3 },
+    floatS: 2.5,
+    shieldS: 5,
+    decoyS: 4,
+    frost: { durationS: 3, dropEveryS: 0.25, patchR: 1.8, patchLifeS: 4 },
+    pulse: { radius: 5, stunS: 0.7, slow: 0.55 },
+    /** Bots use an item this long after picking it up (s, range). */
+    botUseMinS: 1.5, botUseMaxS: 6,
+  },
+
+  /** Scripted hazards and moving obstacles: what a hit does (never a rewind). */
+  hazards: {
+    /** A hit from the same obstacle on the same kart again only after this (s). */
+    repeatS: 1.6,
+    /** Wobble (snowman): steering wobble with a light slow-down. */
+    wobbleS: 0.7, wobbleSlow: 0.8,
+    /** Side bump (elf, barriers, carts, swinging canes, falling gifts): nudge (m/s), slow-down share and time. */
+    nudge: 5, slow: 0.7, slowS: 0.8,
+  },
+
   // ---- report checks (player-side movement, decision 054): the room's limits on a browser's reported kart moves
   /** Allowed speed over the kart's limit for position reports (lag spikes, rounding). */
   reportSlack: 1.25,
@@ -108,3 +171,10 @@ export const RUSH = {
 
 /** The kart's top speed as a multiple of the walking speed (4 m/s), for the room's report checks. */
 export const RUSH_WALK_SCALE = RUSH.kart.maxSpeed / 4;
+
+/** The six power-ups (reference pack). */
+export const RUSH_ITEMS = ['turbo', 'float', 'shield', 'decoy', 'frost', 'pulse'] as const;
+export type RushItem = (typeof RUSH_ITEMS)[number];
+export const RUSH_ITEM_NAMES: Record<RushItem, string> = {
+  turbo: 'Peppermint Turbo', float: 'Snowglobe Float', shield: 'Bubble Shield', decoy: 'Gingerbread Decoy', frost: 'Frost Trail', pulse: 'Jingle Bell Pulse',
+};

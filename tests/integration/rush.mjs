@@ -10,9 +10,13 @@
 //  E  bots bump each other (a nudge and slow-down, never a rewind); falls and rewinds only for the karts that fell
 //  F  results: finishers by time, then checkpoints, then distance; 30 rows; placement points N..1 recorded once;
 //     both people see the same race state
+//  G  Phase 02 (reference pack): Santa warns before every charge, a Santa hit is always followed by exactly one rewind
+//     and never hits the same kart twice within 12 s; gift boxes (never more than 8 out), items held are private,
+//     F (report flag 4) uses the item held exactly once; hazards bump or wobble karts (never a rewind); the
+//     coaster ride takes about 5 to 7 s for a real driver
 // Usage: npm run test:rush   (SKIP_BUILD=1 to reuse apps/web/dist)
 import { execSync } from 'node:child_process';
-import { RoomClient, RUSH, RUSH_STAGE_ID, getStage, newKart, projectOnTrack, sampleAt, stepKart, forwardSpeed, SIM_DT } from '../../packages/shared/src/index.ts';
+import { RoomClient, RUSH, RUSH_STAGE_ID, getStage, newKart, obstacleClock, obstaclesOf, projectOnTrack, sampleAt, solidsNear, stepKart, forwardSpeed, SIM_DT } from '../../packages/shared/src/index.ts';
 import { root, sleep, startWorker, writeReport } from '../lib.mjs';
 
 const PORT = Number(process.env.RUSH_PORT ?? 8797);
@@ -23,6 +27,7 @@ const worker = startWorker(PORT);
 const report = { scenarios: {} };
 const track = getStage(RUSH_STAGE_ID).rush.track;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const obstacles = obstaclesOf(track);
 
 async function waitFor(fn, ms, what) {
   const t0 = Date.now();
@@ -34,19 +39,20 @@ async function waitFor(fn, ms, what) {
  * A scripted driver: runs the shared kart controller at 30 Hz like RushController and reports its position.
  * `plan(s, kart)` may return { lat, throttle } overrides (lat = lane offset in metres, positive = left).
  */
-function driver(c, plan = () => ({})) {
-  const d = { kart: null, tp: -1, seq: 0, s: 0, timer: null, sent: 0, log: [] };
+function driver(c, plan = () => ({}), opts = {}) {
+  const d = { kart: null, tp: -1, seq: 0, s: 0, timer: null, sent: 0, log: [], trace: [], usedSent: 0, lastInv: null };
   const tick = () => {
     const me = c.players.get(c.id);
     if (!me) return;
     if (me.tp !== d.tp || !d.kart) { d.tp = me.tp; d.kart = newKart(me.x, me.z, me.yaw); d.kart.hint = projectOnTrack(track, me.x, me.z).i; d.log.push({ tp: me.tp, x: me.x, z: me.z, at: Date.now() }); }
     const ph = c.round.phase;
-    const falling = c.round.rush?.falls?.includes(c.id);
+    const falling = c.round.rush?.falls?.includes(c.id) || c.round.rush?.spin?.includes(c.id);
     if (ph !== 'active' || me.status !== 'active' || falling) return;
     const k = d.kart;
     const speed = Math.hypot(k.vx, k.vz);
     const p = projectOnTrack(track, k.x, k.z, k.hint);
     d.s = p.s;
+    d.trace.push([Date.now(), p.s]);
     const o = plan(p.s, k) ?? {};
     const ahead = sampleAt(track, p.s + 7 + speed * 0.55);
     const lat = o.lat ?? 0;
@@ -60,9 +66,18 @@ function driver(c, plan = () => ({})) {
     if (o.throttle === undefined && p.grip < 1 && bend > 0.5 && speed > RUSH.kart.maxSpeed * 0.55) throttle = 0.3;
     const steer = o.steer ?? Math.max(-1, Math.min(1, -diff * 2.4));
     const boost = !!o.boost;
-    stepKart(k, { throttle, steer, boost }, SIM_DT, track);
+    // the same road as the browser: moving obstacles and rivals' Frost Trail
+    const t = obstacleClock(ph, c.round.elapsed);
+    stepKart(k, { throttle, steer, boost }, SIM_DT, track, { self: c.id, frost: c.round.rush?.frost, solids: solidsNear(obstacles, t, p.s) });
+    // F: use a power-up once it has been held for a moment (one report carries the flag)
+    const inv = c.round.rush?.inv?.[c.id] ?? null;
+    let use = false;
+    if (opts.useItems && inv && inv !== d.lastInv) { d.lastInv = inv; d.heldAt = Date.now(); }
+    if (opts.useItems && inv && d.heldAt && Date.now() - d.heldAt > 800) { use = true; d.heldAt = 0; d.usedSent++; }
+    if (!inv) d.lastInv = null;
     d.seq++;
-    c.send({ t: 'pos', seq: d.seq, x: +k.x.toFixed(3), z: +k.z.toFixed(3), vx: +k.vx.toFixed(3), vz: +k.vz.toFixed(3), yaw: +k.h.toFixed(3), tp: me.tp, ...(boost ? { k: 2 } : {}) });
+    const k2 = (boost ? 2 : 0) | (use ? 4 : 0);
+    c.send({ t: 'pos', seq: d.seq, x: +k.x.toFixed(3), z: +k.z.toFixed(3), vx: +k.vx.toFixed(3), vz: +k.vz.toFixed(3), yaw: +k.h.toFixed(3), tp: me.tp, ...(k2 ? { k: k2 } : {}) });
     d.sent++;
   };
   d.timer = setInterval(tick, 1000 * SIM_DT);
@@ -78,6 +93,10 @@ try {
   const host = await RoomClient.connect(url(ROOM), 'Host', 10_000, 'rushhost0001');
   const second = await RoomClient.connect(url(ROOM), 'Second', 10_000, 'rushsecond01');
   clients = [host, second];
+  // the browser keeps only the last 300 race events: the test keeps all of the host's
+  const hostFeed = [];
+  let lastN = 0;
+  const feedCopy = setInterval(() => { for (const e of host.rushFeed) if (e.n > lastN) { hostFeed.push(e); lastN = e.n; } }, 50);
   host.fillBots();
   await waitFor(() => host.players.size === 30, 8000, '30 players');
 
@@ -98,12 +117,36 @@ try {
   const openRun = track.samples.filter((x) => x.edge === 'open' && x.sec === bridge.index);
   const jumpOffAt = openRun[Math.floor(openRun.length / 2)].s;
   let offDone = false, fellAtS = null;
-  const dHost = driver(host);
+  // A careful driver's lane: the solid half beside a bridge gap, and out of the lane Santa is warning about.
+  // Layout props and obstacle hubs on the course (distance, lane, radius), for steering round them like a person.
+  const blockers = [...track.props, ...obstacles.map((o) => ({ x: o.x, z: o.z, r: o.kind === 'peppermint' ? 5.2 : o.kind === 'gear' ? 4.2 : o.kind === 'cane' ? 1.2 : 1.6 }))]
+    .map((b) => { const q = projectOnTrack(track, b.x, b.z); return { s: q.s, lat: q.lat, r: b.r }; });
+  const safe = (c, s) => {
+    for (const g of track.gaps) if (!g.ramp && s > g.s0 - 22 && s < g.s1 + 1) return { lat: g.lat0 >= 0 ? -2 : 2 };
+    const sa = c.round.rush?.santa, z = sa && track.santaZones[sa.z];
+    if (z && (sa.st === 'warn' || sa.st === 'charge') && s > z.s0 - RUSH.santa.triggerAheadM && s < z.s1) return { lat: sa.lane >= 0 ? sa.lane - 5.4 : sa.lane + 5.4 };
+    let lat = 0;
+    // no power-up held: drive through the next gift box (like a person would)
+    if (!c.round.rush?.inv?.[c.id]) for (const id of c.round.rush?.boxes ?? []) { const b = track.boxSpawns[id]; if (b.s > s + 4 && b.s < s + 32) { lat = b.lat; break; } }
+    for (const b of blockers) {
+      if (b.s < s - 3 || b.s > s + 28) continue;
+      const clear = b.r + RUSH.kart.radius + 1;
+      if (Math.abs(lat - b.lat) >= clear) continue;
+      const half = sampleAt(track, b.s).half - 1.3;
+      const right = b.lat - clear, left = b.lat + clear;
+      lat = right > -half && (Math.abs(right) < Math.abs(left) || left > half) ? right : Math.min(half, left);
+    }
+    return { lat };
+  };
+  const dHost = driver(host, (s) => safe(host, s), { useItems: true });
   const dSecond = driver(second, (s) => {
     if (!offDone && s >= jumpOffAt && s < jumpOffAt + 25) { fellAtS ??= s; return { lat: 30 }; } // head for the left edge
     if (fellAtS !== null) offDone = true;
-    return {};
+    return safe(second, s);
   });
+  // gift boxes on the course, sampled through the race (never more than the maximum)
+  let maxBoxes = 0;
+  const boxSampler = setInterval(() => { maxBoxes = Math.max(maxBoxes, host.round.rush?.boxes?.length ?? 0); }, 200);
 
   const goWall = await waitFor(() => host.round.phase === 'active' && Date.now(), 20_000, 'race active');
   const goRemaining = host.remaining();
@@ -136,17 +179,23 @@ try {
   check(fellAtS - ap.s > 30 && fellAtS - ap.s < 130, `rewound ${(fellAtS - ap.s).toFixed(0)} m (about 5 s of driving expected)`);
   check(dSecond.log.length >= 2, 'the browser did not get a new teleport epoch for the rewind');
   check(host.round.rush.ghost.includes(second.id), 'no recovery protection after the rewind');
-  const othersRewound = host.rushFeed.filter((e) => e.kind === 'rewind' && e.id !== second.id).map((e) => e.id);
-  const othersFell = new Set(host.rushFeed.filter((e) => e.kind === 'fall').map((e) => e.id));
-  check(othersRewound.every((id) => othersFell.has(id)), 'a kart was rewound without falling');
+  const othersRewound = hostFeed.filter((e) => e.kind === 'rewind' && e.id !== second.id).map((e) => e.id);
+  const othersFell = new Set(hostFeed.filter((e) => e.kind === 'fall').map((e) => e.id));
+  for (const e of hostFeed) if (e.kind === 'santa') othersFell.add(e.id);
+  check(othersRewound.every((id) => othersFell.has(id)), 'a kart was rewound without falling or a Santa hit');
   report.scenarios.C = { fellAtS: Math.round(fellAtS), rewoundToS: Math.round(ap.s), lagS: +lag.toFixed(2), fallback: rewindEv.fallback };
 
   // ---------------------------------------------------------------- B: checkpoints in order, finish
-  const hostFinish = await waitFor(() => host.rushFeed.find((e) => e.kind === 'finish' && e.id === host.id), 120_000, 'Host finishes');
-  const cps = host.rushFeed.filter((e) => e.kind === 'checkpoint').map((e) => e.cp);
+  const hostFinish = await waitFor(() => hostFeed.find((e) => e.kind === 'finish' && e.id === host.id), 120_000, 'Host finishes').catch((e) => {
+    const me = host.players.get(host.id), q = projectOnTrack(track, me.x, me.z);
+    report.stuck = { s: +q.s.toFixed(1), lat: +q.lat.toFixed(1), cp: host.round.rush?.cp?.[host.id], status: me.status, last: dHost.trace.slice(-1)[0]?.[1],
+      hits: hostFeed.filter((x) => x.id === host.id && x.kind !== 'checkpoint').slice(-8).map((x) => `${x.kind}:${x.by ?? ''}@${x.roundT}`) };
+    throw e;
+  });
+  const cps = hostFeed.filter((e) => e.kind === 'checkpoint').map((e) => e.cp);
   check(cps.every((c, i) => c === i + 1), `host checkpoints out of order: ${cps.join(',')}`);
   check(cps.length === track.checkpoints.length - 1, `host passed ${cps.length} checkpoints, expected ${track.checkpoints.length - 1} (the last is the finish line)`);
-  check(host.rushFeed.every((e) => e.kind !== 'checkpoint' || e.id === host.id), 'host received someone else\'s checkpoint');
+  check(hostFeed.every((e) => e.kind !== 'checkpoint' || e.id === host.id), 'host received someone else\'s checkpoint');
   check(hostFinish.time > 60 && hostFinish.time <= RUSH.raceS, `host finish time ${hostFinish.time}`);
   report.scenarios.B = { checkpoints: cps.length, finishTime: hostFinish.time, place: hostFinish.place, reportsSent: dHost.sent };
 
@@ -178,15 +227,48 @@ try {
   check(!unfinishedAllRacing || Math.abs(raceWall - RUSH.raceS) < 6, `race with unfinished karts lasted ${raceWall.toFixed(1)} s (expected about ${RUSH.raceS})`);
 
   // ---------------------------------------------------------------- E: bumps
-  const bumps = host.rushFeed.filter((e) => e.kind === 'bump');
+  const bumps = hostFeed.filter((e) => e.kind === 'bump');
   check(bumps.length > 0, 'no bumps in a 30-kart race');
-  const falls = host.rushFeed.filter((e) => e.kind === 'fall');
-  const rewinds = host.rushFeed.filter((e) => e.kind === 'rewind');
-  check(rewinds.length <= falls.length, `more rewinds (${rewinds.length}) than falls (${falls.length})`);
+  const falls = hostFeed.filter((e) => e.kind === 'fall');
+  const rewinds = hostFeed.filter((e) => e.kind === 'rewind');
+  const santaHits = hostFeed.filter((e) => e.kind === 'santa');
+  check(rewinds.length <= falls.length + santaHits.length, `more rewinds (${rewinds.length}) than falls and Santa hits (${falls.length + santaHits.length})`);
   report.scenarios.E = { bumps: bumps.length, falls: falls.length, rewinds: rewinds.length };
+
+  // ---------------------------------------------------------------- G: Phase 02
+  clearInterval(boxSampler);
+  const feed = hostFeed;
+  const warns = feed.filter((e) => e.kind === 'santaWarn');
+  check(warns.length > 0, 'Santa never warned');
+  for (const h of santaHits) {
+    const w = warns.filter((x) => x.roundT <= h.roundT).pop();
+    check(!!w && h.roundT - w.roundT >= RUSH.santa.warnS - 0.05, `Santa hit ${h.id} at ${h.roundT} without a ${RUSH.santa.warnS} s warning first`);
+    const rw = feed.filter((x) => x.kind === 'rewind' && x.id === h.id && x.roundT >= h.roundT && x.roundT <= h.roundT + RUSH.santa.knockS + 0.3);
+    check(rw.length === 1, `Santa hit on ${h.id} gave ${rw.length} rewinds`);
+  }
+  const byKart = new Map();
+  for (const h of santaHits) { const prev = byKart.get(h.id); if (prev !== undefined) check(h.roundT - prev >= RUSH.santa.repeatS - 0.05, `${h.id} hit by Santa twice in ${(h.roundT - prev).toFixed(1)} s`); byKart.set(h.id, h.roundT); }
+  check(maxBoxes > 0 && maxBoxes <= RUSH.items.maxBoxes, `gift boxes out: max ${maxBoxes}`);
+  check(feed.filter((e) => e.kind === 'item').every((e) => e.id === host.id), 'host received another player\'s pickup');
+  const hostUses = feed.filter((e) => e.kind === 'use' && e.id === host.id).length;
+  const hostPicks = feed.filter((e) => e.kind === 'item' && e.id === host.id).length;
+  check(hostPicks > 0, 'the host never picked up a power-up');
+  check(hostUses > 0 && hostUses <= hostPicks, `host used ${hostUses} power-ups for ${hostPicks} pickups (F sent ${dHost.usedSent} times)`);
+  const uses = feed.filter((e) => e.kind === 'use');
+  const hits = feed.filter((e) => e.kind === 'hit');
+  check(hits.length > 0, 'no hazard or obstacle hits in a 30-kart race');
+  check(!feed.some((e) => e.kind === 'fall' && hits.some((h) => h.id === e.id && Math.abs(h.roundT - e.roundT) < 0.05)), 'a hazard hit caused a fall');
+  // the coaster ride from the host's own trace
+  const tr = dHost.trace;
+  const tIn = tr.find(([, s]) => s >= track.coaster.from)?.[0], tOut = tr.find(([, s]) => s >= track.coaster.to)?.[0];
+  const ride = tIn && tOut ? (tOut - tIn) / 1000 : -1;
+  check(ride > 4.8 && ride < 8, `coaster ride took ${ride.toFixed(2)} s`);
+  report.scenarios.G = { santaWarns: warns.length, santaHits: santaHits.length, maxBoxes, hostPickups: hostPicks, hostUses, uses: uses.length,
+    usesByItem: Object.fromEntries(['turbo', 'float', 'shield', 'decoy', 'frost', 'pulse'].map((k) => [k, uses.filter((u) => u.item === k).length])),
+    hazardHits: hits.length, shieldBlocks: feed.filter((e) => e.kind === 'shield').length, coasterRideS: +ride.toFixed(2) };
   report.scenarios.F = { rows: res.length, finished: finished.length, raceWallS: +raceWall.toFixed(1),
     top3: res.slice(0, 3).map((r) => [r.name, r.finishTime, r.points]), second: res.find((r) => r.id === second.id) };
-  dHost.stop(); dSecond.stop();
+  dHost.stop(); dSecond.stop(); clearInterval(feedCopy);
 
   // the room's tick cost with 30 karts
   const m = await fetch(`http://127.0.0.1:${PORT}/api/room/${ROOM}/health`).then((r) => r.json()).catch(() => null);
