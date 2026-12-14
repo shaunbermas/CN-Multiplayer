@@ -67,7 +67,7 @@ try {
     await page.goto(`http://127.0.0.1:${PORT}/?name=Host&autojoin=1&quality=low&room=switch-lobby&startStage=STAGE_01_RED_LIGHT`);
     await page.waitForSelector('[data-testid=lobby-stage]', { timeout: 60_000 });
     await waitStage(page, 'STAGE_01_RED_LIGHT');
-    const path = [['02', 'STAGE_02_AGAWAN_BASE'], ['01', 'STAGE_01_RED_LIGHT'], ['02', 'STAGE_02_AGAWAN_BASE'], ['03', 'STAGE_03_THE_HUNT'], ['02', 'STAGE_02_AGAWAN_BASE']];
+    const path = [['02', 'STAGE_02_AGAWAN_BASE'], ['01', 'STAGE_01_RED_LIGHT'], ['02', 'STAGE_02_AGAWAN_BASE'], ['03', 'STAGE_03_CHRISTMAS_RUSH'], ['02', 'STAGE_02_AGAWAN_BASE']];
     let visit = 0;
     for (const [n, id] of path) {
       await page.click(`[data-testid=lobby-stage-${n}]`);

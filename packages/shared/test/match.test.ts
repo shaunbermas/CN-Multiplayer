@@ -30,8 +30,8 @@ describe('stage points', () => {
 });
 
 describe('match', () => {
-  it('plays the official order with no stand-in replay (decision 045: 01 Red Light, 02 Agawan Base, 03 The Hunt)', () => {
-    expect(matchOrder()).toEqual(['STAGE_01_RED_LIGHT', 'STAGE_02_AGAWAN_BASE', 'STAGE_03_THE_HUNT']);
+  it('plays the official order with no stand-in replay (decision 060: 01 Red Light, 02 Agawan Base, 03 Christmas Rush)', () => {
+    expect(matchOrder()).toEqual(['STAGE_01_RED_LIGHT', 'STAGE_02_AGAWAN_BASE', 'STAGE_03_CHRISTMAS_RUSH']);
     expect(MATCH.stages).toBe(3);
     expect(matchOrder(3, ['S1', 'S2'])).toEqual(['S1', 'S2', 'S1']);
     const m = new Match(['S1', 'S2']);

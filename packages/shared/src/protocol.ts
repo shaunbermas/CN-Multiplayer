@@ -11,6 +11,7 @@ import type { HuntPrivate, HuntPublic } from './hunt/hunt.ts';
 import type { TeamSlot, TeamsView } from './teams.ts';
 import type { AgawanEvent, AgawanPrivate, AgawanPublic } from './agawan/agawan.ts';
 import type { TeamStageResult, TeamStanding } from './teamChampionship.ts';
+import type { RushEvent, RushPublic } from './rush/rush.ts';
 
 /** Team championship board (v11): standings and the result of the stage just played. */
 export interface TeamBoard { standings: TeamStanding[]; stage: TeamStageResult | null; /** Stage ids in match order (column headings). */ order: string[] }
@@ -26,8 +27,11 @@ export interface TeamBoard { standings: TeamStanding[]; stage: TeamStageResult |
  *      seconds held, the private state `heldS`); `match.champion` marks a match that plays all three stages.
  *  v14 (decision 050): a lobby between stages (`match.between`); the host's start continues the match.
  *  v15 (decision 054): player-side movement (`pos`, teleport epoch `tp` in rows), Stage 01 `caught` reports and the
- *      freeze (frozen-until in rows) instead of elimination. */
-export const PROTOCOL_VERSION = 15;
+ *      freeze (frozen-until in rows) instead of elimination.
+ *  v16 (decision 060, Christmas Rush): kart races. `pos` reports carry the kart's heading as yaw and the boost flag
+ *      (k & 2); bots and input-only clients send mx = steer, mz = throttle; public `rush` race state; `rush` events
+ *      (bump, fall, rewind, checkpoint to its own player, finish). */
+export const PROTOCOL_VERSION = 16;
 
 export interface StartRequestOptions {
   /** Obstacles are always on (decision 031). `false` is honoured only in test rooms (CN_TEST=1). */
@@ -155,6 +159,8 @@ export interface RoundState {
   hunt?: HuntPublic;
   /** Agawan Base public state (v10): team scores, prisoners, raid cooldowns, sudden death, team of each player. */
   agawan?: AgawanPublic;
+  /** Christmas Rush public race state (v16): checkpoints, progress, finishers, falls, protection. */
+  rush?: RushPublic;
   /** The host paused the room: nothing moves and no timer runs (owner, 25 Nov 2026). */
   paused?: boolean;
 }
@@ -174,6 +180,8 @@ export type ServerMessage =
   | { t: 'snap'; time: number; rows: SnapRow[]; round: RoundState; me?: HuntPrivate; all?: boolean; /** Agawan Base: your own state (v10). */ ag?: AgawanPrivate }
   /** Agawan Base feed (v10): a tag, rescue, automatic release or base raid; at = seconds since GO. */
   | { t: 'agawan'; ev: AgawanEvent; at: number }
+  /** Christmas Rush (v16): a bump, fall, rewind, finish, or (to its own player only) a checkpoint; at = seconds since GO. */
+  | { t: 'rush'; ev: RushEvent; at: number }
   | { t: 'results'; roundId: number; stage: string; mode: Mode; placings: ResultPlacing[]; match: MatchState; standings: Standing[]; teams?: TeamBoard }
   /** Overall standings (v7): after each stage and to a player joining mid-match. */
   | { t: 'standings'; match: MatchState; standings: Standing[]; teams?: TeamBoard }

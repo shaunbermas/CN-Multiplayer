@@ -18,9 +18,9 @@
     ]
   },
   "scene": {
-    "calls": 66,
-    "triangles": 103382,
-    "points": 4914,
+    "calls": 69,
+    "triangles": 128232,
+    "points": 5166,
     "names": [
       "STG02_AGAWAN_BASE",
       "S02A_SKY",
@@ -75,15 +75,15 @@
       true
     ],
     "team": "ATeam ABase A · yours1 of 3 bases held♥♥♥",
-    "timer": "Match time00:39"
+    "timer": "Match time00:41"
   },
   "results": [
     {
-      "id": "agawan-rank-C",
+      "id": "agawan-rank-B",
       "place": 1
     },
     {
-      "id": "agawan-rank-B",
+      "id": "agawan-rank-C",
       "place": 2
     },
     {

@@ -1,7 +1,7 @@
 // Main-menu backgrounds (decision 047): renders each stage's real 3D scene from a fixed viewpoint in the composition
 // of the owner's reference (scene on the right, room for the menu on the left), with no players and no HUD, and
 // then they are saved as apps/web/src/assets/landing/MENU_STG0x.webp (WebP q80). Run against `wrangler dev`, High tier, SwiftShader.
-// Usage: tsx tests/e2e/menu-art.mjs [only=STG01|STG02|STG03]   (writes PNGs to tests/reports/menu-art first)
+// Usage: tsx tests/e2e/menu-art.mjs [only=STG01|STG02|STG03|HUNT]   (writes PNGs to tests/reports/menu-art first)
 import { execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
@@ -16,7 +16,10 @@ if (process.env.SKIP_BUILD !== '1') execSync('npm run build', { cwd: root, stdio
 export const SHOTS = {
   STG01: { stage: 'STAGE_01_RED_LIGHT', view: JSON.parse(process.env.V1 ?? 'null') ?? { pos: [-4, 2.4, -95], look: [-17, 9, -185] } },
   STG02: { stage: 'STAGE_02_AGAWAN_BASE', view: JSON.parse(process.env.V2 ?? 'null') ?? { pos: [-24, 2.0, 31], look: [8, 5, 31] } }, // 27 Nov 2026: the dim, lit Christmas street
-  STG03: { stage: 'STAGE_03_THE_HUNT', view: JSON.parse(process.env.V3 ?? 'null') ?? { pos: [-22, 2.2, -24], look: [18, 2.4, 8] } },
+  // Christmas Rush (decision 060): the 30-kart starting grid is the subject, so this shot keeps the karts (bots).
+  STG03: { stage: 'STAGE_03_CHRISTMAS_RUSH', bots: true, view: JSON.parse(process.env.V3 ?? 'null') ?? { pos: [-20, 7, -84], look: [17, 0, -38] } },
+  // The Hunt left the match order (decision 060); its old menu art is kept as MENU_HUNT.webp.
+  HUNT: { stage: 'STAGE_03_THE_HUNT', view: { pos: [-22, 2.2, -24], look: [18, 2.4, 8] } },
 };
 const only = process.argv[2];
 // Trying viewpoints: SHOTS_JSON='{"try1":{"stage":"STAGE_02_AGAWAN_BASE","view":{"pos":[..],"look":[..]}}}'
@@ -39,9 +42,11 @@ try {
       if (await page.evaluate((id) => { const c = window.__cn; return c?.stage === id && c.round().stage === id && c.assets()?.environment === 'ready'; }, shot.stage).catch(() => false)) break;
       await sleep(500);
     }
+    if (shot.bots) { await page.click('[data-testid=fill-bots]', { timeout: 10_000 }).catch((e) => errors.push(`fill bots: ${e}`)); await sleep(3000); }
     await page.addStyleTag({ content: '.hud, .panel, .overlay, header, footer, .nametags, .game-hud, .perf { visibility: hidden !important; } body * { cursor: none !important; }' });
-    // SHOW_PLAYERS=1 keeps the contestants (review shots of suits and team colours); menu art always hides them
-    await page.evaluate(([v, show]) => { window.__cnHidePlayers = !show; window.__cnView = v; }, [shot.view, process.env.SHOW_PLAYERS === '1']);
+    // SHOW_PLAYERS=1 keeps the contestants (review shots of suits and team colours); menu art hides them, except a
+    // shot whose subject is the players (bots: the Christmas Rush grid)
+    await page.evaluate(([v, show]) => { window.__cnHidePlayers = !show; window.__cnView = v; }, [shot.view, process.env.SHOW_PLAYERS === '1' || !!shot.bots]);
     await sleep(6000);
     await page.screenshot({ path: `${out}/${key}.png` });
     await page.close();

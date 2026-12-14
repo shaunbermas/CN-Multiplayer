@@ -14,6 +14,7 @@ import {
   type ServerMessage, type StageGeometry, type StartRequestOptions,
   AGAWAN_STAGE_ID, TeamBook, type TeamAction, type TeamResult,
   AgawanEngine, agawanBotInput, REGISTERED_ORDER, MATCH_ORDER, STARTABLE_STAGES, resolveStageId, type AgawanBody, type TeamSlot, type TeamStanding, type TeamStageResult,
+  RushEngine, HUNT, AGAWAN_STAGE_ID as AGAWAN_ID,
 } from '@cn-trials/shared';
 import type { Env } from './env.ts';
 
@@ -268,6 +269,8 @@ export class TrialRoom extends DurableObject<Env> {
   private hunt(): HuntEngine | null { return this.engine instanceof HuntEngine ? this.engine : null; }
   /** The Agawan Base rules engine, when the room is playing Agawan Base. */
   private agawan(): AgawanEngine | null { return this.engine instanceof AgawanEngine ? this.engine : null; }
+  /** The Christmas Rush rules engine (Stage 03 karts, decision 060), when the room is playing it. */
+  private rush(): RushEngine | null { return this.engine instanceof RushEngine ? this.engine : null; }
 
   /**
    * Reconnect (v8): a browser with the key of a player who dropped out during a match (or who opened a second tab)
@@ -463,7 +466,10 @@ export class TrialRoom extends DurableObject<Env> {
    */
   private orderFor(opts: StartRequestOptions | undefined): string[] {
     const test = this.env.CN_TEST === '1';
-    const all = test && opts?.startStage === AGAWAN_STAGE_ID ? REGISTERED_ORDER : MATCH_ORDER;
+    // The Hunt left the match order (decision 060) but keeps its integration test: a test room that starts there plays
+    // the old order (Stage 01, Agawan Base, The Hunt).
+    const all = test && opts?.startStage !== undefined && resolveStageId(opts.startStage) === HUNT.id ? [DEFAULT_STAGE_ID, AGAWAN_ID, HUNT.id]
+      : test && opts?.startStage === AGAWAN_STAGE_ID ? REGISTERED_ORDER : MATCH_ORDER;
     return matchOrder(test && Number.isInteger(opts?.stages) ? Number(opts!.stages) : all.length, all);
   }
 
@@ -514,6 +520,7 @@ export class TrialRoom extends DurableObject<Env> {
     // A new engine per stage: no timer, role, capture or hiding state carries over (09 F2).
     this.engine = def.rules === 'hide_and_hunt' && def.hunt ? new HuntEngine(def.hunt.layout)
       : def.rules === 'agawan_base' && def.agawan ? new AgawanEngine(def.agawan.layout)
+      : def.rules === 'kart_race' && def.rush ? new RushEngine(def.rush.track)
       : new RoundEngine(this.geo);
     this.engine.now = this.elapsed;
   }
@@ -676,7 +683,7 @@ export class TrialRoom extends DurableObject<Env> {
     const members = this.teams.view().members;
     this.stageRoster = Object.fromEntries(players.filter((p) => members[p.id]).map((p) => [p.id, members[p.id]]));
     this.engine.start(players, { seed, roundS, briefingS, resultsS, mode: 'standup', obstacles, teams: this.teams.view().members, teamCount: this.teams.count });
-    for (const p of players) p.yaw = 0;
+    if (!this.rush()) for (const p of players) p.yaw = 0; // karts keep their grid heading
     console.log(JSON.stringify({ ev: 'stage_start', room: this.roomCode, round: this.roundId, stage: this.geo.stage, match: this.matchState(), seed, players: players.length, bots: this.botCount(),
       schedule: this.engine.schedule.slice(0, 12).map((s) => [s.signal[0], s.start, s.end]) }));
     this.broadcast({ t: 'roster', roster: this.roster() });
@@ -711,6 +718,7 @@ export class TrialRoom extends DurableObject<Env> {
       ...(this.paused ? { paused: true } : {}),
       ...(this.hunt() ? { hunt: this.hunt()!.publicState() } : {}),
       ...(this.agawan() && this.engine.phase !== 'lobby' ? { agawan: this.agawan()!.publicState() } : {}),
+      ...(this.rush() ? { rush: this.rush()!.publicState() } : {}),
     };
   }
 
@@ -785,7 +793,8 @@ export class TrialRoom extends DurableObject<Env> {
     const walls: Rect[] = extra.length ? [...base, ...extra] : base;
     const h = this.hunt();
     const ag = this.agawan();
-    if (this.botCount() > 0) { if (h) this.driveHuntBots(h); else if (ag) this.driveAgawanBots(ag); else this.driveBots(gt); }
+    const ru = this.rush();
+    if (this.botCount() > 0) { if (h) this.driveHuntBots(h); else if (ag) this.driveAgawanBots(ag); else if (ru) this.driveRushBots(ru); else this.driveBots(gt); }
     for (const p of this.players.values()) {
       if (p.clientAuth) { this.applyReports(p, e, walls, moveEv); continue; }
       // Token bucket: one step per tick sustained, so a client cannot move faster than real time.
@@ -795,9 +804,16 @@ export class TrialRoom extends DurableObject<Env> {
         p.tokens -= 1;
         p.ack = m.seq;
         if (!e.canMove(p)) { p.vx = 0; p.vz = 0; continue; }
-        const input = sanitizeInput(m.mx, m.mz);
         const ox = p.x, oz = p.z;
-        h?.applyFlags(p, m.k ?? 0, input.mx !== 0 || input.mz !== 0);
+        if (e.move) {
+          // Christmas Rush karts drive themselves: mx = steer, mz = throttle (each -1..1, checked by the engine).
+          e.move(p, { mx: Number(m.mx), mz: Number(m.mz) }, SIM_DT, m.k ?? 0);
+          if (e.phase === 'lobby') e.lobbyMove?.(p);
+          else e.afterMove(p, p.x - ox, p.z - oz, SIM_DT, moveEv);
+          continue;
+        }
+        const input = sanitizeInput(m.mx, m.mz);
+        e.applyFlags?.(p, m.k ?? 0, input.mx !== 0 || input.mz !== 0);
         const next = step(p, input, SIM_DT, walls, e.speedScale?.(p) ?? 1);
         p.x = next.x; p.z = next.z; p.vx = next.vx; p.vz = next.vz;
         if (typeof m.yaw === 'number' && Number.isFinite(m.yaw)) p.yaw = m.yaw;
@@ -814,7 +830,9 @@ export class TrialRoom extends DurableObject<Env> {
       : ag ? (a: string, b: string) => { const ta = ag.teamOf(a); return !!ta && ta === ag.teamOf(b); }
       : h ? (a: string, b: string) => h.isHunter(a) === h.isHunter(b)
       : undefined;
-    const knocks = racing.length > 1 ? resolvePlayerContacts(racing, this.elapsed, walls, friendly) : [];
+    // Christmas Rush: kart bumps (a nudge and a short slow-down, never a knock-down); reported as rush events below.
+    if (e.contacts && racing.length > 1) e.contacts(racing, this.elapsed);
+    const knocks = racing.length > 1 && !e.contacts ? resolvePlayerContacts(racing, this.elapsed, walls, friendly) : [];
     // Decision 056: Stage 01's sweepers and hammers knock down racing players they hit, on green time only.
     const hazardHits = e.phase === 'active' && this.obstaclesActive() && this.obstacles && gt > this.lastGt
       ? resolveHazards(this.obstacles, this.lastGt, gt, racing, this.elapsed, walls) : [];
@@ -824,6 +842,13 @@ export class TrialRoom extends DurableObject<Env> {
     if (ag) for (const x of ag.drainEvents()) {
       this.broadcast({ t: 'agawan', ev: x, at });
       console.log(JSON.stringify({ ev: `agawan_${x.kind}`, room: this.roomCode, round: this.roundId, at, ...x }));
+    }
+    if (ru) for (const x of ru.drainEvents()) {
+      // Checkpoints go to their own player only; bumps, falls, rewinds and finishes to everyone (effects, the feed).
+      if (x.kind === 'checkpoint') { const ws = this.sockets.get(x.id); if (ws) send(ws, { t: 'rush', ev: x, at }); continue; }
+      this.broadcast({ t: 'rush', ev: x, at });
+      if (x.kind !== 'bump') console.log(JSON.stringify({ ev: `rush_${x.kind}`, room: this.roomCode, round: this.roundId, at, ...x }));
+      if (x.kind === 'bump') this.stats.knockdowns++;
     }
     for (const [id, by] of ag ? [] : ev.captured ?? []) {
       this.broadcast({ t: 'event', kind: 'captured', id, other: by, at });
@@ -867,7 +892,6 @@ export class TrialRoom extends DurableObject<Env> {
     const scale = Math.max(1, e.speedScale?.(p) ?? 1);
     const rate = MOVEMENT.walkSpeed * scale * POSITION_CHECK.speedSlack;
     p.moveBudget = Math.min(rate * POSITION_CHECK.burstS, p.moveBudget + rate * SIM_DT);
-    const h = this.hunt();
     let n = 0;
     while (p.posQueue.length && n < POSITION_CHECK.perTick) {
       const m = p.posQueue.shift()!;
@@ -881,7 +905,7 @@ export class TrialRoom extends DurableObject<Env> {
       const [nx, nz] = pushOutOfWalls(ox + dx, oz + dz, walls);
       const moved = Math.hypot(nx - ox, nz - oz);
       p.moveBudget = Math.max(0, p.moveBudget - moved);
-      h?.applyFlags(p, m.k, Math.hypot(m.vx, m.vz) > 0.1);
+      e.applyFlags?.(p, m.k, Math.hypot(m.vx, m.vz) > 0.1);
       p.x = nx; p.z = nz;
       const vmax = MOVEMENT.walkSpeed * scale * POSITION_CHECK.speedSlack;
       const vl = Math.hypot(m.vx, m.vz);
@@ -890,7 +914,7 @@ export class TrialRoom extends DurableObject<Env> {
       p.yaw = m.yaw;
       // Where the browser put the player: a clamp or wall push larger than correctDist triggers a correction.
       p.authX = m.x; p.authZ = m.z;
-      if (e.phase === 'lobby') this.practiceFinish(p, { mx: p.vx, mz: p.vz });
+      if (e.phase === 'lobby') { this.practiceFinish(p, { mx: p.vx, mz: p.vz }); e.lobbyMove?.(p); }
       else {
         e.afterMove(p, 0, 0, SIM_DT, ev); // finish line (no red-light check on reported moves: the browser does it)
         if (e instanceof RoundEngine) e.backstop(p, moved, ev);
@@ -964,6 +988,18 @@ export class TrialRoom extends DurableObject<Env> {
       } else if (!pub) p.botMove = { mx: 0, mz: 0, yaw: p.yaw, k: 0 };
       const mv = p.botMove!;
       if (p.queue.length < 4) p.queue.push({ seq: p.ack + p.queue.length + 1, mx: mv.mx, mz: mv.mz, yaw: mv.yaw, k: mv.k });
+    }
+  }
+
+  /**
+   * Christmas Rush bots: the engine picks steering, throttle and boost from the course and the bot's own kart (no
+   * knowledge a person would not have), and the move is queued like a human input (mx = steer, mz = throttle).
+   */
+  private driveRushBots(ru: RushEngine): void {
+    for (const p of this.players.values()) {
+      if (!p.bot) continue;
+      const mv = ru.botInput(p);
+      if (p.queue.length < 4) p.queue.push({ seq: p.ack + p.queue.length + 1, mx: mv.mx, mz: mv.mz, yaw: p.yaw, k: mv.k });
     }
   }
 

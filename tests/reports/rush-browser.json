@@ -1,0 +1,55 @@
+{
+  "menu": {
+    "rush": true,
+    "hunt": false
+  },
+  "fleet": {
+    "karts": 30,
+    "drawCalls": 5,
+    "distinctBodyColours": 30,
+    "contestants": 30
+  },
+  "hud": {
+    "missing": [],
+    "signal": false,
+    "stage": true,
+    "title": true
+  },
+  "fleetRacing": {
+    "karts": 30,
+    "frame": 137,
+    "stale": [],
+    "players": 30
+  },
+  "drive": {
+    "s0": 53.4881980429254,
+    "s": 106.02025709844213,
+    "boostLeftAtPress": 1.0333333333333328,
+    "boostReadyAfter": false,
+    "cpHost": 0,
+    "cpSeenByGuest": 0,
+    "guestSeesHostAt": {
+      "x": 4.213,
+      "z": -109.287
+    },
+    "hostAt": {
+      "x": 4.213329169317879,
+      "z": -109.2873373274118
+    }
+  },
+  "render": {
+    "calls": 47,
+    "triangles": 152506,
+    "programs": 23,
+    "textures": 35,
+    "geometries": 31,
+    "dpr": 1,
+    "warmup": {
+      "key": "STAGE_03_CHRISTMAS_RUSH:medium:30",
+      "programs": 23,
+      "ms": 260
+    }
+  },
+  "pageErrors": [],
+  "errors": []
+}

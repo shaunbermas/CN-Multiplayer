@@ -226,7 +226,25 @@ export interface ContestantDrive {
   down?: number;
   /** How fast the contestant is turning (rad/s, + = left), for leaning into turns. */
   turn?: number;
+  /** Christmas Rush (decision 060): seated in the kart, hands on the wheel. `steer` -1..1 turns the arms and head. */
+  seated?: boolean;
+  steer?: number;
 }
+
+/**
+ * The shared seated driving pose (owner brief, Phase 01: "create or adapt a lightweight seated driving pose"). It is
+ * applied on top of the Idle clip by turning the existing bones (no new clip, no change to the model, rig or
+ * proportions): thighs forward, shins down, arms reaching to the wheel. Angles in radians about each bone's own axes.
+ * Exported so the rig check in the tests and the tuning script read the same numbers.
+ */
+export const SEAT_POSE: Record<string, [number, number, number]> = {
+  CNT_Thigh_L: [-1.45, 0, 0.12], CNT_Thigh_R: [-1.45, 0, -0.12],
+  CNT_Shin_L: [1.25, 0, 0], CNT_Shin_R: [1.25, 0, 0],
+  CNT_Foot_L: [-0.2, 0, 0], CNT_Foot_R: [-0.2, 0, 0],
+  CNT_UpperArm_L: [-0.95, 0, 0.25], CNT_UpperArm_R: [-0.95, 0, -0.25],
+  CNT_Forearm_L: [-0.55, 0, 0], CNT_Forearm_R: [-0.55, 0, 0],
+};
+const seatQ = new THREE.Quaternion(), seatE = new THREE.Euler();
 
 /** Second pass (decision 034 C), "Fall Guys-inspired movement" as presentation only: a bouncy, wobbly walk.
  *  Stride length for the waddle and bounce cycle (m per step). */
@@ -407,6 +425,7 @@ export class ContestantInstance {
     runA?.setEffectiveWeight(run * lw);
     this.mixer.update(dt);
     const model = this.root.children[0];
+    if (d.seated) { this.applySeat(model, d.steer ?? 0); return; }
     // Feel layer (decision 034 C): a springy waddle on top of the clips. It sways side to side with each
     // step, bounces a little with squash and stretch, leans into speeding up, rocks back and wobbles when
     // stopping, and leans into turns. Presentation only: the server position and the rules are unchanged.
@@ -436,6 +455,28 @@ export class ContestantInstance {
       model.position.y = t > 0 && t < T ? 4 * 0.42 * (t / T) * (1 - t / T) : 0;
       if (this.hop.t > T + 0.3) { this.hop.t = -1; model.position.y = 0; }
     } else model.position.y = 0.035 * bounce * loco;
+  }
+
+  private seatBones: { bone: THREE.Object3D; e: [number, number, number] }[] | null = null;
+  private headBone: THREE.Object3D | null = null;
+
+  /** The seated driving pose on top of whatever the clips set this frame (Idle when seated). */
+  private applySeat(model: THREE.Object3D, steer: number): void {
+    if (!this.seatBones) {
+      this.seatBones = Object.entries(SEAT_POSE).map(([name, e]) => ({ bone: model.getObjectByName(name)!, e })).filter((b) => b.bone);
+      this.headBone = model.getObjectByName('CNT_Head') ?? null;
+    }
+    for (const { bone, e } of this.seatBones) {
+      // arms follow the wheel: one reaches further up as the other comes down
+      const arm = bone.name.startsWith('CNT_UpperArm') ? (bone.name.endsWith('_L') ? 1 : -1) * steer * 0.35 : 0;
+      seatQ.setFromEuler(seatE.set(e[0] + arm, e[1], e[2]));
+      bone.quaternion.multiply(seatQ);
+    }
+    if (this.headBone) this.headBone.quaternion.multiply(seatQ.setFromEuler(seatE.set(0, -steer * 0.3, 0)));
+    model.quaternion.setFromAxisAngle(AXIS_Y, Math.PI);
+    model.scale.set(1, 1, 1);
+    model.position.y = 0;
+    this.feel.weight = 0;
   }
 
   dispose(): void {

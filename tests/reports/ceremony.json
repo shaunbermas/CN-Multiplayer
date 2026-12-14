@@ -1,0 +1,35 @@
+{
+  "afterStage1": {
+    "head": "Stage 01 complete · stage 1 of 3Ranking so farYou are 11th of 11 with 1 point so far.",
+    "places": [
+      "Waffle",
+      "Gizmo",
+      "Tango"
+    ],
+    "next": true,
+    "menu": true,
+    "countdown": false,
+    "reveal": false
+  },
+  "reveal": {
+    "step": "reveal",
+    "name": "Echo",
+    "confetti": true
+  },
+  "podium": {
+    "places": [
+      "Echo",
+      "Waffle",
+      "Gizmo"
+    ],
+    "rest": 8,
+    "me": "You finished 11th of 11 with 5 points."
+  },
+  "oneStage": {
+    "ceremony": true,
+    "podium": true,
+    "eyebrow": "Final results · 1 stage"
+  },
+  "errors": [],
+  "passed": true
+}

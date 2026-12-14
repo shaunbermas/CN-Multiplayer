@@ -1,0 +1,103 @@
+{
+  "scenarios": {
+    "A": {
+      "players": 30,
+      "slots": 30,
+      "colorways": 30
+    },
+    "D": {
+      "reportedS": 390,
+      "roomS": 121,
+      "cp": 1,
+      "hostCpBefore": 0,
+      "hostAt": [
+        14.803,
+        -104.741
+      ]
+    },
+    "C": {
+      "fellAtS": 540,
+      "rewoundToS": 472,
+      "lagS": 1.13,
+      "fallback": false
+    },
+    "B": {
+      "checkpoints": 28,
+      "finishTime": 100.967,
+      "place": 29,
+      "reportsSent": 3048
+    },
+    "E": {
+      "bumps": 114,
+      "falls": 1,
+      "rewinds": 1
+    },
+    "F": {
+      "rows": 30,
+      "finished": 30,
+      "raceWallS": 108.1,
+      "top3": [
+        [
+          "Willow",
+          85.467,
+          30
+        ],
+        [
+          "Waffle",
+          85.7,
+          29
+        ],
+        [
+          "Sprout",
+          86.167,
+          28
+        ]
+      ],
+      "second": {
+        "id": "p2",
+        "place": 30,
+        "status": "finished",
+        "finishTime": 108.1,
+        "progress": 1,
+        "qualified": false,
+        "checkpoints": 28,
+        "falls": 1,
+        "bumps": 1,
+        "name": "Second",
+        "points": 1,
+        "first": false
+      }
+    }
+  },
+  "health": {
+    "ok": true,
+    "room": "rush-it-a",
+    "players": 30,
+    "humans": 2,
+    "bots": 28,
+    "running": true,
+    "phase": "results",
+    "match": {
+      "stage": 3,
+      "total": 3,
+      "final": true,
+      "champion": false
+    },
+    "knockdowns": 114,
+    "snapshot": {
+      "count": 2196,
+      "avgBytes": 2731
+    },
+    "ticks": 3379,
+    "tickMs": {
+      "avg": 0.427,
+      "p95": 1,
+      "max": 4
+    },
+    "inputs": {
+      "accepted": 6276,
+      "dropped": 0
+    }
+  },
+  "errors": []
+}

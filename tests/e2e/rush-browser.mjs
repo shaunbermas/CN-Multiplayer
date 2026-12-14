@@ -1,0 +1,149 @@
+// Stage 03 · CHRISTMAS RUSH in a real browser (Phase 01), against the Worker under `wrangler dev`. Two people in two
+// browser pages plus 28 bots, through the web app:
+//  - the main menu lists Christmas Rush as Stage 03 (The Hunt is not listed)
+//  - the course, the 30-kart fleet (one shared kart, 5 instanced draws) and 30 seated drivers draw, no page errors
+//  - every kart's body colour comes from its driver's colourway, 30 distinct colours
+//  - the HUD shows Stage 03 / 03, the race clock, position, speed, boost, power-up slot, checkpoint and progress strip;
+//    no Red Light signal panel
+//  - W drives the local kart forward (responsive, client-side) and the room agrees; Left Shift boosts with a cooldown
+//  - both pages see the same race state (checkpoints and the other kart's position)
+// Screenshots go to tests/reports/screenshots/stage03-*.png. Usage: npm run test:e2e:rush
+import { execSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { mkdirSync } from 'node:fs';
+import { root, sleep, startWorker, writeReport } from '../lib.mjs';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const PORT = Number(process.env.E2E_PORT ?? 8803);
+const shots = `${root}tests/reports/screenshots`;
+mkdirSync(shots, { recursive: true });
+if (process.env.SKIP_BUILD !== '1') execSync('npm run build', { cwd: root, stdio: 'ignore' });
+const errors = [];
+const check = (ok, msg) => { if (!ok) errors.push(msg); return ok; };
+const report = {};
+const worker = startWorker(PORT);
+let browser;
+
+async function until(page, fn, ms, what, arg) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) { if (await page.evaluate(fn, arg).catch(() => false)) return; await sleep(250); }
+  throw new Error(`Timed out waiting for ${what}`);
+}
+
+try {
+  await worker.ready;
+  browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const pageErrors = [];
+  const open = async (name) => {
+    const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
+    page.on('pageerror', (e) => pageErrors.push(`${name}: ${e}`));
+    page.on('console', (m) => { if (m.type() === 'error' && !/favicon|404/.test(m.text())) pageErrors.push(`${name}: ${m.text()}`); });
+    return page;
+  };
+
+  // The main menu's stage picker: Stage 03 is Christmas Rush.
+  {
+    const menu = await open('menu');
+    await menu.goto(`http://127.0.0.1:${PORT}/`);
+    await menu.waitForSelector('text=Christmas Rush', { timeout: 60_000 });
+    const text = await menu.evaluate(() => document.body.innerText);
+    report.menu = { rush: /christmas rush/i.test(text), hunt: /the hunt/i.test(text) };
+    check(report.menu.rush, 'main menu does not list Christmas Rush');
+    check(!report.menu.hunt, 'main menu still lists The Hunt');
+    await menu.screenshot({ path: `${shots}/stage03-menu.png` });
+    await menu.close();
+  }
+
+  const room = `rush-e2e-${Date.now() % 100000}`;
+  const q = `autojoin=1&quality=medium&room=${room}&startStage=STAGE_03_CHRISTMAS_RUSH&testSeed=11&testRound=120&testBriefing=1`;
+  const host = await open('host');
+  await host.goto(`http://127.0.0.1:${PORT}/?name=Host&${q}`);
+  await until(host, () => window.__cn?.round().stage === 'STAGE_03_CHRISTMAS_RUSH' && window.__cn.assets().environment === 'ready' && window.__cn.contestants()?.ready, 90_000, 'host ready');
+  const guest = await open('guest');
+  await guest.goto(`http://127.0.0.1:${PORT}/?name=Guest&${q}`);
+  await until(guest, () => window.__cn?.round().stage === 'STAGE_03_CHRISTMAS_RUSH' && window.__cn.assets().environment === 'ready', 90_000, 'guest ready');
+  await host.click('[data-testid=fill-bots]');
+  await until(host, () => window.__cn.players().length === 30, 15_000, '30 players');
+  await sleep(2500);
+
+  // Fleet and colours (lobby: everyone on the grid)
+  const fleet = await host.evaluate(() => {
+    const r = window.__cn.rush();
+    const players = window.__cn.players();
+    return { karts: r.fleet.karts, drawCalls: r.fleet.drawCalls, colours: r.fleet.colours, players: players.map((p) => [p.id, p.colorway]), contestants: window.__cn.contestants() };
+  });
+  const bodyColours = Object.values(fleet.colours);
+  report.fleet = { karts: fleet.karts, drawCalls: fleet.drawCalls, distinctBodyColours: new Set(bodyColours).size, contestants: fleet.contestants?.count ?? fleet.contestants?.instances };
+  check(fleet.karts === 30, `kart fleet draws ${fleet.karts} karts`);
+  check(new Set(bodyColours).size === 30, `distinct kart colours: ${new Set(bodyColours).size}`);
+  check(fleet.drawCalls <= 6, `kart fleet uses ${fleet.drawCalls} draw calls`);
+  await host.addStyleTag({ content: '.hud{display:none!important}' });
+  const sp = await host.evaluate(() => window.__cn.self());
+  await host.evaluate((s) => { window.__cnView = { pos: [s.x + 14, 7, s.z - 10], look: [s.x, 0, s.z + 10] }; }, sp);
+  await sleep(1500);
+  await host.screenshot({ path: `${shots}/stage03-grid.png` });
+  await host.evaluate((s) => { window.__cnView = { pos: [s.x + 1.5, 2.4, s.z - 5], look: [s.x, 0.8, s.z + 1] }; }, sp);
+  await sleep(1200);
+  await host.screenshot({ path: `${shots}/stage03-kart-closeup.png` });
+  await host.evaluate(() => { delete window.__cnView; document.querySelectorAll('style').forEach((s) => { if (s.textContent.includes('.hud{display:none')) s.remove(); }); });
+
+  // Start the race
+  await host.click('[data-testid=start]');
+  await until(host, () => window.__cn.round().phase === 'active', 30_000, 'race active');
+  await host.waitForSelector('[data-testid=rush-clock]', { timeout: 5000 }).catch(() => {});
+  await sleep(500);
+  const hud = await host.evaluate(() => ({
+    text: document.querySelector('[data-testid=hud]')?.innerText ?? '',
+    signal: !!document.querySelector('[data-testid=signal]'),
+    ids: ['rush-clock', 'rush-position', 'rush-speed', 'rush-boost', 'rush-powerup', 'rush-checkpoint', 'rush-progress', 'rush-section'].filter((id) => !document.querySelector(`[data-testid=${id}]`)),
+  }));
+  report.hud = { missing: hud.ids, signal: hud.signal, stage: /STAGE 03 \/ 03|Stage 03 \/ 03/i.test(hud.text), title: /CHRISTMAS RUSH/i.test(hud.text) };
+  check(hud.ids.length === 0, `HUD parts missing: ${hud.ids}`);
+  check(!hud.signal, 'the Red Light signal panel shows in Christmas Rush');
+  check(report.hud.stage, 'HUD does not say Stage 03 / 03');
+  check(report.hud.title, 'HUD does not say CHRISTMAS RUSH');
+
+  // Drive: W on both pages, the host boosts once
+  const s0 = await host.evaluate(() => window.__cn.rush().s);
+  await host.keyboard.down('KeyW');
+  await guest.keyboard.down('KeyW');
+  await sleep(2500);
+  await host.keyboard.down('ShiftLeft'); await sleep(150);
+  const boost = await host.evaluate(() => window.__cn.rush().hud);
+  await host.keyboard.up('ShiftLeft');
+  await sleep(1500);
+  await host.screenshot({ path: `${shots}/stage03-race.png` });
+  const racing = await host.evaluate(() => { const r = window.__cn.rush(); return { karts: r.fleet.karts, frame: r.fleet.frame, stale: r.fleet.poses.filter((p) => p.frame < r.fleet.frame - 2 || !p.visible).map((p) => p.id), players: window.__cn.players().length }; });
+  report.fleetRacing = racing;
+  check(racing.karts === racing.players, `in the race the fleet draws ${racing.karts} karts for ${racing.players} players (stale or hidden: ${racing.stale})`);
+  const boostAfter = await host.evaluate(() => window.__cn.rush().hud);
+  await sleep(2500);
+  const mine = await host.evaluate(() => ({ s: window.__cn.rush().s, self: window.__cn.self(), id: window.__cn.sessionId, pub: window.__cn.rush().pub }));
+  const seenByGuest = await guest.evaluate((id) => { const p = window.__cn.players().find((x) => x.id === id); return p && { x: p.x, z: p.z }; }, mine.id);
+  const guestPub = await guest.evaluate(() => window.__cn.rush().pub);
+  report.drive = { s0, s: mine.s, boostLeftAtPress: boost.boostLeft, boostReadyAfter: boostAfter.boostReady, cpHost: mine.pub.cp[mine.id], cpSeenByGuest: guestPub.cp[mine.id],
+    guestSeesHostAt: seenByGuest, hostAt: { x: mine.self.x, z: mine.self.z } };
+  check(mine.s - s0 > 40, `local kart moved only ${(mine.s - s0).toFixed(1)} m in 6.5 s`);
+  check(boost.boostLeft > 0 || boostAfter.boostCd > 0, 'Left Shift did not start a boost');
+  check(!boostAfter.boostReady, 'boost ready again right after boosting (no cooldown)');
+  check(seenByGuest && Math.hypot(seenByGuest.x - mine.self.x, seenByGuest.z - mine.self.z) < 8, `guest sees the host kart ${seenByGuest ? Math.hypot(seenByGuest.x - mine.self.x, seenByGuest.z - mine.self.z).toFixed(1) : '?'} m away`);
+  check(Math.abs((guestPub.cp[mine.id] ?? -1) - (mine.pub.cp[mine.id] ?? -1)) <= 1, 'pages disagree on checkpoints');
+  await guest.screenshot({ path: `${shots}/stage03-race-guest.png` });
+  await host.keyboard.up('KeyW'); await guest.keyboard.up('KeyW');
+
+  report.render = await host.evaluate(() => window.__cn.renderInfo());
+  report.pageErrors = pageErrors;
+  check(pageErrors.length === 0, `page errors: ${pageErrors.slice(0, 5).join(' | ')}`);
+} catch (e) {
+  errors.push(String(e?.stack ?? e));
+} finally {
+  await browser?.close();
+  worker.stop();
+}
+report.errors = errors;
+writeReport('rush-browser.json', report);
+console.log(JSON.stringify(report, null, 2));
+if (errors.length) { console.error(`FAILED (${errors.length})`); process.exit(1); }
+console.log('Christmas Rush browser test: PASS');
+process.exit(0);

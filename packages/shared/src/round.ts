@@ -152,6 +152,10 @@ export interface Placing {
   raids?: number;
   /** Stage 01 (decision 054): times this player was caught and frozen. */
   caught?: number;
+  /** Christmas Rush: checkpoint gates passed, falls (rewinds) and bumps taken. */
+  checkpoints?: number;
+  falls?: number;
+  bumps?: number;
 }
 
 /** Spec R3: qualifier target for a full tournament; 30 starters -> 22. Standup Quick has no target. */

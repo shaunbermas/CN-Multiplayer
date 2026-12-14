@@ -1,0 +1,197 @@
+// Christmas Rush (Stage 03, decision 060): your own kart. Every 1/30 s the browser steps the shared kart controller
+// (packages/shared/src/rush/kart.ts) with your keys, so steering answers at once, and reports the kart's position,
+// velocity and heading to the room (player-side movement, decision 054). The room checks each report (speed, road,
+// props) and decides checkpoints, falls, rewinds and bumps: a rewind arrives as a teleport epoch, a bump as an event.
+//
+// Keys (owner's table): W / Up accelerate, S / Down brake then reverse, A D / Left Right steer, Left Shift quick
+// boost, Space power-up (Phase 02), Escape or P pause.
+import { useFrame, useThree } from '@react-three/fiber';
+import { useEffect, useRef } from 'react';
+import * as THREE from 'three';
+import { RUSH, SIM_DT, forwardSpeed, stepKart } from '@cn-trials/shared';
+import type { TrialRoom } from '../../net.ts';
+import { attachInput, input } from '../../game/input.ts';
+import { hud } from '../../game/hudStore.ts';
+import { sfx } from '../../game/audio.ts';
+import { courseShare, groundAt, kartPoses, localKart, resetLocalKart, rushTrack } from './rushClient.ts';
+
+const r3 = (n: number) => Math.round(n * 1000) / 1000;
+
+/** Values the Christmas Rush HUD shows (written here every frame, read by React a few times a second). */
+export const rushHud = {
+  speedKmh: 0,
+  boostReady: true,
+  boostCd: 0,
+  boostLeft: 0,
+  share: 0,
+  s: 0,
+  falling: false,
+};
+
+/** Can your kart drive right now? Lobby practice, or the race once GO has been given (not while falling). */
+export function kartCanMove(room: TrialRoom): boolean {
+  const me = room.self;
+  if (!me || room.round.paused) return false;
+  if (room.round.rush?.falls.includes(room.id)) return false;
+  if (localKart.fallT >= 0) return false;
+  if (room.round.phase === 'lobby') return true;
+  return room.round.phase === 'active' && (me.status === 'active' || me.status === 'finished');
+}
+
+/** Keep our kart clear of the karts we draw (each browser does this for its own kart; the room does it for bots). */
+function separate(room: TrialRoom): void {
+  const k = localKart.k;
+  const ghosts = room.round.rush?.ghost ?? [];
+  if (ghosts.includes(room.id)) return;
+  const R2 = RUSH.kart.radius * 2;
+  for (const [id, pose] of kartPoses) {
+    if (id === room.id || !pose.visible || ghosts.includes(id)) continue;
+    const p = room.players.get(id);
+    if (!p || p.status === 'waiting' || (room.round.phase === 'active' && p.status !== 'active')) continue;
+    const dx = k.x - pose.x, dz = k.z - pose.z;
+    const d2 = dx * dx + dz * dz;
+    if (d2 >= R2 * R2) continue;
+    const d = Math.sqrt(d2) || 1e-6;
+    const nx = dx / d, nz = dz / d;
+    k.x += nx * (R2 - d); k.z += nz * (R2 - d);
+    const into = k.vx * nx + k.vz * nz;
+    if (into < 0) { k.vx -= nx * into * 0.8; k.vz -= nz * into * 0.8; }
+  }
+}
+
+export function RushController({ room }: { room: TrialRoom }) {
+  const { camera, gl } = useThree();
+  const acc = useRef(0);
+  const seq = useRef(0);
+  const tpSeen = useRef<number | null>(null);
+  const feedSeen = useRef(0);
+  const cam = useRef({ yaw: 0, x: 0, y: 3, z: 0, init: false });
+  const look = useRef(new THREE.Vector3());
+
+  useEffect(() => attachInput(gl.domElement), [gl]);
+  useEffect(() => {
+    localKart.active = true;
+    feedSeen.current = room.rushFeed.length ? room.rushFeed[room.rushFeed.length - 1].n : 0;
+    const me = room.self;
+    if (me) resetLocalKart(me.x, me.z, me.yaw);
+    // Escape pauses like P does (owner's controls table); the HUD listens for P.
+    const esc = (e: KeyboardEvent) => { if (e.code === 'Escape' && !e.repeat) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP' })); };
+    window.addEventListener('keydown', esc);
+    return () => { localKart.active = false; window.removeEventListener('keydown', esc); };
+  }, [room]);
+
+  useFrame((_, dtRaw) => {
+    const me = room.self;
+    if (!me) return;
+    const dt = Math.min(dtRaw, 1.0);
+    const phase = room.round.phase;
+    const lk = localKart;
+    if (input.skip) { input.skip = false; if (phase === 'briefing') room.skipBriefing(); }
+    input.emote = null; input.respawn = false; input.pulse = false; input.interactPressed = false;
+    // The room placed our kart (new stage, rewind, respawn): take its position and heading.
+    if (tpSeen.current !== me.tp) {
+      tpSeen.current = me.tp;
+      if (tpSeen.current !== null && lk.fallT >= 0) lk.rewindFx = 1.2; // back from a fall
+      resetLocalKart(me.x, me.z, me.yaw);
+    }
+    // Bumps (from the room): a sideways nudge, a short slow-down and a wobble; control stays with you.
+    for (const e of room.rushFeed) {
+      if (e.n <= feedSeen.current) continue;
+      feedSeen.current = e.n;
+      if (e.kind === 'bump' && (e.id === room.id || e.by === room.id)) sfx.bump(true);
+      if (e.kind === 'bump' && e.id === room.id) {
+        const k = lk.k;
+        k.bumpLeft = RUSH.bump.slowS;
+        k.vx += Math.cos(k.h) * e.side * RUSH.bump.nudge; k.vz += -Math.sin(k.h) * e.side * RUSH.bump.nudge;
+        lk.wobble = 0.8;
+      }
+      if (e.kind === 'rewind' && e.id === room.id) lk.rewindFx = 1.2;
+      if (e.kind === 'checkpoint' && e.id === room.id) sfx.bell(1318.5, 0, 0.05);
+      if (e.kind === 'finish' && e.id === room.id) sfx.finishMe();
+    }
+    const mobile = kartCanMove(room);
+    if (!mobile && lk.fallT < 0 && phase !== 'lobby' && phase !== 'active') {
+      // briefing, countdown, results: sit on the grid where the room put us
+      if (Math.hypot(lk.k.x - me.x, lk.k.z - me.z) > 0.5) resetLocalKart(me.x, me.z, me.yaw);
+      lk.k.vx = 0; lk.k.vz = 0;
+    }
+    if (lk.fallT >= 0) {
+      lk.fallT += dt;
+      // The room did not see the fall (it should have, from the same report): carry on after a while.
+      if (lk.fallT > RUSH.rewind.fallS + 1.5 && !room.round.rush?.falls.includes(room.id)) resetLocalKart(me.x, me.z, me.yaw);
+    }
+    acc.current += dt;
+    while (acc.current >= SIM_DT) {
+      acc.current -= SIM_DT;
+      const k = lk.k;
+      lk.prev = { x: k.x, z: k.z, h: k.h };
+      const go = kartCanMove(room);
+      const inp = go ? { throttle: input.forward, steer: input.right, boost: input.sprint } : { throttle: 0, steer: 0, boost: false };
+      if (go) {
+        const r = stepKart(k, inp, SIM_DT, rushTrack);
+        if (r.boosted) { lk.boostFx = RUSH.boost.durationS; sfx.bell(880, 0, 0.04); }
+        lk.s = r.s; lk.lat = r.lat;
+        separate(room);
+        if (r.fell) { lk.fallT = 0; sfx.spottedOther(); }
+      } else if (lk.fallT < 0) { k.vx = 0; k.vz = 0; }
+      seq.current++;
+      room.send({ t: 'pos', seq: seq.current, x: r3(k.x), z: r3(k.z), vx: r3(k.vx), vz: r3(k.vz), yaw: Math.round(k.h * 1000) / 1000, tp: me.tp, ...(inp.boost ? { k: 2 } : {}) });
+    }
+    // draw between the last two fixed steps
+    const a = Math.max(0, Math.min(1, acc.current / SIM_DT));
+    const k = lk.k;
+    const dh = Math.atan2(Math.sin(k.h - lk.prev.h), Math.cos(k.h - lk.prev.h));
+    lk.render.x = lk.prev.x + (k.x - lk.prev.x) * a;
+    lk.render.z = lk.prev.z + (k.z - lk.prev.z) * a;
+    lk.render.h = lk.prev.h + dh * a;
+    lk.wobble = Math.max(0, lk.wobble - dt);
+    lk.boostFx = Math.max(0, lk.boostFx - dt);
+    lk.rewindFx = Math.max(0, lk.rewindFx - dt);
+
+    // Chase camera: behind the kart, swinging round with it a little late so corners read; pulls back with speed.
+    // Waiting players (joined mid-race) watch the leader.
+    let fx = lk.render.x, fz = lk.render.z, fh = lk.render.h;
+    hud.spectating = '';
+    if (me.status === 'waiting' && phase === 'active') {
+      const order = room.round.rush ? Object.entries(room.round.rush.prog).sort((x, y) => y[1] - x[1]) : [];
+      const lead = order.map(([id]) => room.players.get(id)).find((p) => p && p.status !== 'waiting');
+      const pose = lead ? kartPoses.get(lead.id) : undefined;
+      if (lead && pose) { fx = pose.x; fz = pose.z; fh = pose.yaw; hud.spectating = lead.name; }
+    }
+    const c = cam.current;
+    const speed = Math.hypot(k.vx, k.vz);
+    if (!c.init || Math.hypot(fx - c.x, fz - c.z) > 30) { c.yaw = fh; c.init = true; }
+    let dy = fh - c.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    c.yaw += dy * (1 - Math.exp(-dt * 4.5));
+    input.yaw = c.yaw; // the rest of the game (HUD arrows, audio) reads the view direction from here
+    const g = groundAt('__cam', fx, fz);
+    const drop = lk.fallT >= 0 ? Math.min(6, 9.8 * lk.fallT * lk.fallT * 0.5) : 0;
+    const back = 6.4 + speed * 0.11 + lk.boostFx * 0.6, up = 2.5 + speed * 0.025;
+    const tx = fx + Math.sin(c.yaw) * back, tz = fz + Math.cos(c.yaw) * back;
+    const ty = g.y + up - drop * 0.3;
+    const kk = 1 - Math.exp(-dt * 10);
+    if (Math.hypot(tx - c.x, tz - c.z) > 25) { c.x = tx; c.z = tz; c.y = ty; }
+    c.x += (tx - c.x) * kk; c.z += (tz - c.z) * kk; c.y += (ty - c.y) * kk;
+    camera.position.set(c.x, c.y, c.z);
+    look.current.set(fx - Math.sin(c.yaw) * 6, g.y + 0.9 - drop * 0.6, fz - Math.cos(c.yaw) * 6);
+    camera.lookAt(look.current);
+    const cp = camera as THREE.PerspectiveCamera;
+    const fov = 62 + Math.min(10, speed * 0.35) + lk.boostFx * 4;
+    if (Math.abs(cp.fov - fov) > 0.05) { cp.fov += (fov - cp.fov) * (1 - Math.exp(-dt * 6)); cp.updateProjectionMatrix(); }
+    const view = (window as unknown as { __cnView?: { pos: [number, number, number]; look: [number, number, number] } }).__cnView;
+    if (view) { camera.position.set(...view.pos); camera.lookAt(...view.look); }
+
+    // HUD values
+    rushHud.speedKmh = Math.round(Math.abs(forwardSpeed(k)) * 3.6);
+    rushHud.boostCd = k.boostCd;
+    rushHud.boostLeft = k.boostLeft;
+    rushHud.boostReady = k.boostCd <= 0;
+    rushHud.s = lk.s;
+    rushHud.share = courseShare(lk.s);
+    rushHud.falling = lk.fallT >= 0 || !!room.round.rush?.falls.includes(room.id);
+    hud.status = me.status;
+    hud.finishTime = me.finishTime;
+    hud.down = 0;
+  }, -1);
+  return null;
+}

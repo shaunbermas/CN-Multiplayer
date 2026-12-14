@@ -1,0 +1,308 @@
+// Stage 03 · CHRISTMAS RUSH scene module (decision 060, Phase 01): a greybox of the course, drawn from the same track
+// the room simulates (packages/shared/src/rush/track.ts), so what you see is exactly what you drive on. Colourful
+// candy-land blockout, cheap enough for integrated graphics: the road, its kerbs and the elevated skirts are one
+// vertex-coloured mesh; barriers one mesh; pillars, checkpoint arches, props and scenery are instanced (one draw call
+// each). No real-time shadows from the scenery, no volumetrics, no particles. Final art replaces this in Phase 03.
+import { useFrame, useThree } from '@react-three/fiber';
+import { useEffect, useMemo } from 'react';
+import * as THREE from 'three';
+import { RUSH, projectOnTrack, rng, sampleAt, type Prop } from '@cn-trials/shared';
+import type { TrialRoom } from '../../net.ts';
+import { useQuality } from '../../game/quality.ts';
+import { rushTrack as track } from './rushClient.ts';
+
+/** Load status for tests and the HUD's loading screen (a greybox has nothing to download). */
+export const rushAssets = {
+  environment: 'ready' as const,
+  watcher: 'ready' as const,
+  problems: [] as string[],
+  length: Math.round(track.length),
+  checkpoints: track.checkpoints.length,
+  drawCalls: 0,
+};
+
+/** Road colour per section (blockout palette: each section reads at a glance). */
+const ROAD: string[] = ['#c9b8a3', '#b07a4e', '#f3eeee', '#8d97a3', '#cdeaf6', '#e6ecf1', '#9b7a5f'];
+const KERB_A = '#d8283b', KERB_B = '#fbf7f2';
+
+function disposeAll(...objs: (THREE.Mesh | THREE.InstancedMesh)[]) {
+  for (const o of objs) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); }
+}
+
+/** The road surface, red and white kerbs, peppermint stripes on the bridge, and skirts under raised road. */
+function Road() {
+  const mesh = useMemo(() => {
+    const pos: number[] = [], col: number[] = [];
+    const c = new THREE.Color();
+    const quad = (a: number[], b: number[], cc: number[], d: number[], hex: string) => {
+      c.set(hex);
+      for (const v of [a, b, cc, a, cc, d]) { pos.push(v[0], v[1], v[2]); col.push(c.r, c.g, c.b); }
+    };
+    const S = track.samples;
+    for (let i = 0; i < S.length - 1; i++) {
+      const p = S[i], q = S[i + 1];
+      const at = (s: typeof p, off: number, dy = 0.02) => [s.x + s.lx * off, s.y + dy, s.z + s.lz * off];
+      const kerb = 0.7;
+      let base = ROAD[p.sec];
+      if (p.sec === 2 && Math.floor(p.s / 3) % 2 === 0) base = '#e04a5a'; // peppermint stripes
+      if (p.sec === 3) base = Math.floor(p.s / 4) % 2 ? '#8d97a3' : '#7f8995'; // coaster sleepers
+      // surface (between the kerbs)
+      quad(at(p, p.half - kerb), at(p, -(p.half - kerb)), at(q, -(q.half - kerb)), at(q, q.half - kerb), base);
+      // kerbs: red and white blocks every 2 m
+      const kc = i % 2 ? KERB_A : KERB_B;
+      quad(at(p, p.half, 0.05), at(p, p.half - kerb, 0.05), at(q, q.half - kerb, 0.05), at(q, q.half, 0.05), p.edge === 'open' ? '#ffd23f' : kc);
+      quad(at(p, -(p.half - kerb), 0.05), at(p, -p.half, 0.05), at(q, -q.half, 0.05), at(q, -(q.half - kerb), 0.05), p.edge === 'open' ? '#ffd23f' : kc);
+      // skirts under raised road, down to the ground
+      if (p.y > 0.05 || q.y > 0.05) {
+        const low = 0;
+        for (const side of [1, -1]) {
+          const a = at(p, side * p.half, 0), b = at(q, side * q.half, 0);
+          quad(a, [a[0], low, a[2]], [b[0], low, b[2]], b, p.sec === 2 ? '#f6dfe3' : '#5d6a78');
+        }
+      }
+    }
+    // start line (checks) and finish line (checks) painted across the road
+    for (const [s0, tag] of [[track.startS, 'start'], [track.finishS, 'finish']] as const) {
+      const p = sampleAt(track, s0);
+      const n = 16;
+      for (let j = 0; j < n; j++) for (let r = 0; r < 2; r++) {
+        const w = (p.half * 2) / n;
+        const o0 = -p.half + j * w, o1 = o0 + w;
+        const a0 = r * 0.9 - 0.9, a1 = a0 + 0.9;
+        const pt = (o: number, a: number) => [p.x + p.lx * o + p.tx * a, p.y + 0.06, p.z + p.lz * o + p.tz * a];
+        quad(pt(o1, a0), pt(o0, a0), pt(o0, a1), pt(o1, a1), (j + r) % 2 ? '#1b1b1f' : (tag === 'finish' ? '#ffffff' : '#f2f2f2'));
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }));
+    m.name = 'RUSH_ROAD';
+    m.receiveShadow = true;
+    return m;
+  }, []);
+  useEffect(() => () => disposeAll(mesh), [mesh]);
+  return <primitive object={mesh} />;
+}
+
+/** Candy barriers along every walled edge (0.9 m, red and white bands), one mesh. Open edges have none. */
+function Barriers() {
+  const mesh = useMemo(() => {
+    const pos: number[] = [], col: number[] = [];
+    const c = new THREE.Color();
+    const S = track.samples;
+    const H = 0.9, T = 0.35;
+    const push = (v: number[][], hex: string) => { c.set(hex); for (const p of v) { pos.push(p[0], p[1], p[2]); col.push(c.r, c.g, c.b); } };
+    for (let i = 0; i < S.length - 1; i++) {
+      const p = S[i], q = S[i + 1];
+      if (p.edge === 'open' && q.edge === 'open') continue;
+      const hex = Math.floor(p.s / 2.5) % 2 ? '#e8364a' : '#fff8f0';
+      for (const side of [1, -1]) {
+        const o = (s: typeof p, extra: number) => side * (s.half + extra);
+        const P = (s: typeof p, off: number, y: number) => [s.x + s.lx * off, s.y + y, s.z + s.lz * off];
+        const a0 = P(p, o(p, 0), 0), a1 = P(p, o(p, 0), H), b0 = P(q, o(q, 0), 0), b1 = P(q, o(q, 0), H);
+        const c0 = P(p, o(p, T), H), d0 = P(q, o(q, T), H), c1 = P(p, o(p, T), 0), d1 = P(q, o(q, T), 0);
+        push([a0, b0, b1, a0, b1, a1], hex); // inner face
+        push([a1, b1, d0, a1, d0, c0], hex); // top
+        push([c1, c0, d0, c1, d0, d1], hex); // outer face
+      }
+    }
+    // the back wall behind the grid and the factory's end wall
+    for (const s0 of [0.5, track.length - 0.5]) {
+      const p = sampleAt(track, s0);
+      const P = (off: number, y: number, a: number) => [p.x + p.lx * off + p.tx * a, p.y + y, p.z + p.lz * off + p.tz * a];
+      const hx = p.half + 0.4, a = s0 < 1 ? -0.4 : 0.4;
+      push([P(hx, 0, 0), P(-hx, 0, 0), P(-hx, 1.6, 0), P(hx, 0, 0), P(-hx, 1.6, 0), P(hx, 1.6, 0)], '#e8364a');
+      push([P(hx, 0, a), P(-hx, 0, a), P(-hx, 1.6, a), P(hx, 0, a), P(-hx, 1.6, a), P(hx, 1.6, a)], '#e8364a');
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide }));
+    m.name = 'RUSH_BARRIERS';
+    return m;
+  }, []);
+  useEffect(() => () => disposeAll(mesh), [mesh]);
+  return <primitive object={mesh} />;
+}
+
+/** One instanced mesh from a list of matrices (and optional colours). */
+function useInstances(name: string, geo: () => THREE.BufferGeometry, mat: () => THREE.Material, items: { m: THREE.Matrix4; c?: string }[]) {
+  const mesh = useMemo(() => {
+    const im = new THREE.InstancedMesh(geo(), mat(), Math.max(1, items.length));
+    im.name = name;
+    items.forEach((it, i) => { im.setMatrixAt(i, it.m); if (it.c) im.setColorAt(i, new THREE.Color(it.c)); });
+    im.count = items.length;
+    im.computeBoundingSphere();
+    return im;
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => disposeAll(mesh), [mesh]);
+  return mesh;
+}
+
+const M = (x: number, y: number, z: number, sx = 1, sy = 1, sz = 1, ry = 0) =>
+  new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), new THREE.Vector3(sx, sy, sz));
+
+/** Support pillars under the bridge and the coaster (candy canes / steel posts), one draw call. */
+function Pillars() {
+  const items = useMemo(() => {
+    const out: { m: THREE.Matrix4; c: string }[] = [];
+    for (let s = 0; s < track.length; s += 9) {
+      const p = sampleAt(track, s);
+      if (p.y < 1) continue;
+      const low = 0;
+      for (const side of [1, -1]) out.push({ m: M(p.x + p.lx * side * (p.half - 0.6), (p.y + low) / 2, p.z + p.lz * side * (p.half - 0.6), 0.35, p.y - low, 0.35), c: p.sec === 2 ? (side > 0 ? '#e8364a' : '#fff4f4') : '#c0392b' });
+    }
+    return out;
+  }, []);
+  const mesh = useInstances('RUSH_PILLARS', () => new THREE.CylinderGeometry(1, 1, 1, 8), () => new THREE.MeshStandardMaterial({ roughness: 0.5 }), items);
+  return <primitive object={mesh} />;
+}
+
+/** Checkpoint arches: two posts and a banner over the road at every gate; the finish arch is checkered and taller. */
+function Arches() {
+  const posts = useMemo(() => {
+    const out: { m: THREE.Matrix4; c: string }[] = [];
+    for (const g of track.checkpoints) {
+      const p = sampleAt(track, g.s);
+      const last = g.index === track.checkpoints.length - 1, first = g.index === 0;
+      const h = last || first ? 6 : 4.6;
+      const col = last ? '#1b1b1f' : first ? '#2f9e44' : '#2b8a3e';
+      for (const side of [1, -1]) out.push({ m: M(p.x + p.lx * side * (p.half + 0.6), p.y + h / 2, p.z + p.lz * side * (p.half + 0.6), 0.5, h, 0.5, p.yaw), c: col });
+      out.push({ m: M(p.x, p.y + h - 0.45, p.z, (p.half + 1.1) * 2, last || first ? 1.2 : 0.7, 0.35, p.yaw), c: last ? '#f8f8f8' : first ? '#f3c623' : '#d6336c' });
+    }
+    return out;
+  }, []);
+  const mesh = useInstances('RUSH_ARCHES', () => new THREE.BoxGeometry(1, 1, 1), () => new THREE.MeshStandardMaterial({ roughness: 0.6, emissive: '#221111', emissiveIntensity: 0.2 }), posts);
+  return <primitive object={mesh} />;
+}
+
+/** Layout props that collide (stall islands, snowmen, ice rocks, the plaza tree), drawn by kind. */
+function Props() {
+  const byKind = useMemo(() => {
+    const k: Record<Prop['kind'], Prop[]> = { stall: [], tree: [], snowman: [], rock: [], present: [] };
+    for (const p of track.props) k[p.kind].push(p);
+    return k;
+  }, []);
+  const yAt = (p: Prop) => sampleAt(track, projectOnTrack(track, p.x, p.z).s).y;
+  const stalls = useInstances('RUSH_PROP_STALLS', () => new THREE.BoxGeometry(1, 1, 1), () => new THREE.MeshStandardMaterial({ color: '#8b5a2b', roughness: 0.8 }),
+    byKind.stall.map((p) => ({ m: M(p.x, yAt(p) + 1.2, p.z, p.r * 1.6, 2.4, p.r * 1.6) })));
+  const roofs = useInstances('RUSH_PROP_ROOFS', () => new THREE.ConeGeometry(1, 1, 4), () => new THREE.MeshStandardMaterial({ color: '#f5f0ea', roughness: 0.7 }),
+    byKind.stall.map((p) => ({ m: M(p.x, yAt(p) + 3.0, p.z, p.r * 1.35, 1.3, p.r * 1.35, Math.PI / 4) })));
+  const snow = useInstances('RUSH_PROP_SNOWMEN', () => new THREE.SphereGeometry(1, 12, 10), () => new THREE.MeshStandardMaterial({ color: '#fbfdff', roughness: 0.9 }),
+    byKind.snowman.flatMap((p) => [{ m: M(p.x, 0.9, p.z, p.r, p.r * 0.95, p.r) }, { m: M(p.x, 2.15, p.z, p.r * 0.65, p.r * 0.65, p.r * 0.65) }]));
+  const rocks = useInstances('RUSH_PROP_ROCKS', () => new THREE.DodecahedronGeometry(1, 0), () => new THREE.MeshStandardMaterial({ color: '#a9cbe0', roughness: 0.3, metalness: 0.1 }),
+    byKind.rock.map((p) => ({ m: M(p.x, 0.6, p.z, p.r, p.r * 0.7, p.r) })));
+  const trees = useInstances('RUSH_PROP_TREES', () => new THREE.ConeGeometry(1, 1, 10), () => new THREE.MeshStandardMaterial({ color: '#1f6b3a', roughness: 0.8 }),
+    byKind.tree.map((p) => ({ m: M(p.x, yAt(p) + (p.id === 'PLAZA_TREE' ? 5.5 : 3.2), p.z, p.r * 1.6, p.id === 'PLAZA_TREE' ? 11 : 6.4, p.r * 1.6) })));
+  return <>{[stalls, roofs, snow, rocks, trees].map((m) => <primitive key={m.name} object={m} />)}</>;
+}
+
+/**
+ * Scenery beside the course (no collisions, never on a road): pine forests, gingerbread houses in the market, candy
+ * canes on the bridge banks, the toy factory at the end. Seeded, so every browser draws the same scene.
+ */
+function Scenery() {
+  const quality = useQuality();
+  const { pines, houses, canes } = useMemo(() => {
+    const r = rng(0x5ce7e);
+    const pines: { m: THREE.Matrix4; c: string }[] = [], houses: { m: THREE.Matrix4; c: string }[] = [], canes: { m: THREE.Matrix4; c: string }[] = [];
+    const clear = (x: number, z: number, margin: number) => {
+      const p = projectOnTrack(track, x, z);
+      return Math.abs(p.lat) > p.half + margin;
+    };
+    for (let s = 0; s < track.length; s += 6) {
+      const p = sampleAt(track, s);
+      for (const side of [1, -1]) {
+        const off = side * (p.half + 4 + r() * 18);
+        const x = p.x + p.lx * off + (r() - 0.5) * 4, z = p.z + p.lz * off + (r() - 0.5) * 4;
+        if (!clear(x, z, 3)) continue;
+        if (p.sec === 1 && r() < 0.8) houses.push({ m: M(x, 2, z, 4 + r() * 3, 4 + r() * 2, 4 + r() * 3, p.yaw), c: ['#a0613a', '#b87445', '#c98c58'][Math.floor(r() * 3)] });
+        else if (p.sec === 2 && r() < 0.5) canes.push({ m: M(x, 1.5, z, 0.3, 3 + r() * 2, 0.3), c: r() < 0.5 ? '#e8364a' : '#fff4f4' });
+        else if (r() < (p.sec === 0 || p.sec === 6 ? 0.25 : 0.7)) { const h = 5 + r() * 6; pines.push({ m: M(x, h / 2, z, 1.4 + r(), h, 1.4 + r()), c: r() < 0.15 ? '#2e8b57' : '#1d5e36' }); }
+      }
+    }
+    return { pines, houses, canes };
+  }, []);
+  const shown = quality === 'low' ? pines.filter((_, i) => i % 2 === 0) : pines;
+  const pm = useInstances(`RUSH_PINES_${quality}`, () => new THREE.ConeGeometry(1, 1, 7), () => new THREE.MeshStandardMaterial({ roughness: 0.9 }), shown);
+  const hm = useInstances('RUSH_HOUSES', () => new THREE.BoxGeometry(1, 1, 1), () => new THREE.MeshStandardMaterial({ roughness: 0.85 }), houses);
+  const cm = useInstances('RUSH_CANES', () => new THREE.CylinderGeometry(1, 1, 1, 8), () => new THREE.MeshStandardMaterial({ roughness: 0.4 }), canes);
+  return <>{[pm, hm, cm].map((m) => <primitive key={m.name} object={m} />)}</>;
+}
+
+/** Ground: snow everywhere, the candy river under the Peppermint Bridge, the frozen lake, the toy factory. */
+function Ground() {
+  const b = track.bounds;
+  const br = track.sections[2], lk = track.sections[4], fac = sampleAt(track, track.length - 2);
+  const river = sampleAt(track, (br.from + br.to) / 2 + 10);
+  const lake = sampleAt(track, (lk.from + lk.to) / 2);
+  return (
+    <group name="RUSH_GROUND">
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[(b.minX + b.maxX) / 2, -0.12, (b.minZ + b.maxZ) / 2]} receiveShadow>
+        <planeGeometry args={[b.maxX - b.minX + 400, b.maxZ - b.minZ + 400]} />
+        <meshStandardMaterial color="#eef3f8" roughness={0.95} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, river.yaw]} position={[river.x, -0.05, river.z]}>
+        <planeGeometry args={[34, 220]} />
+        <meshStandardMaterial color="#e89ab8" roughness={0.3} emissive="#5a1530" emissiveIntensity={0.15} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[lake.x, -0.05, lake.z]}>
+        <circleGeometry args={[95, 40]} />
+        <meshStandardMaterial color="#bfe3f3" roughness={0.15} metalness={0.15} />
+      </mesh>
+      {/* The toy factory: the course ends inside its open doors. */}
+      <mesh position={[fac.x - fac.tx * 14, 7, fac.z - fac.tz * 14]} rotation={[0, fac.yaw, 0]}>
+        <boxGeometry args={[46, 14, 26]} />
+        <meshStandardMaterial color="#b23a48" roughness={0.7} />
+      </mesh>
+      <mesh position={[fac.x - fac.tx * 14, 15.5, fac.z - fac.tz * 14]} rotation={[0, fac.yaw + Math.PI / 4, 0]}>
+        <coneGeometry args={[30, 6, 4]} />
+        <meshStandardMaterial color="#f7f3ee" roughness={0.8} />
+      </mesh>
+    </group>
+  );
+}
+
+/** Bright winter daylight: sky colour, distance fog, a sun and a sky fill. */
+function Daylight() {
+  const { scene, gl } = useThree();
+  const quality = useQuality();
+  useEffect(() => {
+    const prevFog = scene.fog, prevBg = scene.background, prevExp = gl.toneMappingExposure;
+    scene.fog = new THREE.Fog('#dbe8f4', 90, quality === 'low' ? 420 : 620);
+    scene.background = new THREE.Color('#b9d6f0');
+    gl.toneMappingExposure = 1.05;
+    return () => { scene.fog = prevFog; scene.background = prevBg; gl.toneMappingExposure = prevExp; };
+  }, [scene, gl, quality]);
+  useFrame(({ gl: r }) => { rushAssets.drawCalls = r.info.render.calls; });
+  return (
+    <>
+      <hemisphereLight args={['#e8f2ff', '#b7c4d1', 1.6]} />
+      <directionalLight position={[120, 220, 80]} intensity={2.1} color="#fff4e0" />
+    </>
+  );
+}
+
+export function RushScene({ room }: { room: TrialRoom }) {
+  void room;
+  return (
+    <group name="STG03_CHRISTMAS_RUSH">
+      <Daylight />
+      <Ground />
+      <Road />
+      <Barriers />
+      <Pillars />
+      <Arches />
+      <Props />
+      <Scenery />
+    </group>
+  );
+}
+
+export function preloadRush() { /* greybox: nothing to download */ }
+
+/** For tests: the course length and section boundaries the scene was built from. */
+export const rushLayout = { length: track.length, sections: track.sections.map((s) => ({ name: s.name, from: Math.round(s.from), to: Math.round(s.to) })), id: RUSH.id };
