@@ -122,7 +122,11 @@ try {
   // a tap: the press is latched, so it boosts even when a slow frame spans the whole tap
   await until(host, () => window.__cn.rush().hud.boostCd > 0, 5000, 'the boost to start').catch(() => {});
   const boost = await host.evaluate(() => window.__cn.rush().hud);
+  const boostAt = Date.now();
   await sleep(1500);
+  // read right away: on a slow runner the sampling below can take longer than the whole 8 s cooldown
+  const boostAfter = await host.evaluate(() => window.__cn.rush().hud);
+  const boostAfterS = (Date.now() - boostAt) / 1000;
   await host.screenshot({ path: `${shots}/stage03-race.png` });
   // Every kart is drawn, except protected or ghosted karts, which blink (half their frames hidden).
   // Sampled over about 1.5 s: the most karts drawn in one frame is the whole field (blinks all show at once).
@@ -131,16 +135,16 @@ try {
   const racing = { maxKarts: Math.max(...samples), minKarts: Math.min(...samples), players: await host.evaluate(() => window.__cn.players().length) };
   report.fleetRacing = racing;
   check(racing.maxKarts === racing.players, `in the race the fleet draws at most ${racing.maxKarts} karts for ${racing.players} players`);
-  const boostAfter = await host.evaluate(() => window.__cn.rush().hud);
   await sleep(2500);
   const mine = await host.evaluate(() => ({ s: window.__cn.rush().s, self: window.__cn.self(), id: window.__cn.sessionId, pub: window.__cn.rush().pub }));
   const seenByGuest = await guest.evaluate((id) => { const p = window.__cn.players().find((x) => x.id === id); return p && { x: p.x, z: p.z }; }, mine.id);
   const guestPub = await guest.evaluate(() => window.__cn.rush().pub);
-  report.drive = { roomCorrections: (await tpOf(host)) - tp0, s0, s: mine.s, boostLeftAtPress: boost.boostLeft, boostReadyAfter: boostAfter.boostReady, cpHost: mine.pub.cp[mine.id], cpSeenByGuest: guestPub.cp[mine.id],
+  report.drive = { roomCorrections: (await tpOf(host)) - tp0, s0, s: mine.s, boostLeftAtPress: boost.boostLeft, boostReadyAfter: boostAfter.boostReady, boostAfterS, boostCdAtPress: boost.boostCd, cpHost: mine.pub.cp[mine.id], cpSeenByGuest: guestPub.cp[mine.id],
     guestSeesHostAt: seenByGuest, hostAt: { x: mine.self.x, z: mine.self.z } };
   check(mine.s - s0 > 40, `local kart moved only ${(mine.s - s0).toFixed(1)} m in 6.5 s`);
   check(boost.boostLeft > 0 || boostAfter.boostCd > 0, 'Left Shift did not start a boost');
-  check(!boostAfter.boostReady, 'boost ready again right after boosting (no cooldown)');
+  check(boostAfterS > 5 || !boostAfter.boostReady, `boost ready again ${boostAfterS.toFixed(1)} s after boosting (no cooldown)`);
+  check(boost.boostCd > 5, `boost cooldown ${boost.boostCd} s right after the boost (expected about 8)`);
   check(seenByGuest && Math.hypot(seenByGuest.x - mine.self.x, seenByGuest.z - mine.self.z) < 8, `guest sees the host kart ${seenByGuest ? Math.hypot(seenByGuest.x - mine.self.x, seenByGuest.z - mine.self.z).toFixed(1) : '?'} m away`);
   check(Math.abs((guestPub.cp[mine.id] ?? -1) - (mine.pub.cp[mine.id] ?? -1)) <= 1, 'pages disagree on checkpoints');
   await guest.screenshot({ path: `${shots}/stage03-race-guest.png` });
