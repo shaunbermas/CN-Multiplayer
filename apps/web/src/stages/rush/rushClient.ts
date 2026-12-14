@@ -27,7 +27,10 @@ export const localKart = {
 };
 
 export function resetLocalKart(x: number, z: number, h: number): void {
+  // The room moved the kart (a correction, a rewind): the boost cooldown carries over, like the room's own kart.
+  const cd = localKart.k ? localKart.k.boostCd : 0;
   localKart.k = newKart(x, z, h);
+  localKart.k.boostCd = cd;
   localKart.prev = { x, z, h };
   localKart.render = { x, z, h };
   localKart.fallT = -1;

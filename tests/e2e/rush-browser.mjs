@@ -112,6 +112,8 @@ try {
 
   // Drive: W on both pages, the host boosts once
   const s0 = await host.evaluate(() => window.__cn.rush().s);
+  const tpOf = (page) => page.evaluate(() => window.__cn.players().find((p) => p.id === window.__cn.sessionId)?.tp);
+  const tp0 = await tpOf(host);
   await host.keyboard.down('KeyW');
   await guest.keyboard.down('KeyW');
   await sleep(2500);
@@ -134,7 +136,7 @@ try {
   const mine = await host.evaluate(() => ({ s: window.__cn.rush().s, self: window.__cn.self(), id: window.__cn.sessionId, pub: window.__cn.rush().pub }));
   const seenByGuest = await guest.evaluate((id) => { const p = window.__cn.players().find((x) => x.id === id); return p && { x: p.x, z: p.z }; }, mine.id);
   const guestPub = await guest.evaluate(() => window.__cn.rush().pub);
-  report.drive = { s0, s: mine.s, boostLeftAtPress: boost.boostLeft, boostReadyAfter: boostAfter.boostReady, cpHost: mine.pub.cp[mine.id], cpSeenByGuest: guestPub.cp[mine.id],
+  report.drive = { roomCorrections: (await tpOf(host)) - tp0, s0, s: mine.s, boostLeftAtPress: boost.boostLeft, boostReadyAfter: boostAfter.boostReady, cpHost: mine.pub.cp[mine.id], cpSeenByGuest: guestPub.cp[mine.id],
     guestSeesHostAt: seenByGuest, hostAt: { x: mine.self.x, z: mine.self.z } };
   check(mine.s - s0 > 40, `local kart moved only ${(mine.s - s0).toFixed(1)} m in 6.5 s`);
   check(boost.boostLeft > 0 || boostAfter.boostCd > 0, 'Left Shift did not start a boost');
