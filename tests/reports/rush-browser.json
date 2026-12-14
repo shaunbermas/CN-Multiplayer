@@ -16,30 +16,29 @@
     "title": true
   },
   "fleetRacing": {
-    "karts": 30,
-    "frame": 137,
-    "stale": [],
+    "maxKarts": 30,
+    "minKarts": 26,
     "players": 30
   },
   "drive": {
-    "s0": 53.4881980429254,
-    "s": 106.02025709844213,
-    "boostLeftAtPress": 1.0333333333333328,
+    "s0": 52.4,
+    "s": 107.48473819196724,
+    "boostLeftAtPress": 0.7333333333333328,
     "boostReadyAfter": false,
     "cpHost": 0,
     "cpSeenByGuest": 0,
     "guestSeesHostAt": {
-      "x": 4.213,
-      "z": -109.287
+      "x": 5.157,
+      "z": -110.407
     },
     "hostAt": {
-      "x": 4.213329169317879,
-      "z": -109.2873373274118
+      "x": 5.156612226219536,
+      "z": -110.40735407890455
     }
   },
   "render": {
-    "calls": 47,
-    "triangles": 152506,
+    "calls": 52,
+    "triangles": 170276,
     "programs": 23,
     "textures": 35,
     "geometries": 31,
@@ -47,7 +46,7 @@
     "warmup": {
       "key": "STAGE_03_CHRISTMAS_RUSH:medium:30",
       "programs": 23,
-      "ms": 260
+      "ms": 87
     }
   },
   "pageErrors": [],

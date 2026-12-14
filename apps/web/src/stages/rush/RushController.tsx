@@ -68,6 +68,7 @@ export function RushController({ room }: { room: TrialRoom }) {
   const cam = useRef({ yaw: 0, x: 0, y: 3, z: 0, init: false });
   const look = useRef(new THREE.Vector3());
 
+  const boostTap = useRef(false);
   useEffect(() => attachInput(gl.domElement), [gl]);
   useEffect(() => {
     localKart.active = true;
@@ -75,7 +76,11 @@ export function RushController({ room }: { room: TrialRoom }) {
     const me = room.self;
     if (me) resetLocalKart(me.x, me.z, me.yaw);
     // Escape pauses like P does (owner's controls table); the HUD listens for P.
-    const esc = (e: KeyboardEvent) => { if (e.code === 'Escape' && !e.repeat) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP' })); };
+    // A Shift tap shorter than a frame (slow computers) still boosts: the press is latched until a step uses it.
+    const esc = (e: KeyboardEvent) => {
+      if (e.code === 'Escape' && !e.repeat) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP' }));
+      if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat) boostTap.current = true;
+    };
     window.addEventListener('keydown', esc);
     return () => { localKart.active = false; window.removeEventListener('keydown', esc); };
   }, [room]);
@@ -126,7 +131,8 @@ export function RushController({ room }: { room: TrialRoom }) {
       const k = lk.k;
       lk.prev = { x: k.x, z: k.z, h: k.h };
       const go = kartCanMove(room);
-      const inp = go ? { throttle: input.forward, steer: input.right, boost: input.sprint } : { throttle: 0, steer: 0, boost: false };
+      const inp = go ? { throttle: input.forward, steer: input.right, boost: input.sprint || boostTap.current } : { throttle: 0, steer: 0, boost: false };
+      boostTap.current = false;
       if (go) {
         const r = stepKart(k, inp, SIM_DT, rushTrack);
         if (r.boosted) { lk.boostFx = RUSH.boost.durationS; sfx.bell(880, 0, 0.04); }

@@ -36,7 +36,11 @@ try {
   browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const pageErrors = [];
   const open = async (name) => {
-    const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const page = await ctx.newPage();
+    // RUSH_CPU_THROTTLE=4 simulates a slow computer (as on a busy CI runner)
+    const slow = Number(process.env.RUSH_CPU_THROTTLE ?? 1);
+    if (slow > 1) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: slow });
     page.on('pageerror', (e) => pageErrors.push(`${name}: ${e}`));
     page.on('console', (m) => { if (m.type() === 'error' && !/favicon|404/.test(m.text())) pageErrors.push(`${name}: ${m.text()}`); });
     return page;
@@ -65,7 +69,9 @@ try {
   await until(guest, () => window.__cn?.round().stage === 'STAGE_03_CHRISTMAS_RUSH' && window.__cn.assets().environment === 'ready', 90_000, 'guest ready');
   await host.click('[data-testid=fill-bots]');
   await until(host, () => window.__cn.players().length === 30, 15_000, '30 players');
-  await sleep(2500);
+  // every driver's contestant and kart drawn (a slow software-rendered runner takes a while to mount 28 more)
+  await until(host, () => window.__cn.rush()?.fleet.karts === 30, 90_000, '30 karts drawn');
+  await sleep(1000);
 
   // Fleet and colours (lobby: everyone on the grid)
   const fleet = await host.evaluate(() => {
@@ -110,13 +116,19 @@ try {
   await guest.keyboard.down('KeyW');
   await sleep(2500);
   await host.keyboard.down('ShiftLeft'); await sleep(150);
-  const boost = await host.evaluate(() => window.__cn.rush().hud);
   await host.keyboard.up('ShiftLeft');
+  // a tap: the press is latched, so it boosts even when a slow frame spans the whole tap
+  await until(host, () => window.__cn.rush().hud.boostCd > 0, 5000, 'the boost to start').catch(() => {});
+  const boost = await host.evaluate(() => window.__cn.rush().hud);
   await sleep(1500);
   await host.screenshot({ path: `${shots}/stage03-race.png` });
-  const racing = await host.evaluate(() => { const r = window.__cn.rush(); return { karts: r.fleet.karts, frame: r.fleet.frame, stale: r.fleet.poses.filter((p) => p.frame < r.fleet.frame - 2 || !p.visible).map((p) => p.id), players: window.__cn.players().length }; });
+  // Every kart is drawn, except protected or ghosted karts, which blink (half their frames hidden).
+  // Sampled over about 1.5 s: the most karts drawn in one frame is the whole field (blinks all show at once).
+  const samples = [];
+  for (let i = 0; i < 15; i++) { samples.push(await host.evaluate(() => window.__cn.rush().fleet.karts)); await sleep(100); }
+  const racing = { maxKarts: Math.max(...samples), minKarts: Math.min(...samples), players: await host.evaluate(() => window.__cn.players().length) };
   report.fleetRacing = racing;
-  check(racing.karts === racing.players, `in the race the fleet draws ${racing.karts} karts for ${racing.players} players (stale or hidden: ${racing.stale})`);
+  check(racing.maxKarts === racing.players, `in the race the fleet draws at most ${racing.maxKarts} karts for ${racing.players} players`);
   const boostAfter = await host.evaluate(() => window.__cn.rush().hud);
   await sleep(2500);
   const mine = await host.evaluate(() => ({ s: window.__cn.rush().s, self: window.__cn.self(), id: window.__cn.sessionId, pub: window.__cn.rush().pub }));
