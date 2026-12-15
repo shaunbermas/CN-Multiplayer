@@ -3,12 +3,15 @@
 import { useEffect } from 'react';
 import type { TrialRoom } from '../net.ts';
 import { signalView } from './roundClock.ts';
+import { AGAWAN_STAGE_ID, resolveStageId } from '@cn-trials/shared';
+import { agawanMusicState, restartAgawanPhrase, setAgawanMood, startAgawanMusic, stopAgawanMusic } from '../stages/agawan/agawanMusic.ts';
 import { audioState, bindAudioUnlock, setHeartbeat, sfx, startAmbience, startHeartbeat, startScan, stopAmbience, stopHeartbeat, stopScan, toggleMute } from './audio.ts';
 
 export function AudioDirector({ room }: { room: TrialRoom }) {
   useEffect(() => {
     bindAudioUnlock();
     (window as unknown as { __cnAudio?: () => unknown }).__cnAudio = audioState;
+    (window as unknown as { __cnAgawanMusic?: () => unknown }).__cnAgawanMusic = agawanMusicState;
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.tagName === 'INPUT' || e.repeat) return;
       if (e.code === 'KeyM') toggleMute();
@@ -21,34 +24,34 @@ export function AudioDirector({ room }: { room: TrialRoom }) {
     let lastEventAt = Date.now();
     let lastOther = 0;
     let released = false, pulseN = -1, wasHidden = false;
-    let agSeen = room.agawanFeed.length ? room.agawanFeed[room.agawanFeed.length - 1].at : 0, motifAt = 0;
+    let agSeen = room.agawanFeed.length ? room.agawanFeed[room.agawanFeed.length - 1].at : 0;
     const tick = () => {
       const r = room.round;
       // Christmas Rush has its own festive ambience and kart sounds (stages/rush/rushAudio.ts): no night drone there.
-      if (r.rush) stopAmbience();
+      // Agawan Base has its own theme (stages/agawan/agawanMusic.ts, owner 15 Dec 2026): no night drone there either.
+      const agawanStage = resolveStageId(r.stage || room.stage) === AGAWAN_STAGE_ID;
+      if (r.rush || agawanStage) stopAmbience();
       else startAmbience(); // no-op until sound is allowed and unmuted, or once running
+      if (agawanStage) {
+        startAgawanMusic(); // no-op until sound is allowed and unmuted, or once running
+        const me = room.agawan;
+        setAgawanMood(r.phase !== 'active' ? 'lobby' : me?.pen ? 'held' : r.agawan?.sudden || room.remaining() < 30 ? 'tense' : 'play');
+      } else stopAgawanMusic();
       // Countdown 3, 2, 1, then GO when the round starts.
       if (r.phase === 'countdown') {
         const n = Math.max(1, Math.ceil(room.remaining()));
         if (n !== count) { count = n; sfx.count(n); }
       }
       if (r.phase !== phase) {
-        if (phase === 'countdown' && r.phase === 'active') sfx.count(0);
-        if (phase === 'active') { stopScan(); stopHeartbeat(); signal = 'none'; released = false; pulseN = -1; wasHidden = false; motifAt = 0; }
+        if (phase === 'countdown' && r.phase === 'active') { sfx.count(0); if (agawanStage) restartAgawanPhrase(); }
+        if (phase === 'active') { stopScan(); stopHeartbeat(); signal = 'none'; released = false; pulseN = -1; wasHidden = false; }
         if (r.phase === 'results') sfx.stageEnd();
         if (r.phase !== 'countdown') count = -1;
         phase = r.phase;
       }
       if (r.phase === 'active' && r.agawan) {
-        // Agawan Base: a calm pulse that tightens near the end (and in sudden death), heavier while you are held.
-        startHeartbeat();
-        const me = room.agawan, left = room.remaining();
-        if (me?.pen) setHeartbeat(84, 0.3);
-        else if (r.agawan.sudden || left < 30) setHeartbeat(132, 0.7);
-        else setHeartbeat(96, 0.35);
-        const now2 = Date.now();
-        if (!motifAt) motifAt = now2 + 1200;           // just after GO
-        if (now2 >= motifAt) { sfx.bellMotif(0.07); motifAt = now2 + 24000 + Math.random() * 8000; }
+        // Agawan Base: the stage theme carries the tension (its mood is set above); the hit, rescue and base cues play over it.
+        const me = room.agawan;
         for (const e of room.agawanFeed) {
           if (e.at <= agSeen) continue;
           if (e.kind === 'tag') { if (e.id === room.id) sfx.agTagged(); else if (e.by === room.id) sfx.agTagMade(); else sfx.agTagOther(); }
@@ -117,6 +120,7 @@ export function AudioDirector({ room }: { room: TrialRoom }) {
       stopScan();
       stopHeartbeat();
       stopAmbience();
+      stopAgawanMusic();
     };
   }, [room]);
   return null;
