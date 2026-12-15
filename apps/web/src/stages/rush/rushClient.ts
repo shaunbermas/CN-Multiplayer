@@ -68,16 +68,45 @@ const hints = new Map<string, number>();
 
 /** Road height under a drawn kart, plus the hop over a jump, and the course slope (for the kart's pitch). */
 export function groundAt(id: string, x: number, z: number): { y: number; pitch: number; s: number; lat: number; half: number; open: boolean } {
-  const pos = projectOnTrack(rushTrack, x, z, hints.get(id) ?? -1);
+  let pos = projectOnTrack(rushTrack, x, z, hints.get(id) ?? -1);
+  // a stale hint (a rewind, a thaw, a room correction moved the kart far): search the whole course again, or the kart
+  // takes the height of the wrong stretch of road and sinks into (or floats over) the raised track (owner, 15 Dec 2026)
+  if (Math.abs(pos.lat) > pos.half + 4) pos = projectOnTrack(rushTrack, x, z);
   hints.set(id, pos.i);
   const a = sampleAt(rushTrack, pos.s - 1.5), b = sampleAt(rushTrack, pos.s + 1.5);
-  const y = (a.y + b.y) / 2 + jumpLift(rushTrack, pos.s);
+  // the road under the kart's middle (the road mesh is straight between samples: this is the drawn surface), plus a
+  // jump: the cliff kicker is a real ramp (always), a small jump is a hop that needs speed (a stopped kart sits on
+  // the road instead of hovering)
+  const y = sampleAt(rushTrack, pos.s).y + jumpLift(rushTrack, pos.s) * hopScale(id, pos.s);
   return { y, pitch: Math.atan2(b.y - a.y, 3), s: pos.s, lat: pos.lat, half: pos.half, open: pos.edge === 'open' };
 }
 
-export function forgetHint(id: string): void { hints.delete(id); kartPoses.delete(id); }
+export function forgetHint(id: string): void { hints.delete(id); kartPoses.delete(id); hopSpeed.delete(id); }
+
+/** Small jumps need speed for the hop: the kart's speed as it entered the jump decides how much of it plays. */
+const hopSpeed = new Map<string, { s: number; v: number; t: number }>();
+function hopScale(id: string, s: number): number {
+  const j = rushTrack.jumps.find((x) => s >= x.s && s <= x.s + x.len);
+  if (!j) { hopSpeed.delete(id); return 1; }
+  const cliff = rushTrack.gaps.find((g) => g.cliff);
+  if (cliff && j.s < cliff.s0 && j.s + j.len > cliff.s0) return 1; // the kicker ramp is drawn: always ride it
+  const now = performance.now() / 1000;
+  let h = hopSpeed.get(id);
+  if (!h || now - h.t > 1.5) { h = { s, v: -1, t: now }; hopSpeed.set(id, h); }
+  else if (h.v < 0 && now > h.t) { h.v = Math.abs(s - h.s) / (now - h.t); }
+  return h.v < 0 ? 0 : Math.max(0, Math.min(1, (h.v - 3) / 9));
+}
 
 /** Share of the course covered (start line 0, finish line 1). */
 export function courseShare(s: number): number {
   return Math.max(0, Math.min(1, (s - rushTrack.startS) / (rushTrack.finishS - rushTrack.startS)));
+}
+
+// test hooks (review shots): course distance of a point, and how a kart is drawn against the road under it
+if (typeof window !== 'undefined') {
+  const w = window as unknown as Record<string, unknown>;
+  w.__cnRushS = (x: number, z: number) => projectOnTrack(rushTrack, x, z).s;
+  w.__cnAt = (s: number, lat = 0) => { const p = sampleAt(rushTrack, s); return { x: p.x + p.lx * lat, y: p.y, z: p.z + p.lz * lat, yaw: p.yaw, tx: p.tx, tz: p.tz, lx: p.lx, lz: p.lz, half: p.half }; };
+  w.__cnTrackInfo = () => ({ sections: rushTrack.sections.map((x) => [x.key, x.from, x.to]), ice: rushTrack.ice, props: rushTrack.props.map((p) => ({ id: p.id, kind: p.kind, x: p.x, z: p.z, r: p.r })), startS: rushTrack.startS, finishS: rushTrack.finishS, gaps: rushTrack.gaps, jumps: rushTrack.jumps });
+  w.__cnKartInfo = (id: string) => { const p = kartPoses.get(id); if (!p) return null; const q = projectOnTrack(rushTrack, p.x, p.z); return { poseY: p.y, roadY: sampleAt(rushTrack, q.s).y, s: q.s, lat: q.lat, pitch: p.pitch }; };
 }

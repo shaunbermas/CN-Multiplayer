@@ -148,13 +148,15 @@ export const RUSH = {
     flipS: 3.0,
   },
 
-  /** Thin ice (owner, 15 Dec 2026 4:59 PM: "They should fall into the water when they fall in the crack of ice ...
-   *  after falling, they float and freeze similar to stage 1 then de-freeze after 2 seconds"). A marked ice patch with
-   *  `crowd` or more karts on it cracks over `crackS`; full cracks break it open: every kart on it sinks (`sinkS`),
-   *  floats frozen in a block of ice (`frozenS`), then thaws and climbs out onto the snow beside the hole. The hole
-   *  stays open water for `openS` (a kart driving in sinks too; a Snowglobe Float passes over), then freezes over.
-   *  Cracks heal over `healS` once fewer karts are on the patch for `quietS`. */
-  thinIce: { crowd: 3, crackS: 2.2, openS: 6, sinkS: 0.7, frozenS: 2.0, quietS: 4, healS: 6, refreezeS: 1.2 },
+  /** Thin ice (owner, 15 Dec 2026: 4:59 PM "They should fall into the water when they fall in the crack of ice ...
+   *  float and freeze similar to stage 1 then de-freeze after 2 seconds"; 7:03 PM "When one player enters this ice
+   *  obstacle, when he's done passing through, the ice behind him should start to fall slowly so other players will
+   *  fall. So only 1 player will be able to pass this"). The first kart onto a patch cracks it as it crosses and the
+   *  ice falls in `trailM` behind it, so nobody can follow it across; once it is across (or after `holdS` on it) the
+   *  rest falls in over `collapseS`. Every kart on the fallen part sinks (`sinkS`), floats frozen (`frozenS`) and
+   *  thaws onto the snow beside the hole. The hole stays open water for `openS` (a Snowglobe Float passes over),
+   *  then freezes over. */
+  thinIce: { trailM: 2.5, collapseS: 0.8, holdS: 6, openS: 5, sinkS: 0.7, frozenS: 2.0 },
 
   /** Santa's Reindeer Pursuit (owner: 1.2 s warning, 12 s per-player protection, Bubble Shield blocks one hit). */
   santa: {

@@ -18,7 +18,7 @@ import { settings, updateSettings } from './settings.ts';
 import { IconBars, IconCheck, IconFlag, IconGear, IconHome, IconMouse, IconPause, IconPin, IconPlay, IconRestart, IconRestartCcw, IconUsers, IconVolume, IconVolumeOff, IconX } from './icons.tsx';
 import { setMuted } from '../game/audio.ts';
 import { HuntBriefingRole, HuntPanel, HuntRoleChip, HuntTop, captureText } from './HuntHud.tsx';
-import { RushClock, RushItemBox, RushNotices, RushPanel, RushProgress, RushTop, rushFeedLines } from './RushHud.tsx';
+import { RushClock, RushNameCard, RushNotices, RushPlaceCard, rushFeedLines } from './RushHud.tsx';
 import { AgawanPanel, AgawanResultsBoard, AgawanTeamChip, AgawanTeamStatus, AgawanTop, TeamChampionshipBoard, teamName } from './AgawanHud.tsx';
 import { TeamLobby, teamsVisible } from './TeamLobby.tsx';
 import { WinnerCeremony } from './WinnerCeremony.tsx';
@@ -306,12 +306,12 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
 
       <div className="hud-top">
         <div className="hud-left">
-          {r.phase === 'lobby'
+          {isRush && r.phase !== 'lobby' ? <RushNameCard room={room} /> : r.phase === 'lobby'
             ? <div className="glass stage-chip"><b>Lobby</b><i className="sep" /><span>{noCourse ? `${stageNo} · ${stage.name}` : 'Practice walk is open'}</span></div>
             : <div className="glass stage-chip" data-testid="stage-chip"><b>{stageNo}{inMatch && <> / {ALL_STAGES}</>}</b><i className="sep" /><span>{stage.name}</span></div>}
           {isHunt && <HuntRoleChip room={room} />}
           {isAgawan && r.phase === 'active' && <AgawanTeamChip room={room} />}
-          {inMatch && me && (
+          {inMatch && me && !isRush && (
             <div className="glass pts-chip" data-testid="my-points"><IconBars size={22} /><span className="pts">{myStanding?.points ?? 0} PTS</span></div>
           )}
         </div>
@@ -324,7 +324,7 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
           )}
         </div>
         <div className="hud-right">
-          {isRush && r.phase === 'active' ? <RushTop room={room} /> : isHunt && r.phase === 'active' ? <HuntTop room={room} /> : isAgawan && r.phase === 'active' ? <AgawanTop room={room} /> : r.phase === 'active' ? <div className={`glass timer num${closing ? ' closing' : ''}`} data-testid="timer">{closing && <small>Finish closes</small>}{fmtClock(remaining)}</div>
+          {isRush ? null : isHunt && r.phase === 'active' ? <HuntTop room={room} /> : isAgawan && r.phase === 'active' ? <AgawanTop room={room} /> : r.phase === 'active' ? <div className={`glass timer num${closing ? ' closing' : ''}`} data-testid="timer">{closing && <small>Finish closes</small>}{fmtClock(remaining)}</div>
             : r.phase === 'lobby' && !isRush ? <div className="glass timer num" data-testid="timer">{hud.walkTime.toFixed(1)} s</div> : null}
           {/* Owner (25 Nov 2026): the button row is as wide as the counts panel above it. */}
           <div className="hud-stack">
@@ -403,9 +403,8 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
       {isHunt && <HuntPanel room={room} />}
       {isAgawan && <AgawanPanel room={room} />}
       {/* the race panels only once the race is on, so the lobby matches Stages 01 and 02 (owner, 15 Dec 2026) */}
-      {isRush && playing && <RushPanel room={room} />}
-      {isRush && playing && <RushItemBox room={room} />}
-      {isRush && playing && <RushProgress room={room} />}
+      {/* decision 069: placement bottom left; the old speed, boost, progress and power-up panels are gone */}
+      {isRush && playing && <RushPlaceCard room={room} />}
       {isRush && <RushNotices room={room} />}
       {isAgawan && playing && <AgawanTeamStatus room={room} />}
       {hud.down > 0 && !fz.frozen && (

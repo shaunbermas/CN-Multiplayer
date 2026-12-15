@@ -3,7 +3,7 @@
 //  - the main menu lists Christmas Rush as Stage 03 (The Hunt is not listed)
 //  - the course, the 30-kart fleet (one shared kart, 5 instanced draws) and 30 seated drivers draw, no page errors
 //  - every kart's body colour comes from its driver's colourway, 30 distinct colours
-//  - the HUD shows Stage 03 / 03, the race clock, position, speed, boost, power-up slot, checkpoint and progress strip,
+//  - the HUD (decision 069): your name top left, the race clock top centre, the buttons top right, placement bottom left,
 //    laid out as the reference pack's HUD sheet (clock top centre, position top right, boost bottom left, progress
 //    bottom centre, power-up bottom right); no Red Light signal panel
 //  - W drives the local kart forward (responsive, client-side) and the room agrees; Space boosts with a cooldown;
@@ -109,22 +109,25 @@ try {
   const hud = await host.evaluate(() => ({
     text: document.querySelector('[data-testid=hud]')?.innerText ?? '',
     signal: !!document.querySelector('[data-testid=signal]'),
-    ids: ['rush-clock', 'rush-place', 'rush-position', 'rush-speed', 'rush-boost', 'rush-powerup', 'rush-checkpoint', 'rush-progress', 'rush-section'].filter((id) => !document.querySelector(`[data-testid=${id}]`)),
+    ids: ['rush-name', 'rush-clock', 'rush-place', 'rush-position', 'rush-boost', 'rush-powerup', 'mute'].filter((id) => !document.querySelector(`[data-testid=${id}]`)),
+    // decision 069: the old panels are gone
+    gone: ['rush-speed', 'rush-progress', 'rush-section', 'rush-checkpoint', 'stage-chip', 'my-points'].filter((id) => document.querySelector(`[data-testid=${id}]`)),
     // where each part sits, as a share of the window (centre point)
-    at: Object.fromEntries(['rush-clock', 'rush-place', 'rush-boost', 'rush-progress', 'rush-powerup'].map((id) => {
+    at: Object.fromEntries(['rush-name', 'rush-clock', 'rush-place', 'mute'].map((id) => {
       const r = document.querySelector(`[data-testid=${id}]`)?.getBoundingClientRect();
       return [id, r ? [+((r.left + r.width / 2) / innerWidth).toFixed(2), +((r.top + r.height / 2) / innerHeight).toFixed(2)] : null];
     })),
   }));
   const at = hud.at;
-  const where = { 'rush-clock': ([x, y]) => Math.abs(x - 0.5) < 0.12 && y < 0.2, 'rush-place': ([x, y]) => x > 0.7 && y < 0.25, 'rush-boost': ([x, y]) => x < 0.4 && y > 0.6,
-    'rush-progress': ([x, y]) => Math.abs(x - 0.5) < 0.12 && y > 0.7, 'rush-powerup': ([x, y]) => x > 0.6 && y > 0.6 };
-  for (const [id, ok] of Object.entries(where)) check(at[id] && ok(at[id]), `HUD part ${id} is at ${JSON.stringify(at[id])}, not where the reference HUD sheet puts it`);
-  report.hud = { missing: hud.ids, at, signal: hud.signal, stage: /STAGE 03 \/ 03|Stage 03 \/ 03/i.test(hud.text), title: /JINGLE RUSH/i.test(hud.text) };
+  // decision 069 (owner 7:03 PM): name top left, clock top centre, buttons top right, placement bottom left
+  const where = { 'rush-name': ([x, y]) => x < 0.3 && y < 0.2, 'rush-clock': ([x, y]) => Math.abs(x - 0.5) < 0.12 && y < 0.2, 'mute': ([x, y]) => x > 0.7 && y < 0.2,
+    'rush-place': ([x, y]) => x < 0.3 && y > 0.6 };
+  for (const [id, ok] of Object.entries(where)) check(at[id] && ok(at[id]), `HUD part ${id} is at ${JSON.stringify(at[id])}, not where decision 069 puts it`);
+  report.hud = { missing: hud.ids, gone: hud.gone, at, signal: hud.signal, title: /JINGLE RUSH/i.test(hud.text), room: /Room/i.test(hud.text) };
   check(hud.ids.length === 0, `HUD parts missing: ${hud.ids}`);
-  check(!hud.signal, 'the Red Light signal panel shows in Christmas Rush');
-  check(report.hud.stage, 'HUD does not say Stage 03 / 03');
-  check(report.hud.title, 'HUD does not say JINGLE RUSH');
+  check(hud.gone.length === 0, `HUD parts that decision 069 removed still show: ${hud.gone}`);
+  check(!hud.signal, 'the Red Light signal panel shows in Jingle Rush');
+  check(report.hud.title && report.hud.room, 'the bottom bar does not show the JINGLE RUSH title and the room');
 
   // Drive: W on both pages, the host boosts once
   const s0 = await host.evaluate(() => window.__cn.rush().s);

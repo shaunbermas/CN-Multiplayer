@@ -2,10 +2,10 @@
 // sheets), placed from the same course the room simulates. Static, never on the racing line (only the layout props
 // in track.ts collide). Built from the low-poly kit (rushKit.ts): ONE lit mesh and ONE glowing mesh for the whole
 // course, so the scenery costs two draw calls whatever is in it; Low quality drops about half of the small details.
-//   1 Jingle Bell Plaza        candy-cane start arch with lights, the big tree's baubles and star, gift piles, a lit
-//                              village round the plaza, lamp posts
-//   2 Gingerbread Market       gingerbread houses with icing and gumdrops, candy stalls with striped awnings,
-//                              peppermint signs, slalom poles (track props), gifts
+//   1 Jingle Bell Plaza        the candy start arch, the big tree's baubles and star, gift piles, giant presents and
+//                              sweets leaning at play angles (decision 069: no houses beside the course), lamp posts
+//   2 Gingerbread Market       a few leaning giant presents and sweets, peppermint signs, slalom poles (track
+//                              props), gifts
 //   3 Peppermint Bridge        snowy canyon (rock walls, drifts), hazard chevrons before each gap, the ramp kicker
 //   4 North Pole Roller Coaster  steel rails, lift chain, station canopy, braced supports, the striped tunnel
 //   5 Frozen Lake              snowbanks for the pop-up snowmen, ice cracks, frozen reeds, lanterns
@@ -61,59 +61,6 @@ function banner(text: string, bg: string, fg: string): THREE.Mesh {
   return m;
 }
 
-/** A candy-cane arch over the road at distance s, with bulbs. Returns the arch height. */
-function candyArch(k: Kit, gl: Kit, s: number, h: number, extra = 1.2): number {
-  const p = sampleAt(track, s);
-  const w = p.half + extra;
-  for (const side of [1, -1]) {
-    const x = p.x + p.lx * side * w, z = p.z + p.lz * side * w;
-    candyPost(k, x, p.y, z, h, 0.45, '#e8364a', '#fff8f0', 10);
-    k.add('ball', '#e8364a', x, p.y + h + 0.1, z, 0.55, 0.55, 0.55);
-    k.add('cone', '#2b8a3e', x, p.y + 0.6, z, 0.9, 1.2, 0.9); // a wreath-green base
-    k.add('ring', '#2b8a3e', x - p.tx * 0.5, p.y + h * 0.55, z - p.tz * 0.5, 0.7, 0.7, 0.9, p.yaw); // a wreath on each post
-    gl.add('ball', '#ff4d4d', x - p.tx * 0.55, p.y + h * 0.55 - 0.7, z - p.tz * 0.55, 0.14, 0.14, 0.14);
-  }
-  // the top: a row of striped blocks across the road, bulbs under it
-  const n = Math.ceil((w * 2) / 1.1);
-  for (let i = 0; i < n; i++) {
-    const o = -w + (i + 0.5) * ((w * 2) / n);
-    const lift = Math.sin(((i + 0.5) / n) * Math.PI) * 1.4;
-    k.add('box', i % 2 ? '#e8364a' : '#fff8f0', p.x + p.lx * o, p.y + h + lift, p.z + p.lz * o, 1.15, 0.7, 0.7, p.yaw + Math.PI / 2);
-    gl.add('gem', BULBS[i % BULBS.length], p.x + p.lx * o, p.y + h + lift - 0.5, p.z + p.lz * o, 0.16, 0.2, 0.16);
-    // golden jingle bells hanging under every other block
-    if (i % 2 === 0) { k.add('box', '#5c3a1e', p.x + p.lx * o, p.y + h + lift - 0.7, p.z + p.lz * o, 0.03, 0.5, 0.03); k.add('cone', '#f2c94c', p.x + p.lx * o, p.y + h + lift - 1.05, p.z + p.lz * o, 0.22, 0.3, 0.22); }
-  }
-  return h;
-}
-
-function house(k: Kit, gl: Kit, x: number, z: number, yaw: number, w: number, d: number, h: number, body: string, roof: string, r: () => number, icing = false) {
-  k.add('box', body, x, h / 2, z, w, h, d, yaw);
-  k.add('cone4', roof, x, h + h * 0.35, z, Math.max(w, d) * 0.78, h * 0.7, Math.max(w, d) * 0.78, yaw + Math.PI / 4);
-  // snow on the roof and a chimney
-  k.add('cone4', '#fbfdff', x, h + h * 0.62, z, Math.max(w, d) * 0.36, h * 0.22, Math.max(w, d) * 0.36, yaw + Math.PI / 4);
-  k.local('box', icing ? '#8a4b2a' : '#9c3b30', x, h + h * 0.35, z, yaw, w * 0.25, 0, d * 0.15, 0.6, h * 0.6, 0.6);
-  if (icing) {
-    // gingerbread facade: piped icing along the eaves (scallops), round the corners, gumdrops on the ridge, a candy
-    // cane door frame, a peppermint over the door and frosted, glowing windows with icing crosses
-    k.add('box', '#fff8f0', x, h + 0.06, z, w + 0.25, 0.16, d + 0.25, yaw);
-    const nS = Math.max(4, Math.round(w / 0.55));
-    for (let i = 0; i < nS; i++) k.local('ball', '#fff8f0', x, h - 0.08, z, yaw, -w / 2 + (i + 0.5) * (w / nS), 0, -d / 2 - 0.06, 0.2, 0.16, 0.1);
-    for (const cx of [-w / 2, w / 2]) k.local('box', '#fff8f0', x, h / 2, z, yaw, cx, 0, -d / 2, 0.14, h, 0.14);
-    for (let i = 0; i < 3; i++) k.local('ball', BULBS[(i * 2 + 1) % BULBS.length], x, h + h * 0.62, z, yaw, -w * 0.25 + i * w * 0.25, 0, 0, 0.24, 0.2, 0.24);
-    candyPost(k, x + Math.cos(yaw) * -0.62 - Math.sin(yaw) * (-d / 2 - 0.08), 0, z - Math.sin(yaw) * -0.62 - Math.cos(yaw) * (-d / 2 - 0.08), 2.1, 0.09, '#e8364a', '#fff8f0', 6);
-    candyPost(k, x + Math.cos(yaw) * 0.62 - Math.sin(yaw) * (-d / 2 - 0.08), 0, z - Math.sin(yaw) * 0.62 - Math.cos(yaw) * (-d / 2 - 0.08), 2.1, 0.09, '#e8364a', '#fff8f0', 6);
-    k.local(peppermint(), '', x, 2.45, z, yaw, 0, 0, -d / 2 - 0.08, 0.38, 0.06, 0.38, 0, Math.PI / 2, 0);
-  }
-  // a door and lit windows (warm glow) on the side facing the road
-  k.local('box', icing ? '#e8364a' : '#5c3a1e', x, 0.9, z, yaw, 0, 0, -d / 2 - 0.02, 0.9, 1.8, 0.08);
-  for (const sx of [-w * 0.3, w * 0.3]) {
-    gl.local('box', r() < 0.8 ? '#ffd8a8' : '#ffe066', x, h * 0.62, z, yaw, sx, 0, -d / 2 - 0.03, 0.7, 0.7, 0.05);
-    k.local('box', icing ? '#fff8f0' : '#f1f3f5', x, h * 0.62, z, yaw, sx, 0, -d / 2 - 0.06, 0.08, 0.78, 0.05);
-    k.local('box', icing ? '#fff8f0' : '#f1f3f5', x, h * 0.62, z, yaw, sx, 0, -d / 2 - 0.06, 0.78, 0.08, 0.05);
-    k.local('box', '#fbfdff', x, h * 0.62 - 0.42, z, yaw, sx, 0, -d / 2 - 0.12, 0.9, 0.1, 0.18); // snowy sill
-  }
-}
-
 /** A big tiered Christmas tree (plaza centrepiece): five snowy tiers, a gold garland spiral, baubles, a star. */
 function grandTree(k: Kit, gl: Kit, x: number, z: number, H: number, R: number, low: boolean, r: () => number) {
   k.add('cyl', '#5c3a1e', x, 0.6, z, R * 0.12, 1.2, R * 0.12);
@@ -156,10 +103,91 @@ function garland(gl: Kit, k: Kit, a: [number, number, number], b: [number, numbe
   }
 }
 
-/** A giant lollipop: a striped stick and a peppermint swirl disc facing `yaw`. */
+/**
+ * Owner, 15 Dec 2026 7:03 PM: "The arc from the start and end should be an actual arc. Not a pole with just a sign".
+ * A real round arch over the road: a fat candy-cane tube on a half-ellipse from one kerb to the other, an outer
+ * band of frosting set with gumdrops, a row of bulbs under it, and big lollipops and gumdrops at its feet.
+ * Returns the height of its crown.
+ */
+function roundArch(k: Kit, gl: Kit, s: number, H: number, extra: number, a: string, b: string, frost: string, gate = false): number {
+  const p = sampleAt(track, s);
+  const W = p.half + extra, n = gate ? 22 : 34;
+  const pt = (t: number, w: number, h: number) => [Math.cos(t * Math.PI) * w, Math.sin(t * Math.PI) * h] as const;
+  const bands = gate ? [[W, H, 0.4, 1, [a, b]]] as const : [[W, H, 0.62, 1, [a, b]], [W + 0.95, H + 0.95, 0.42, 2, [frost, frost]]] as const;
+  for (const [w, h, rad, band, cols] of bands) {
+    for (let i = 0; i < n; i++) {
+      const [x0, y0] = pt(i / n, w, h), [x1, y1] = pt((i + 1) / n, w, h);
+      const len = Math.hypot(x1 - x0, y1 - y0), phi = Math.atan2(y1 - y0, x1 - x0);
+      k.local('cyl', cols[Math.floor(i / band) % 2], p.x, p.y, p.z, p.yaw, (x0 + x1) / 2, (y0 + y1) / 2, 0, rad, len + rad * 0.5, rad, 0, 0, phi - Math.PI / 2);
+    }
+  }
+  if (gate) {
+    // a checkpoint gate: bulbs along the tube, a wreath at the crown, gumdrop feet
+    for (let i = 1; i < 12; i++) { const [x, y] = pt(i / 12, W - 0.5, H - 0.5); gl.local('gem', BULBS[i % BULBS.length], p.x, p.y, p.z, p.yaw, x, y, 0, 0.14, 0.18, 0.14); }
+    k.local('ring', '#2b8a3e', p.x, p.y, p.z, p.yaw, 0, H - 0.2, 0.3, 0.75, 0.75, 1.4);
+    k.local('ball', '#c92a2a', p.x, p.y, p.z, p.yaw, 0, H - 0.85, 0.35, 0.22, 0.16, 0.12);
+    for (const sd of [1, -1]) k.local('dome', frost, p.x, p.y, p.z, p.yaw, sd * W, 0, 0, 0.9, 0.8, 0.9);
+    return H;
+  }
+  // gumdrops set in the frosting, bulbs hanging under the tube
+  for (let i = 1; i < 12; i++) {
+    const [x, y] = pt(i / 12, W + 0.95, H + 0.95);
+    k.local('dome', ['#ff6b9a', '#ffd43b', '#7ee0c3', '#b9a4ff', '#ff922b', '#4dabf7'][i % 6], p.x, p.y, p.z, p.yaw, x, y + 0.25, 0, 0.42, 0.5, 0.42);
+  }
+  for (let i = 1; i < 22; i++) {
+    const [x, y] = pt(i / 22, W - 0.75, H - 0.75);
+    gl.local('gem', BULBS[i % BULBS.length], p.x, p.y, p.z, p.yaw, x, y, 0, 0.17, 0.22, 0.17);
+  }
+  // the feet: a big gumdrop base and a giant lollipop beside each
+  for (const sd of [1, -1]) {
+    k.local('dome', frost, p.x, p.y, p.z, p.yaw, sd * (W + 0.4), 0, 0, 1.6, 1.3, 1.6);
+    lollipop(k, p.x + p.lx * sd * (W + 2.6), p.z + p.lz * sd * (W + 2.6), 3.4, 1.2, p.yaw);
+  }
+  return H;
+}
+
 function lollipop(k: Kit, x: number, z: number, h: number, rad: number, yaw: number) {
   k.add('cyl', '#fff8f0', x, h / 2, z, 0.12, h, 0.12);
   k.add(peppermint(), '', x, h + rad * 0.9, z, rad, 0.22, rad, yaw, Math.PI / 2, 0);
+}
+
+const WRAP = ['#e8364a', '#2f9e44', '#4dabf7', '#ae3ec9', '#ffd43b', '#ff8fb8', '#20c997', '#fff8f0'];
+
+/** A giant wrapped present: a soft box, a ribbon both ways round it and a big two-loop bow on top. */
+export function giantGift(k: Kit, x: number, y: number, z: number, w: number, h: number, yaw: number, col: string, rib: string): void {
+  k.add('box', col, x, y + h / 2, z, w, h, w, yaw);
+  k.add('box', rib, x, y + h / 2, z, w * 0.18, h + 0.04, w + 0.04, yaw);
+  k.add('box', rib, x, y + h / 2, z, w + 0.04, h + 0.04, w * 0.18, yaw);
+  for (const sd of [1, -1]) k.local('ball', rib, x, y + h + w * 0.12, z, yaw, sd * w * 0.2, 0, 0, w * 0.24, w * 0.15, w * 0.1, sd * 0.5);
+  k.add('ball', rib, x, y + h + w * 0.1, z, w * 0.1, w * 0.1, w * 0.1);
+}
+
+/**
+ * Owner, 15 Dec 2026 7:03 PM: "The houses ... can be just a giant christmas box, a giant candy cane, a lollipop, etc.
+ * make it slanted so its playful ... more random and a bit lesser". One big sweet or present, leaning a little.
+ */
+function playfulProp(k: Kit, x: number, z: number, yaw: number, r: () => number, size = 1): void {
+  const ax = (r() - 0.5) * 0.5, az = (r() - 0.5) * 0.5;
+  const pick = Math.floor(r() * 5);
+  k.leaning(x, 0, z, ax, az, () => {
+    if (pick <= 1) {
+      const w = (2.4 + r() * 1.6) * size, col = WRAP[Math.floor(r() * WRAP.length)];
+      giantGift(k, x, 0, z, w, w * (0.8 + r() * 0.5), yaw, col, col === '#ffd43b' ? '#e8364a' : r() < 0.5 ? '#ffd43b' : '#fff8f0');
+      if (r() < 0.5) { const w2 = w * 0.55; giantGift(k, x + Math.cos(yaw) * w * 0.15, w * 0.95, z, w2, w2 * 0.9, yaw + 0.5, WRAP[Math.floor(r() * WRAP.length)], '#fff8f0'); }
+    } else if (pick === 2) {
+      const h = (5 + r() * 3) * size, rad = 0.38 * size;
+      candyPost(k, x, 0, z, h, rad, '#e8364a', '#fff8f0', Math.round(h * 1.4));
+      const R = rad * 3.2, n = 9, dx = Math.cos(yaw), dz = -Math.sin(yaw);
+      for (let i = 1; i <= n; i++) { const a = (i / n) * Math.PI; k.add('ball', i % 2 ? '#e8364a' : '#fff8f0', x + dx * R * (1 - Math.cos(a)), h + R * Math.sin(a), z + dz * R * (1 - Math.cos(a)), rad * 1.05, rad * 1.05, rad * 1.05); }
+    } else if (pick === 3) {
+      lollipop(k, x, z, (4 + r() * 2.5) * size, (1.3 + r() * 0.6) * size, yaw);
+    } else {
+      // a fat wrapped sweet lying on the snow
+      const c = WRAP[Math.floor(r() * 6)], sw = (1.2 + r() * 0.5) * size;
+      k.add('ball', c, x, sw * 0.7, z, sw * 1.2, sw * 0.75, sw * 0.75, yaw);
+      for (const sd of [1, -1]) k.add('cone', c, x + Math.cos(yaw) * sd * sw * 1.55, sw * 0.7, z - Math.sin(yaw) * sd * sw * 1.55, sw * 0.55, sw * 0.7, sw * 0.55, yaw, 0, sd * Math.PI / 2);
+    }
+  });
 }
 
 function gifts(k: Kit, x: number, y: number, z: number, n: number, r: () => number) {
@@ -190,23 +218,19 @@ function buildDressing(low: boolean): { lit: THREE.Group; glow: THREE.Mesh; bann
     k.add('cone', '#e8364a', x, p.y + 3.4, z, 0.3, 0.5, 0.3); // a bow on every lamp
   }
 
-  // ---- checkpoint arches (RushScene draws the posts and beam): a row of bulbs under the beam and a wreath on it
+  // ---- checkpoint gates: small round candy arches (decision 069: soft and round, no posts and beams)
   for (const g of track.checkpoints) {
     if (g.index === 0 || g.index === track.checkpoints.length - 1) continue;
     const p = sampleAt(track, g.s);
-    const n = Math.round(p.half * 2);
-    for (let i = 0; i <= n; i++) { const o = -p.half - 0.5 + (i / n) * (p.half * 2 + 1); gl.add('gem', BULBS[(i + g.index) % BULBS.length], p.x + p.lx * o, p.y + 3.75, p.z + p.lz * o, 0.14, 0.18, 0.14); }
-    k.add('ring', '#2b8a3e', p.x - p.tx * 0.3, p.y + 4.15, p.z - p.tz * 0.3, 0.75, 0.75, 1.4, p.yaw);
-    k.add('ball', '#c92a2a', p.x - p.tx * 0.35, p.y + 3.5, p.z - p.tz * 0.35, 0.22, 0.16, 0.12, p.yaw);
-    for (const side of [1, -1]) k.add('cone', '#2b8a3e', p.x + p.lx * side * (p.half + 0.6), p.y + 0.5, p.z + p.lz * side * (p.half + 0.6), 0.75, 1, 0.75);
+    roundArch(k, gl, g.s, Math.min(6.2, p.half + 1.4), 0.7, g.index % 2 ? '#d6336c' : '#2f9e44', '#fff8f0', '#ffe3ec', true);
   }
 
   // ---- 1 · Jingle Bell Plaza
-  candyArch(k, gl, track.startS + 1.5, 6.2, 1.6);
   {
+    const H = roundArch(k, gl, track.startS + 1.5, 8.2, 1.6, '#e8364a', '#fff8f0', '#ffc9de');
     const p = sampleAt(track, track.startS + 1.5);
     const bn = banner('JINGLE RUSH', '#c92a2a', '#fff8f0');
-    bn.scale.set(p.half * 1.5, p.half * 1.5, 1); bn.position.set(p.x, p.y + 6.2 + 2.6, p.z); bn.rotation.y = p.yaw;
+    bn.scale.set(p.half * 0.85, p.half * 0.85, 1); bn.position.set(p.x, p.y + H - 2.9, p.z); bn.rotation.y = p.yaw;
     banners.push(bn);
   }
   const tree = track.props.find((x) => x.id === 'PLAZA_TREE');
@@ -231,37 +255,23 @@ function buildDressing(low: boolean): { lit: THREE.Group; glow: THREE.Mesh; bann
       if (clearOfRoad(x, z, 2)) lollipop(k, x, z, 3.2 + (i % 3) * 0.8, 1.1 + (i % 2) * 0.3, p.yaw + Math.PI / 2);
     }
   }
-  // the village round the plaza: cottages with lit windows, set back from the road
-  for (let s = pz + 10; s < m - 10; s += low ? 26 : 16) {
-    const p = sampleAt(track, s);
-    for (const side of [1, -1]) {
-      const off = side * (p.half + 9 + r() * 10);
-      const x = p.x + p.lx * off, z = p.z + p.lz * off;
-      if (!clearOfRoad(x, z, 6)) continue;
-      house(k, gl, x, z, p.yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2), 5 + r() * 2, 4.5 + r() * 2, 3.4 + r() * 1.4, ['#e9ecef', '#ffe3e3', '#d3f9d8', '#fff3bf'][Math.floor(r() * 4)], '#c92a2a', r);
-      if (r() < 0.5) gifts(k, x + p.lx * -side * 3.5, 0, z + p.lz * -side * 3.5, 3, r);
-    }
+  // round the plaza: a few giant presents and sweets, leaning at play angles (owner 7:03 PM: no houses beside the
+  // course, only in the painted backdrop)
+  for (let s = pz + 14; s < m - 10; s += low ? 40 : 28) {
+    const p = sampleAt(track, s), side = r() < 0.5 ? 1 : -1;
+    const off = side * (p.half + 6 + r() * 9);
+    const x = p.x + p.lx * off, z = p.z + p.lz * off;
+    if (clearOfRoad(x, z, 4)) playfulProp(k, x, z, p.yaw + r() * 1.2, r);
   }
 
   // ---- 2 · Gingerbread Market: gingerbread houses, candy stalls, peppermint signs
   for (let s = m + 4; s < b - 4; s += low ? 20 : 12) {
     const p = sampleAt(track, s);
-    for (const side of [1, -1]) {
-      const stall = p.half + 2.8, far = p.half + 10 + r() * 8;
-      const sx = p.x + p.lx * side * stall, sz = p.z + p.lz * side * stall;
-      if (clearOfRoad(sx, sz, 1.6) && r() < 0.75) {
-        // a candy stall: counter, striped awning, jars of sweets
-        const yaw = p.yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2);
-        k.add('box', '#8b5a2b', sx, 0.55, sz, 2.4, 1.1, 1.2, yaw);
-        for (let i = 0; i < 6; i++) k.local('box', i % 2 ? '#e8364a' : '#fff8f0', sx, 2.4, sz, yaw, -1.25 + (i + 0.5) * (2.5 / 6), 0, 0.1, 2.5 / 6, 0.12, 1.7, 0, 0.25);
-        for (const px of [-1.1, 1.1]) k.local('cyl', '#fff8f0', sx, 1.2, sz, yaw, px, 0, 0.6, 0.06, 2.4, 0.06);
-        for (let i = 0; i < 3; i++) k.local('cyl', ['#f783ac', '#69db7c', '#74c0fc'][i], sx, 1.3, sz, yaw, -0.7 + i * 0.7, 0, -0.2, 0.22, 0.4, 0.22);
-        for (const lx of [-1.0, 1.0]) { k.local('cyl', '#fff8f0', sx, 1.55, sz, yaw, lx, 0, -0.35, 0.03, 0.9, 0.03); k.local(peppermint(), '', sx, 2.05, sz, yaw, lx, 0, -0.35, 0.22, 0.06, 0.22, 0, Math.PI / 2, 0); }
-        for (let i = 0; i < 5; i++) gl.local('ball', BULBS[(i + 2) % BULBS.length], sx, 2.0 - Math.sin(((i + 0.5) / 5) * Math.PI) * 0.18, sz, yaw, -1.0 + i * 0.5, 0, -0.85, 0.08, 0.08, 0.08);
-        gl.local('gem', BULBS[Math.floor(r() * 6)], sx, 2.25, sz, yaw, 0, 0, -0.75, 0.12, 0.16, 0.12);
-      }
-      const hx = p.x + p.lx * side * far, hz = p.z + p.lz * side * far;
-      if (clearOfRoad(hx, hz, 5)) house(k, gl, hx, hz, p.yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2), 4.5 + r() * 2, 4 + r() * 2, 3.6 + r() * 1.5, ['#a0613a', '#b87445', '#c98c58'][Math.floor(r() * 3)], ['#6b3a1f', '#7a4424', '#d6336c'][Math.floor(r() * 3)], r, true);
+    // owner 7:03 PM: the stalls and gingerbread houses are gone; now and then a giant sweet or present, leaning
+    if (r() < (low ? 0.3 : 0.4)) {
+      const side = r() < 0.5 ? 1 : -1, off = side * (p.half + 5 + r() * 8);
+      const x = p.x + p.lx * off, z = p.z + p.lz * off;
+      if (clearOfRoad(x, z, 3.5)) playfulProp(k, x, z, p.yaw + r() * 1.2, r);
     }
     if (Math.floor(s / 12) % 3 === 0) {
       // a big peppermint sign on a post
@@ -467,39 +477,15 @@ function buildDressing(low: boolean): { lit: THREE.Group; glow: THREE.Mesh; bann
       for (let bI = 0; bI < 3; bI++) k.add('box', ['#e8364a', '#4dabf7', '#ffd43b'][(bI + i) % 3], x - p.lx * side * 1.2 + p.tx * (bI - 1) * 0.9, 0.4 + (bI === 1 ? 0.8 : 0), z - p.lz * side * 1.2 + p.tz * (bI - 1) * 0.9, 0.8, 0.8, 0.8, r());
     }
   }
-  // the finish: a giant wrapped present gateway (two gift-box towers, a ribbon across, a big bow), checkered banner
+  // the finish: the same real candy arch in mint and white, a checkered FINISH banner under its crown
   {
+    const H = roundArch(k, gl, track.finishS, 8.6, 2.2, '#2f9e44', '#fff8f0', '#c3fae8');
     const p = sampleAt(track, track.finishS);
-    const w = p.half + 2.2, H = 8.4;
-    for (const side of [1, -1]) {
-      const x = p.x + p.lx * side * w, z = p.z + p.lz * side * w;
-      const col = side > 0 ? '#c92a2a' : '#2b8a3e';
-      k.add('box', col, x, H / 2, z, 2.6, H, 2.6, p.yaw);
-      k.add('box', '#ffd43b', x, H / 2, z, 0.5, H + 0.05, 2.65, p.yaw); // ribbon round the tower
-      k.add('box', '#ffd43b', x, H / 2, z, 2.65, H + 0.05, 0.5, p.yaw);
-      for (let i = 0; i < 6; i++) gl.add('ball', BULBS[(i + (side > 0 ? 0 : 3)) % 6], x - p.tx * 1.35, 1 + i * 1.3, z - p.tz * 1.35, 0.14, 0.14, 0.14);
-    }
-    // the ribbon over the road and the bow
-    k.add('box', '#ffd43b', p.x, H + 0.4, p.z, (w + 1.3) * 2, 0.8, 0.9, p.yaw + Math.PI / 2);
-    for (const side of [1, -1]) k.add('ball', '#ffd43b', p.x + p.lx * side * 1.2, H + 1.6, p.z + p.lz * side * 1.2, 1.4, 0.9, 0.45, p.yaw + side * 0.5);
-    k.add('ball', '#f59f00', p.x, H + 1.3, p.z, 0.6, 0.6, 0.6);
-    for (const side of [1, -1]) k.add('box', '#ffd43b', p.x + p.lx * side * 0.7, H - 0.6, p.z + p.lz * side * 0.7, 0.5, 2.0, 0.12, p.yaw, 0, side * 0.35);
-    // chasing bulbs along the ribbon
-    const n = 22;
-    for (let i = 0; i <= n; i++) { const o = -w - 1 + (i / n) * (w + 1) * 2; gl.add('gem', i % 2 ? '#fff3bf' : '#ffd43b', p.x + p.lx * o - p.tx * 0.5, H - 0.05, p.z + p.lz * o - p.tz * 0.5, 0.15, 0.2, 0.15); }
     const bn = banner('FINISH', '#1b1b1f', '#fff8f0');
-    bn.scale.set(p.half * 1.3, p.half * 1.3, 1); bn.position.set(p.x, H - 1.6, p.z); bn.rotation.y = p.yaw;
+    bn.scale.set(p.half * 0.85, p.half * 0.85, 1); bn.position.set(p.x, p.y + H - 2.9, p.z); bn.rotation.y = p.yaw;
     banners.push(bn);
   }
-  // the factory building at the end of the road, beside the plaza
-  {
-    const e = sampleAt(track, track.length - 2);
-    const x = e.x - e.tx * 4, z = e.z - e.tz * 4;
-    k.local('box', '#b23a48', x, 0, z, e.yaw, 0, 7, -14, 40, 14, 20);
-    k.local('cone4', '#f7f3ee', x, 0, z, e.yaw, 0, 16.5, -14, 28, 5, 14, Math.PI / 4);
-    candyPost(k, x - e.lx * 16, 14, z - e.lz * 16, 6, 0.9, '#c0c4ca', '#868e96', 4);
-    for (let i = 0; i < 8; i++) gl.local('box', '#ffd8a8', x, 0, z, e.yaw, -15 + i * 4.3, 9, -3.9, 2, 2.4, 0.1);
-  }
+  // (decision 069: the old factory block at the end of the road is gone: no buildings beside the course)
   const shapes = k.count + gl.count;
   const litMesh = k.build('RUSH_DRESSING', kitLit()), glow = gl.build('RUSH_DRESSING_LIGHTS', kitGlow());
   const triangles = Math.round((litMesh.geometry.attributes.position.count + glow.geometry.attributes.position.count) / 3);

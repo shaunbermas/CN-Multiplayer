@@ -11,7 +11,8 @@ import * as THREE from 'three';
 import { RUSH, projectOnTrack, rng, sampleAt, type Prop } from '@cn-trials/shared';
 import type { TrialRoom } from '../../net.ts';
 import { rushTrack as track } from './rushClient.ts';
-import { RushDressing } from './RushDressing.tsx';
+import { RushDressing, giantGift } from './RushDressing.tsx';
+import { Kit, kitLit } from './rushKit.ts';
 import { RushLive } from './RushLive.tsx';
 import { RushArt, RushMatte, RushSky, rushArtStatus, rushTexture } from './RushArt.tsx';
 import asphaltUrl from '../../../../../blender/exports/stage03/T03_Asphalt.webp?url';
@@ -156,9 +157,10 @@ function Road() {
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.computeVertexNormals();
+    // dry candy roads: a satin finish, no wet glare (owner 7:03 PM: "this is not a wet surface")
     const mats = [
-      ...TEX_URLS.map((u, k) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: k === 4 ? 0.4 : k === 3 ? 0.55 : 0.3, metalness: k === 4 ? 0.2 : 0.02, side: THREE.DoubleSide, map: rushTexture(u, `road texture ${k}`) })),
-      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, side: THREE.DoubleSide, map: detailTexture('road') }),
+      ...TEX_URLS.map((u, k) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: [0.72, 0.62, 0.6, 0.7, 0.42][k], metalness: k === 4 ? 0.2 : 0.02, side: THREE.DoubleSide, map: rushTexture(u, `road texture ${k}`) })),
+      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, side: THREE.DoubleSide, map: detailTexture('road') }),
       new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, map: rushTexture(snowUrl, 'skirt snow'), color: '#d8e8f8' }),
     ];
     const m = new THREE.Mesh(g, mats);
@@ -255,25 +257,6 @@ function Pillars() {
   return <primitive object={mesh} />;
 }
 
-/** Checkpoint arches: two posts and a banner over the road at every gate; the finish arch is checkered and taller. */
-function Arches() {
-  const posts = useMemo(() => {
-    const out: { m: THREE.Matrix4; c: string }[] = [];
-    for (const g of track.checkpoints) {
-      if (g.index === 0 || g.index === track.checkpoints.length - 1) continue; // the start and finish arches are candy canes (RushDressing)
-      const p = sampleAt(track, g.s);
-      const last = g.index === track.checkpoints.length - 1, first = g.index === 0;
-      const h = last || first ? 6 : 4.6;
-      const col = last ? '#1b1b1f' : first ? '#2f9e44' : '#2b8a3e';
-      for (const side of [1, -1]) out.push({ m: M(p.x + p.lx * side * (p.half + 0.6), p.y + h / 2, p.z + p.lz * side * (p.half + 0.6), 0.5, h, 0.5, p.yaw), c: col });
-      out.push({ m: M(p.x, p.y + h - 0.45, p.z, (p.half + 1.1) * 2, last || first ? 1.2 : 0.7, 0.35, p.yaw), c: last ? '#f8f8f8' : first ? '#f3c623' : '#d6336c' });
-    }
-    return out;
-  }, []);
-  const mesh = useInstances('RUSH_ARCHES', () => new THREE.BoxGeometry(1, 1, 1), () => new THREE.MeshStandardMaterial({ roughness: 0.3, emissive: '#221111', emissiveIntensity: 0.2 }), posts);
-  return <primitive object={mesh} />;
-}
-
 /** Layout props that collide (stall islands, snowmen, ice rocks, the plaza tree), drawn by kind. */
 function Props() {
   const byKind = useMemo(() => {
@@ -283,17 +266,28 @@ function Props() {
     return k;
   }, []);
   const yAt = (p: Prop) => sampleAt(track, projectOnTrack(track, p.x, p.z).s).y;
-  const stalls = useInstances('RUSH_PROP_STALLS', () => new THREE.BoxGeometry(1, 1, 1), () => new THREE.MeshStandardMaterial({ color: '#8b5a2b', roughness: 0.4 }),
-    byKind.stall.map((p) => ({ m: M(p.x, yAt(p) + 1.2, p.z, p.r * 1.6, 2.4, p.r * 1.6) })));
-  const roofs = useInstances('RUSH_PROP_ROOFS', () => new THREE.ConeGeometry(1, 1, 4), () => new THREE.MeshStandardMaterial({ color: '#f5f0ea', roughness: 0.7 }),
-    byKind.stall.map((p) => ({ m: M(p.x, yAt(p) + 3.0, p.z, p.r * 1.35, 1.3, p.r * 1.35, Math.PI / 4) })));
+  // owner 7:03 PM: "Instead of house being an obstacle, make it a large gift box": each stall island is a giant
+  // wrapped present (same collision circle), set down a little crooked
+  const stalls = useMemo(() => {
+    const k = new Kit({ ao: true, soft: true }), r = rng(0x9f7);
+    const cols = [['#e8364a', '#ffd43b'], ['#2f9e44', '#fff8f0'], ['#4dabf7', '#ff8fb8'], ['#ae3ec9', '#ffd43b']];
+    byKind.stall.forEach((p, i) => {
+      const y = yAt(p), w = p.r * 1.75, h = 2.3 + r() * 0.7, [c, rib] = cols[i % cols.length];
+      k.leaning(p.x, y, p.z, (r() - 0.5) * 0.14, (r() - 0.5) * 0.14, () => {
+        giantGift(k, p.x, y, p.z, w, h, r() * 1.5, c, rib);
+        if (r() < 0.6) giantGift(k, p.x + (r() - 0.5) * 0.6, y + h, p.z + (r() - 0.5) * 0.6, w * 0.55, w * 0.45, r() * 1.5, cols[(i + 1) % cols.length][0], '#fff8f0');
+      });
+    });
+    return k.build('RUSH_PROP_GIFTS', kitLit());
+  }, [byKind]);
+  useEffect(() => () => { stalls.geometry.dispose(); (stalls.material as THREE.Material).dispose(); }, [stalls]);
   const snow = useInstances('RUSH_PROP_SNOWMEN', () => new THREE.SphereGeometry(1, 12, 10), () => new THREE.MeshStandardMaterial({ color: '#fbfdff', roughness: 0.9 }),
     byKind.snowman.flatMap((p) => [{ m: M(p.x, 0.9, p.z, p.r, p.r * 0.95, p.r) }, { m: M(p.x, 2.15, p.z, p.r * 0.65, p.r * 0.65, p.r * 0.65) }]));
   const rocks = useInstances('RUSH_PROP_ROCKS', () => new THREE.DodecahedronGeometry(1, 0), () => new THREE.MeshStandardMaterial({ color: '#a9cbe0', roughness: 0.3, metalness: 0.1 }),
     byKind.rock.map((p) => ({ m: M(p.x, 0.6, p.z, p.r, p.r * 0.7, p.r) })));
   const trees = useInstances('RUSH_PROP_TREES', () => new THREE.ConeGeometry(1, 1, 10), () => new THREE.MeshStandardMaterial({ color: '#1f6b3a', roughness: 0.8 }),
     byKind.tree.filter((p) => p.id !== 'PLAZA_TREE').map((p) => ({ m: M(p.x, yAt(p) + 3.2, p.z, p.r * 1.6, 6.4, p.r * 1.6) }))); // the plaza tree is RushDressing's grand tree
-  return <>{[stalls, roofs, snow, rocks, trees].map((m) => <primitive key={m.name} object={m} />)}</>;
+  return <>{[stalls, snow, rocks, trees].map((m) => <primitive key={m.name} object={m} />)}</>;
 }
 
 /** Ground: painted snow everywhere, the canyon floor under the cliff jump, the frozen lake (painted ice). */
@@ -344,7 +338,6 @@ export function RushScene({ room }: { room: TrialRoom }) {
       <Road />
       <Barriers />
       <Pillars />
-      <Arches />
       <Props />
       <RushDressing />
       <RushArt />

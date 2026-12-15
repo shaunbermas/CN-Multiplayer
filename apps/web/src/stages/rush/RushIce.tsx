@@ -2,19 +2,22 @@
 // ice ... Make it more realistic crack of ice like an actual game logic effect. Check the ice effect you did on stage 1.
 // I want that kind of ice. Maybe after falling, they float and freeze similar to stage 1 then de-freeze after 2 seconds").
 //
-// The room decides everything (RUSH.thinIce, rush.ts): how cracked each patch is, when it breaks open and who sinks.
+// 7:03 PM: "When one player enters this ice obstacle, when he's done passing through, the ice behind him should start
+// to fall slowly so other players will fall. So only 1 player will be able to pass this".
+//
+// The room decides everything (RUSH.thinIce, rush.ts): who crosses first, how far the ice has fallen in and who sinks.
 // This file draws it, in three draw calls for all the patches:
 //   - slabs: each patch is a sheet of faceted ice plates in the Stage 01 ice style (glassy blue, flat facets, a bright
-//     cold rim), cut along jagged lines. When the patch breaks the plates split apart, tip and bob in the water, and
-//     slide back together when it freezes over.
-//   - cracks: the same jagged lines (plus hairline branches) spread out from the middle of the patch as it cracks: a
-//     white fracture with a dark shadow, so they read on pale and on blue ice.
-//   - water: dark icy water under the plates, seen through the gaps once the patch is broken.
+//     cold rim), cut along jagged lines. Behind the first kart the plates tip, sink and slide under one by one from
+//     the near end, and rise back together when the hole freezes over.
+//   - cracks: the same jagged lines (plus hairline branches) run along the patch with the first kart: a white
+//     fracture with a dark shadow, so they read on pale and on blue ice.
+//   - water: dark icy water under the plates, shown where the ice has fallen in.
 // The sunk karts float frozen in the Stage 01 ice block (game/ice.ts, drawn by Scene.tsx; poses in KartFleet.tsx).
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { sampleAt } from '@cn-trials/shared';
+import { RUSH, sampleAt } from '@cn-trials/shared';
 import type { TrialRoom } from '../../net.ts';
 import { rushTrack as track } from './rushClient.ts';
 import { rushSound } from './rushAudio.ts';
@@ -112,15 +115,15 @@ function buildIce() {
   const r = rand(4242);
   let plates = 0;
   cuts.forEach((cut, zi) => {
-    const zc = world(cut.centre[0], cut.centre[1]);
     for (const poly of cut.plates) {
       plates++;
       const W = poly.map(([u, v]) => world(u, v));
       const cx = W.reduce((a, p) => a + p[0], 0) / W.length, cz = W.reduce((a, p) => a + p[2], 0) / W.length, cy = W.reduce((a, p) => a + p[1], 0) / W.length;
       const pr = [r(), r(), r()];
-      // plates near the middle of the patch drift out more when it breaks
-      const out = Math.hypot(cx - zc[0], cz - zc[2]);
-      const push = (p: number[]) => { pos.push(p[0], p[1], p[2]); piv.push(cx, cy + SLAB_TOP, cz); rnd.push(pr[0], pr[1], pr[2]); zone.push(zi + Math.min(0.99, out / 40)); };
+      // where the plate sits along the patch (0 = near end): the ice falls in from the near end behind the first kart
+      const uc = poly.reduce((a, p) => a + p[0], 0) / poly.length;
+      const along = Math.max(0, Math.min(0.99, (uc - cut.z.s0) / (cut.z.s1 - cut.z.s0)));
+      const push = (p: number[]) => { pos.push(p[0], p[1], p[2]); piv.push(cx, cy + SLAB_TOP, cz); rnd.push(pr[0], pr[1], pr[2]); zone.push(zi + along); };
       // shrink each plate a hair so neighbours never z-fight, and bevel the top edge down a little (soft, glassy)
       const inset = (p: number[], k: number) => [cx + (p[0] - cx) * k, p[1], cz + (p[2] - cz) * k];
       for (let k = 0; k < W.length; k++) {
@@ -156,7 +159,8 @@ function buildIce() {
         const A = world(u0, v0), B = world(u1, v1);
         const dx = B[0] - A[0], dz = B[2] - A[2], len = Math.hypot(dx, dz) || 1;
         const nx = -dz / len, nz = dx / len;
-        const ord = (u: number, v: number) => Math.min(1, Math.hypot(u - cut.centre[0], (v - cut.centre[1]) * 1.4) / cut.span);
+        // the crack front runs along the patch with the first kart (plus a little wobble across)
+        const ord = (u: number, v: number) => Math.max(0, Math.min(1, (u - cut.z.s0) / (cut.z.s1 - cut.z.s0) + Math.abs(v - cut.centre[1]) * 0.006));
         const oA = ord(u0, v0), oB = ord(u1, v1);
         for (const [w, core, lift] of [[0.2, 0, 0.004], [0.06, 1, 0.008]] as const) {
           const q = (P: number[], s: number) => [P[0] + nx * w * s, P[1] + SLAB_TOP + 0.04 + lift, P[2] + nz * w * s];
@@ -182,7 +186,7 @@ function buildIce() {
       const t = Math.min(z.s1, s + 2);
       const P = [world(s, cut.v1 + 0.2), world(s, cut.v0 - 0.2), world(t, cut.v0 - 0.2), world(s, cut.v1 + 0.2), world(t, cut.v0 - 0.2), world(t, cut.v1 + 0.2)];
       const UVs = [[s, cut.v1], [s, cut.v0], [t, cut.v0], [s, cut.v1], [t, cut.v0], [t, cut.v1]];
-      P.forEach((p, k) => { wp.push(p[0], p[1] + WATER_Y, p[2]); wuv.push(UVs[k][0], UVs[k][1]); wz.push(zi); });
+      P.forEach((p, k) => { wp.push(p[0], p[1] + WATER_Y, p[2]); wuv.push(UVs[k][0], UVs[k][1]); wz.push(zi + Math.min(0.999, (UVs[k][0] - z.s0) / (z.s1 - z.s0))); });
     }
   });
   const waterGeo = new THREE.BufferGeometry();
@@ -220,10 +224,12 @@ function slabMaterial(u: { uBreak: { value: number[] }; uTime: { value: number }
         varying float vDepth;`)
       .replace('#include <beginnormal_vertex>', `
         int zi = int(floor(aZone));
-        float brk = 0.0;
-        for (int i = 0; i < ${N}; i++) if (i == zi) brk = uBreak[i];
-        float outer = fract(aZone);
-        float ang = brk * (0.06 + 0.2 * aRnd.x) * (aRnd.y > 0.5 ? 1.0 : -1.0) + brk * sin(uTime * 1.7 + aRnd.z * 6.28) * 0.05;
+        float fall = 0.0;
+        for (int i = 0; i < ${N}; i++) if (i == zi) fall = uBreak[i];
+        // this plate goes once the collapse front has passed it, slowly: it tips, sinks and slides under
+        float brk = clamp((fall - fract(aZone)) / 0.22, 0.0, 1.0);
+        brk = brk * brk * (3.0 - 2.0 * brk);
+        float ang = brk * (0.12 + 0.35 * aRnd.x) * (aRnd.y > 0.5 ? 1.0 : -1.0) + brk * sin(uTime * 1.7 + aRnd.z * 6.28) * 0.04;
         float th = aRnd.z * 6.2832;
         vec3 kAx = vec3(cos(th), 0.0, sin(th));
         float ca = cos(ang), sa = sin(ang);
@@ -233,7 +239,7 @@ function slabMaterial(u: { uBreak: { value: number[] }; uTime: { value: number }
         rel.xz *= 1.0 - brk * (0.14 + 0.08 * aRnd.y);
         vec3 transformed = rel * ca + cross(kAx, rel) * sa + kAx * dot(kAx, rel) * (1.0 - ca);
         transformed += aPiv;
-        transformed.y += brk * (-0.035 - 0.02 * aRnd.x + sin(uTime * 1.9 + aRnd.x * 6.28) * 0.015);
+        transformed.y += brk * (-0.45 - 0.25 * aRnd.x) + brk * sin(uTime * 1.9 + aRnd.x * 6.28) * 0.02;
         vDepth = clamp((aPiv.y - position.y) / ${SLAB_DEPTH.toFixed(2)}, 0.0, 1.0);`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vDepth;')
@@ -243,7 +249,7 @@ function slabMaterial(u: { uBreak: { value: number[] }; uTime: { value: number }
         // the plate's broken sides go deep blue towards the water
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.18, 0.45, 0.72), vDepth * 0.8);`);
   };
-  m.customProgramCacheKey = () => 'cn-rush-ice-v1';
+  m.customProgramCacheKey = () => 'cn-rush-ice-v2';
   return m;
 }
 
@@ -268,7 +274,7 @@ export function RushIce({ room }: { room: TrialRoom }) {
           for (int i = 0; i < ${N}; i++) if (i == zi) { lv = uLevel[i]; br = uBreak[i]; fl = uFlash[i]; }
           // grows out from the middle: a line shows once the crack front (lv) has passed it
           float front = lv * 1.25 - 0.08;
-          float show = smoothstep(front, front - 0.06, vOrder) * (1.0 - smoothstep(0.0, 0.3, br));
+          float show = smoothstep(front, front - 0.06, vOrder) * smoothstep(br - 0.02, br + 0.06, vOrder);
           if (show < 0.01) discard;
           float edge = 1.0 - abs(vAcross);
           vec3 col = vCore > 0.5 ? mix(vec3(0.85, 0.96, 1.0), vec3(1.0), fl) : vec3(0.05, 0.18, 0.36);
@@ -285,10 +291,11 @@ export function RushIce({ room }: { room: TrialRoom }) {
         void main(){ vUv = uv; vZone = aZone; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: `uniform float uBreak[${N}]; uniform float uTime; varying vec2 vUv; varying float vZone; varying vec3 vW;
         void main(){
-          int zi = int(floor(vZone + 0.5));
+          int zi = int(floor(vZone));
           float br = 0.0;
           for (int i = 0; i < ${N}; i++) if (i == zi) br = uBreak[i];
-          if (br < 0.01) discard;
+          float wet = smoothstep(fract(vZone) - 0.02, fract(vZone) + 0.04, br);
+          if (wet < 0.01) discard;
           // dark icy water: slow swell, bright glints on the ripples
           float w1 = sin(vUv.x * 1.3 + uTime * 1.4 + sin(vUv.y * 0.9 + uTime * 0.7) * 1.6);
           float w2 = sin(vUv.y * 2.1 - uTime * 1.1 + vUv.x * 0.6);
@@ -296,7 +303,7 @@ export function RushIce({ room }: { room: TrialRoom }) {
           vec3 deep = vec3(0.01, 0.05, 0.13), shallow = vec3(0.03, 0.18, 0.33);
           vec3 col = mix(deep, shallow, 0.5 + 0.5 * rip);
           col += vec3(0.7, 0.9, 1.0) * pow(max(0.0, rip), 8.0) * 0.5;
-          gl_FragColor = vec4(col, 0.94 * smoothstep(0.0, 0.25, br));
+          gl_FragColor = vec4(col, 0.94 * wet);
           #include <colorspace_fragment>
         }`,
     }));
@@ -326,29 +333,32 @@ export function RushIce({ room }: { room: TrialRoom }) {
       }
     }
     ice.shown.forEach((sh, i) => {
-      const v = typeof forced === 'number' ? forced : pub[i] ?? 0;
+      const z = track.ice[i], len = z.s1 - z.s0;
+      // room value: 0 whole, 0..1 the first kart's way across (the ice falls in trailM behind it), 2..3 collapsing
+      // (2 + how much has fallen). Review shots: window.__cnCrack (exactly 2 = all fallen).
+      const v = typeof forced === 'number' ? (forced === 2 ? 3 : forced) : pub[i] ?? 0;
       const open = v >= 2;
       const lvT = open ? 1 : Math.max(0, Math.min(1, v));
-      // cracks creep towards the room's level (it moves in steps of the snapshots); a creak as they grow
+      const fallT = open ? Math.min(1, v - 2) : Math.max(0, lvT - RUSH.thinIce.trailM / len);
+      // cracks run along with the first kart (the room moves in snapshot steps); a creak as they grow
       const before = sh.lv;
-      sh.lv += (lvT - sh.lv) * Math.min(1, dt * 5);
-      if (sh.lv > before + 0.002 && !open && sh.lv > 0.05 && ice.uTime.value - sh.lastCreak > 0.55) {
+      sh.lv = lvT < sh.lv - 0.3 ? lvT : sh.lv + (lvT - sh.lv) * Math.min(1, dt * 6);
+      if (sh.lv > before + 0.002 && sh.lv > 0.03 && ice.uTime.value - sh.lastCreak > 0.45) {
         sh.lastCreak = ice.uTime.value;
-        const z = track.ice[i], mid = sampleAt(track, (z.s0 + z.s1) / 2);
+        const mid = sampleAt(track, z.s0 + len * sh.lv);
         const d = Math.hypot(mid.x - camera.position.x, mid.z - camera.position.z);
         if (d < 80) rushSound.iceCrack(d < 35);
       }
-      // breaks open fast (0.35 s), freezes over slower
-      sh.br = open ? Math.min(1, sh.br + dt / 0.35) : Math.max(0, sh.br - dt / 1.2);
-      const eased = open ? 1 - Math.pow(1 - sh.br, 3) : sh.br * sh.br * (3 - 2 * sh.br);
-      ice.uBreak.value[i] = eased;
+      // the fallen part follows the room; freezing over closes it again over about a second
+      sh.br = fallT >= sh.br ? sh.br + (fallT - sh.br) * Math.min(1, dt * 6) : Math.max(fallT, sh.br - dt / 1.2);
+      ice.uBreak.value[i] = sh.br;
       ice.uLevel.value[i] = sh.lv;
-      ice.uFlash.value[i] = lvT > 0.25 && !open && lvT > sh.lv - 0.05 && v > 0 && v < 1 ? 0.5 + 0.5 * Math.sin(ice.uTime.value * 18) : 0;
+      ice.uFlash.value[i] = v > 0 && v < 1 ? 0.5 + 0.5 * Math.sin(ice.uTime.value * 18) : 0;
       sh.open = open;
     });
     rushIce.levels = ice.shown.map((s) => Math.round(s.lv * 100) / 100);
     rushIce.broken = ice.shown.map((s) => Math.round(s.br * 100) / 100);
-    ice.cracks.visible = ice.shown.some((s) => s.lv > 0.01 && s.br < 0.3);
+    ice.cracks.visible = ice.shown.some((s) => s.lv > 0.01 && s.br < 0.98);
     ice.water.visible = ice.shown.some((s) => s.br > 0.01);
   });
 

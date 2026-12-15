@@ -250,7 +250,7 @@ export function KartFleet({ room }: { room: TrialRoom }) {
 }
 
 /** Per-kart presentation state kept between frames (heading smoothing, falls, wobbles). */
-const live = new Map<string, { yaw: number; fallAt: number; flipAt: number; sinkAt: number; wobbleUntil: number; spin: number; steer: number; lastX: number; lastZ: number; feedN: number; finishAt: number; rewindAt: number }>();
+const live = new Map<string, { yaw: number; fallAt: number; flipAt: number; sinkAt: number; wobbleUntil: number; spin: number; steer: number; lastX: number; lastZ: number; feedN: number; finishAt: number; rewindAt: number; offX: number; offZ: number; animDt: number; animN: number }>();
 /** The finish celebration: a hop with a full turn of the kart (seconds), then the driver keeps cheering a while. */
 const CELEBRATE_S = 1.1, CHEER_S = 6;
 
@@ -264,7 +264,7 @@ export function driveKartContestant(args: {
   const { id, room, local, group: g, inst, dt, camera } = args;
   const p = room.players.get(id)!;
   let st = live.get(id);
-  if (!st) { st = { yaw: p.yaw, fallAt: -1, flipAt: -1, sinkAt: -1, wobbleUntil: 0, spin: 0, steer: 0, lastX: p.x, lastZ: p.z, feedN: 0, finishAt: -1e9, rewindAt: -1e9 }; live.set(id, st); }
+  if (!st) { st = { yaw: p.yaw, fallAt: -1, flipAt: -1, sinkAt: -1, wobbleUntil: 0, spin: 0, steer: 0, lastX: p.x, lastZ: p.z, feedN: 0, finishAt: -1e9, rewindAt: -1e9, offX: 0, offZ: 0, animDt: 0, animN: 0 }; live.set(id, st); }
   const now = performance.now() / 1000;
   // bumps on this kart (from the room's feed): a wobble
   for (let k = room.rushFeed.length - 1; k >= 0; k--) {
@@ -284,9 +284,10 @@ export function driveKartContestant(args: {
   } else {
     const sm = room.sample(id);
     const tx = sm ? sm.x : p.x, tz = sm ? sm.z : p.z;
-    if (Math.hypot(tx - g.position.x, tz - g.position.z) > 6) { g.position.x = tx; g.position.z = tz; st.yaw = p.yaw; }
+    const bx = g.position.x - st.offX, bz = g.position.z - st.offZ; // without last frame's fall drift
     const kk = 1 - Math.exp(-dt * 30);
-    x = g.position.x + (tx - g.position.x) * kk; z = g.position.z + (tz - g.position.z) * kk;
+    if (Math.hypot(tx - bx, tz - bz) > 6) { x = tx; z = tz; st.yaw = p.yaw; }
+    else { x = bx + (tx - bx) * kk; z = bz + (tz - bz) * kk; }
     let dy = p.yaw - st.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
     const turn = dy * (1 - Math.exp(-dt * 12));
     st.yaw += turn;
@@ -326,6 +327,15 @@ export function driveKartContestant(args: {
   if (!falling) st.fallAt = -1;
   const ft = st.fallAt >= 0 ? (local ? lk.fallT : now - st.fallAt) : 0;
   const drop = Math.min(9, 0.5 * 9.8 * ft * ft);
+  if (falling) {
+    // decision 069 (owner 7:03 PM: "when I stopped, or last on the track, I just pass through the ramp and go inside it
+    // or below the ramp"): a slow kart that drops off the cliff kicker's lip (or a deck gap) still rolls on over the
+    // edge before it drops, so it never sinks straight down through the ramp under it
+    const slow = local ? Math.max(0, 4 - Math.hypot(lk.k.vx, lk.k.vz)) : 4;
+    const t = Math.min(ft, 0.45);
+    st.offX = -Math.sin(yaw) * slow * t; st.offZ = -Math.cos(yaw) * slow * t;
+  } else { st.offX = 0; st.offZ = 0; }
+  x += st.offX; z += st.offZ;
   const ground = groundAt(id, x, z);
   const moved = Math.hypot(x - st.lastX, z - st.lastZ);
   st.lastX = x; st.lastZ = z;
@@ -347,7 +357,14 @@ export function driveKartContestant(args: {
     inst.root.position.set(0, SEAT.y, SEAT.z);
     // the race winner cheers on through the results; everyone else for a few seconds after their finish
     const winner = room.round.rush?.fin[0] === id && room.round.phase === 'results';
-    inst.update(dt, { speed: 0, status: p.status === 'captured' || p.status === 'spotted' ? 'active' : p.status, greenActive: false, down: 0, seated: true, steer,
+    // decision 069 (owner: "Same optimization as stage 1 and 2"): like the Stage 01 / 02 crowd, drivers far from the
+    // camera animate every 2nd or 3rd frame with the skipped time added in; you and the karts near you every frame
+    const dCam = camera.position.distanceTo(g.position);
+    const every = local || dCam < 22 ? 1 : dCam < 50 ? 2 : 3;
+    st.animDt += dt;
+    if (++st.animN % every !== 0 && !flipping && !knocked) return dCam;
+    const adt = st.animDt; st.animDt = 0;
+    inst.update(adt, { speed: 0, status: p.status === 'captured' || p.status === 'spotted' ? 'active' : p.status, greenActive: false, down: 0, seated: true, steer,
       jolt: Math.max(0, Math.min(1, (st.wobbleUntil - now) / 0.8)) + (knocked || flipping ? 1 : 0), recover: Math.max(0, 1 - (now - st.rewindAt) / 1.2),
       cheer: winner || (p.status === 'finished' && now - st.finishAt < CHEER_S) });
     inst.material.color.setRGB(1, 1, 1);

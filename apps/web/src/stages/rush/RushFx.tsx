@@ -7,7 +7,7 @@
 // One CPU particle pool per blend mode (two draw calls for every particle in the stage): soft round puffs and
 // four-point sparkles from a small generated sprite sheet, each particle with its own colour, size over life, fade,
 // gravity and drag. Emitters:
-//   - wheels: wet slush splashes on the plaza and factory roads, gingerbread crumbs and dust on the market cobbles,
+//   - wheels: icing-sugar dust and sprinkles on the dry plaza and factory candy roads (no wet effects: owner 7:03 PM), gingerbread crumbs and dust on the market cobbles,
 //     snow spray on snow roads and the bridge, ice glints and mist on ice
 //   - boost (Space / Shift) and Peppermint Turbo: candy flames and sparkles from the exhausts
 //   - power-ups: a burst of sparkles in the item's colour when used; Float and Shield shimmer while on
@@ -134,12 +134,12 @@ class Pool {
 }
 
 // ------------------------------------------------------------------------------------------------ surfaces
-type Surface = 'wet' | 'dirt' | 'snow' | 'ice' | 'none';
+type Surface = 'sugar' | 'dirt' | 'snow' | 'ice' | 'none';
 function surfaceAt(s: number, lat: number): Surface {
   for (const z of track.ice) if (s >= z.s0 && s <= z.s1 && lat >= z.lat0 && lat <= z.lat1) return 'ice';
   const key = sectionAt(track, s).key;
   switch (key) {
-    case 'plaza': case 'factory': return 'wet';
+    case 'plaza': case 'factory': return 'sugar'; // dry candy road (owner 7:03 PM: "this is not a wet surface")
     case 'market': return 'dirt';
     case 'lake': case 'pursuit': case 'bridge': return 'snow';
     default: return 'none';
@@ -156,16 +156,12 @@ export function RushFx({ room }: { room: TrialRoom }) {
   const { camera } = useThree();
   const fx = useMemo(() => {
     const sheet = spriteSheet();
-    const add = new Pool(low ? 600 : 1400, true, sheet, 'RUSH_FX_GLOW');
-    const alpha = new Pool(low ? 700 : 1600, false, sheet, 'RUSH_FX_PUFFS');
-    // water ripples on wet road behind the wheels (like the puddle splashes in Stages 01 and 02): additive rings
-    const ripples = new THREE.InstancedMesh(new THREE.RingGeometry(0.78, 1, 24).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.38, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }), 64);
-    ripples.name = 'RUSH_FX_RIPPLES'; ripples.frustumCulled = false; ripples.count = 0;
-    ripples.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(64 * 3), 3);
-    return { add, alpha, sheet, ripples, rip: [] as { x: number; y: number; z: number; t: number }[] };
+    // decision 069 optimisation: smaller pools (overdraw is what costs on integrated GPUs)
+    const add = new Pool(low ? 380 : 950, true, sheet, 'RUSH_FX_GLOW');
+    const alpha = new Pool(low ? 420 : 1050, false, sheet, 'RUSH_FX_PUFFS');
+    return { add, alpha, sheet };
   }, [low]);
-  useEffect(() => () => { fx.add.dispose(); fx.alpha.dispose(); fx.sheet.dispose(); fx.ripples.geometry.dispose(); (fx.ripples.material as THREE.Material).dispose(); }, [fx]);
+  useEffect(() => () => { fx.add.dispose(); fx.alpha.dispose(); fx.sheet.dispose(); }, [fx]);
 
   const acc = useRef(new Map<string, number>());
   const feedSeen = useRef(0);
@@ -185,10 +181,10 @@ export function RushFx({ room }: { room: TrialRoom }) {
     for (const [id, pose] of kartPoses) {
       if (!pose.visible || !room.players.has(id)) continue;
       const dCam = Math.hypot(pose.x - cam.position.x, pose.z - cam.position.z);
+      if (dCam > 70) continue;
       const g = groundAt(`fx:${id}`, pose.x, pose.z);
-      if (dCam > 90) continue;
       e.set(pose.pitch, pose.yaw, pose.roll, 'YXZ'); q.setFromEuler(e);
-      const near = dCam < 35 ? 1 : 0.5;
+      const near = dCam < 30 ? 1 : 0.35;
       const flipping = !!r?.flip?.includes(id) || (id === room.id && localKart.flipT >= 0);
       const fxs = r?.fx?.[id] ?? '';
       // backwards (the kart's +Z), for sprays and exhaust
@@ -207,10 +203,9 @@ export function RushFx({ room }: { room: TrialRoom }) {
           const out = side * 0.9 + (Math.random() - 0.5) * 1.2, back = 1.2 + sp * 0.12 + Math.random() * 1.5;
           const sx = Math.cos(pose.yaw) * out + bx * back, sz = -Math.sin(pose.yaw) * out + bz * back;
           switch (surf) {
-            case 'wet': // slush droplets, a fine mist and ripples, like the wet street in Stages 01 and 02
-              if (near === 1 && fx.rip.length < 64 && Math.random() < 0.25) fx.rip.push({ x: v.x, y: g.y + 0.06, z: v.z, t: 0 });
-              alpha.emit(v.x, v.y, v.z, sx, 1.6 + Math.random() * 2.2, sz, c.set(Math.random() < 0.5 ? '#dff3ff' : '#b9d8f0'), 0.09, 0.05, 0.45 + Math.random() * 0.2, 0, 9, 0.6, 0.85);
-              if (Math.random() < 0.35) alpha.emit(v.x, v.y + 0.1, v.z, sx * 0.4, 0.6, sz * 0.4, c.set('#eef6ff'), 0.35, 1.1, 0.6, 0, 0, 2.5, 0.35);
+            case 'sugar': // dry candy road: a puff of icing-sugar dust and a few pastel sprinkles
+              alpha.emit(v.x, v.y + 0.05, v.z, sx * 0.5, 0.5 + Math.random() * 0.6, sz * 0.5, c.set('#fff4fa'), 0.22, 0.75, 0.5 + Math.random() * 0.2, 0, -0.1, 2.2, 0.3);
+              if (Math.random() < 0.3) alpha.emit(v.x, v.y, v.z, sx * 0.7, 1.0 + Math.random() * 1.2, sz * 0.7, c.set(CANDY[Math.floor(Math.random() * CANDY.length)]), 0.06, 0.05, 0.45, 0, 9, 0.8, 1);
               break;
             case 'dirt': // gingerbread crumbs and a little sugar dust
               alpha.emit(v.x, v.y, v.z, sx * 0.8, 1.2 + Math.random() * 1.8, sz * 0.8, c.set(['#a8693a', '#c98a52', '#7a4a28'][Math.floor(Math.random() * 3)]), 0.08, 0.06, 0.5, 0, 9.5, 0.8, 1);
@@ -311,17 +306,6 @@ export function RushFx({ room }: { room: TrialRoom }) {
       }
     }
 
-    // ripples: grow and fade
-    fx.rip = fx.rip.filter((rp) => (rp.t += dt) < 0.7);
-    fx.rip.forEach((rp, i) => {
-      const u = rp.t / 0.7, rr = 0.25 + u * 1.3;
-      fx.ripples.setMatrixAt(i, tmp.m.compose(v.set(rp.x, rp.y, rp.z), q.identity(), w.set(rr, 1, rr)));
-      fx.ripples.setColorAt(i, c.setScalar((1 - u) * 0.8));
-    });
-    fx.ripples.count = fx.rip.length;
-    fx.ripples.instanceMatrix.needsUpdate = true;
-    if (fx.ripples.instanceColor) fx.ripples.instanceColor.needsUpdate = true;
-
     add.step(dt); alpha.step(dt);
     rushFx.add = add.alive; rushFx.alpha = alpha.alive; rushFx.alive = add.alive + alpha.alive;
   });
@@ -329,7 +313,6 @@ export function RushFx({ room }: { room: TrialRoom }) {
   return <>
     <primitive object={fx.alpha.points} />
     <primitive object={fx.add.points} />
-    <primitive object={fx.ripples} />
   </>;
 }
 

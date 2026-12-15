@@ -1,17 +1,19 @@
-// Stage 03 · CHRISTMAS RUSH interface (decision 060; layout from the reference pack's HUD sheet, Phase 01.5). Same
-// design system as the other stages (translucent panels, display type); the stage chip "Stage 03 / 03 · Christmas
-// Rush" (top left), the pause and the results come from GameHud.
-//   top centre     race clock
-//   top right      your race position (3rd / 30)
-//   bottom left    speed and the Space boost (ready / cooldown ring)
-//   bottom centre  course progress: the seven sections, the checkpoint gates, you and the karts around you
-//   bottom right   the power-up held (F)
-//   centre         Santa's warning, checkpoint, fall, rewind and power-up notices
+// Stage 03 · JINGLE RUSH interface. Decision 069 (owner, 15 Dec 2026 7:03 PM: "put the placement of the player on the
+// lower left ... The player name on the upper left and timer on the middle. Then keep the buttons on the upper right.
+// The rest can be removed except the lower middle guide and title and room of the game"):
+//   top left       your name on a badge in your kart's colours (RushNameCard)
+//   top centre     race clock (RushClock)
+//   top right      the buttons (GameHud)
+//   bottom left    your placement, big (3rd / 30), with the power-up you hold and a thin boost bar (RushPlaceCard)
+//   bottom centre  the key guide, the stage title and the room (GameHud)
+//   centre         Santa's warning, ice, fall, rewind and power-up notices (moments, not panels)
+// The old position panel, speed and boost panel, course progress strip and power-up box are gone.
 // Driven by the room's public race state (round.rush), the race feed and your own kart (rushHud).
-import { RUSH, RUSH_ITEM_NAMES, sectionAt, type RushItem } from '@cn-trials/shared';
+import { RUSH, RUSH_ITEM_NAMES, type RushItem } from '@cn-trials/shared';
 import type { TrialRoom } from '../net.ts';
 import { rushHud } from '../stages/rush/RushController.tsx';
 import { localKart, rushTrack } from '../stages/rush/rushClient.ts';
+import { kartColours } from '../stages/rush/KartFleet.tsx';
 
 const fmt = (t: number) => `${Math.floor(Math.max(0, t) / 60)}:${String(Math.floor(Math.max(0, t)) % 60).padStart(2, '0')}`;
 export const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
@@ -45,22 +47,6 @@ export function RushClock({ room }: { room: TrialRoom }) {
   );
 }
 
-/** Top right: your race position and checkpoints. */
-export function RushTop({ room }: { room: TrialRoom }) {
-  const r = room.round;
-  if (!r.rush || r.phase !== 'active') return null;
-  const order = raceOrder(room);
-  const place = order.indexOf(room.id) + 1;
-  const cp = Math.max(0, r.rush.cp[room.id] ?? 0);
-  return (
-    <div className="rush-place" data-testid="rush-place">
-      <small>Position</small>
-      {place > 0 && <span className="rush-pos num" data-testid="rush-position"><em>{ordinal(place)}</em> / {order.length}</span>}
-      {room.self?.status === 'active' && <small className="num" data-testid="rush-checkpoint">Checkpoint {cp} / {r.rush.gates}</small>}
-    </div>
-  );
-}
-
 /** The six power-up icons (one gift-box shape, six symbols; reference pack asset bible). */
 export function ItemIcon({ item, size = 34 }: { item: RushItem; size?: number }) {
   const c = { turbo: '#e8364a', float: '#74c0fc', shield: '#63e6be', decoy: '#c98c58', frost: '#a5d8ff', pulse: '#ffd43b' }[item];
@@ -76,56 +62,41 @@ export function ItemIcon({ item, size = 34 }: { item: RushItem; size?: number })
   );
 }
 
-/** Bottom right: the power-up held, and the one running. */
-export function RushItemBox({ room }: { room: TrialRoom }) {
-  const r = room.round;
-  if (!r.rush || (r.phase !== 'active' && r.phase !== 'lobby' && r.phase !== 'countdown')) return null;
-  const item = rushHud.item;
-  const fx = rushHud.fx;
-  const running = fx.includes('T') ? 'Turbo' : fx.includes('F') ? 'Floating' : fx.includes('S') ? 'Shield up' : fx.includes('R') ? 'Frost Trail' : '';
+/** Top left (decision 069): your name on a badge in your kart's colours. */
+export function RushNameCard({ room }: { room: TrialRoom }) {
+  const me = room.self;
+  if (!me) return null;
+  const c = kartColours(me.colorway);
   return (
-    <div className={`rush-item${item ? ' full' : ''}`} data-testid="rush-powerup" data-item={item ?? ''}>
-      <span className="rush-item-box">{item ? <ItemIcon item={item} /> : <span className="rush-slot-box" aria-hidden="true" />}</span>
-      <span><b>{item ? RUSH_ITEM_NAMES[item] : running || 'Power-up'}</b><small>{item ? <><kbd>F</kbd> use</> : running ? 'active' : 'drive through a gift box'}</small></span>
+    <div className="rush-name" data-testid="rush-name">
+      <span className="rush-face" style={{ background: `radial-gradient(circle at 35% 30%, #fff8 0 18%, transparent 19%), ${c.body}`, borderColor: c.accent }} aria-hidden="true">
+        {me.name.slice(0, 1).toUpperCase()}
+      </span>
+      <b>{me.name}</b>
     </div>
   );
 }
 
-export function RushPanel({ room }: { room: TrialRoom }) {
+/** Bottom left (decision 069): your placement, big, like an arcade kart racer; the power-up held and the boost. */
+export function RushPlaceCard({ room }: { room: TrialRoom }) {
   const r = room.round;
-  if (!r.rush || (r.phase !== 'active' && r.phase !== 'lobby' && r.phase !== 'countdown')) return null;
+  if (!r.rush || r.phase !== 'active') return null;
+  const order = raceOrder(room);
+  const place = order.indexOf(room.id) + 1;
+  const item = rushHud.item;
   const boostShare = rushHud.boostReady ? 1 : 1 - rushHud.boostCd / RUSH.boost.cooldownS;
   return (
-    <div className="rush-panel" data-testid="rush-panel">
-      <div className="rush-speed"><small>Speed</small><b className="num" data-testid="rush-speed">{rushHud.speedKmh}</b><small>km/h</small></div>
-      <div className={`rush-boost${rushHud.boostReady ? ' ready' : ''}${rushHud.boostLeft > 0 ? ' on' : ''}`} data-testid="rush-boost" data-ready={rushHud.boostReady ? '1' : '0'}>
-        <span className="rush-dial" style={{ ['--cd' as string]: boostShare.toFixed(3) }}><kbd>Space</kbd></span>
-        <span><b>{rushHud.boostLeft > 0 ? 'Boosting' : rushHud.boostReady ? 'Boost ready' : 'Boost'}</b><small>{rushHud.boostReady ? '+15% for 1.2 s' : `${Math.ceil(rushHud.boostCd)} s`}</small></span>
-      </div>
-    </div>
-  );
-}
-
-/** Course progress: the seven sections in a strip, gates as ticks, every kart as a dot, you as the big marker. */
-export function RushProgress({ room }: { room: TrialRoom }) {
-  const r = room.round;
-  if (!r.rush || r.phase === 'results') return null;
-  const span = rushTrack.finishS - rushTrack.startS;
-  const at = (s: number) => Math.max(0, Math.min(1, (s - rushTrack.startS) / span));
-  const mine = r.phase === 'lobby' ? rushHud.share : (r.rush.prog[room.id] ?? rushHud.share);
-  const mySection = sectionAt(rushTrack, rushHud.s || rushTrack.startS);
-  return (
-    <div className="rush-progress" data-testid="rush-progress">
-      <div className="rush-sec-name" data-testid="rush-section">{mySection.name}</div>
-      <div className="rush-strip">
-        {rushTrack.sections.map((s, i) => {
-          const a = at(s.from), b = at(s.to);
-          return <span key={s.key} className={`rush-sec s${i}${s.index === mySection.index ? ' here' : ''}`} style={{ left: `${a * 100}%`, width: `${(b - a) * 100}%` }} title={s.name} />;
-        })}
-        {rushTrack.checkpoints.slice(1, -1).map((g) => <i key={g.index} className="rush-gate" style={{ left: `${at(g.s) * 100}%` }} />)}
-        {Object.entries(r.rush.prog).filter(([id]) => id !== room.id).map(([id, v]) => <i key={id} className="rush-dot" style={{ left: `${v * 100}%` }} />)}
-        <i className="rush-me" style={{ left: `${mine * 100}%` }} />
-      </div>
+    <div className={`rush-place p${Math.min(place, 4)}`} data-testid="rush-place">
+      <span className="rush-pos num" data-testid="rush-position">
+        <em>{place > 0 ? place : '–'}</em><sup>{place > 0 ? ordinal(place).replace(/^\d+/, '') : ''}</sup><small>/ {order.length}</small>
+      </span>
+      <span className={`rush-slot${item ? ' full' : ''}`} data-testid="rush-powerup" data-item={item ?? ''} title={item ? `${RUSH_ITEM_NAMES[item]} (F)` : 'Drive through a gift box'}>
+        {item ? <ItemIcon item={item} size={30} /> : <span className="rush-slot-box" aria-hidden="true" />}
+        {item && <kbd>F</kbd>}
+      </span>
+      <span className={`rush-boostbar${rushHud.boostReady ? ' ready' : ''}${rushHud.boostLeft > 0 ? ' on' : ''}`} data-testid="rush-boost" data-ready={rushHud.boostReady ? '1' : '0'} aria-label="Boost">
+        <i style={{ width: `${(boostShare * 100).toFixed(1)}%` }} />
+      </span>
     </div>
   );
 }
@@ -152,7 +123,8 @@ export function RushNotices({ room }: { room: TrialRoom }) {
         : falling ? <div className="banner rush-note fall" data-testid="rush-fall"><b>Whoops!</b><span>Rewinding • 5 seconds</span></div>
         : localKart.cliffFx > 0 ? <div className="banner rush-note santa-warn" data-testid="rush-cliff"><b>Cliff jump ahead!</b><span>Full speed and straight · Space to boost</span></div>
         : rushHud.iceAhead === 2 ? <div className="banner rush-note santa-warn" data-testid="rush-ice-open"><b>Open water ahead!</b><span>Keep to the snow</span></div>
-        : rushHud.iceAhead === 1 ? <div className="banner rush-note santa-warn" data-testid="rush-ice-cracking"><b>The ice is cracking!</b><span>Too many karts · get off the ice</span></div>
+        : rushHud.iceAhead === 1 ? <div className="banner rush-note santa-warn" data-testid="rush-ice-cracking"><b>The ice is cracking!</b><span>Someone is on it · go round</span></div>
+        : rushHud.iceAhead === 3 ? <div className="banner rush-note" data-testid="rush-ice-run"><b>Keep going!</b><span>The ice is falling in behind you</span></div>
         : santaNear ? <div className="banner rush-note santa-warn" data-testid="rush-santa-warn"><b>Santa is charging!</b><span>Move to a safe lane</span></div>
         : last?.kind === 'rewind' && now - last.at < 1800 ? <div className="banner rush-note rewind" data-testid="rush-rewind"><b>Rewind</b><span>{last.fallback ? 'Back to your last checkpoint' : 'Back five seconds'} · a moment of protection</span></div>
         : last?.kind === 'finish' ? <div className="banner finished" data-testid="rush-finished"><b>Finished {ordinal(last.place)}</b><span>{last.time.toFixed(2)} s</span></div>
