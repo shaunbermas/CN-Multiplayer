@@ -21,7 +21,6 @@ import snowRoadUrl from '../../../../../blender/exports/stage03/T03_SnowRoad.web
 import metalUrl from '../../../../../blender/exports/stage03/T03_Metal.webp?url';
 import snowUrl from '../../../../../blender/exports/stage03/T03_Snow.webp?url';
 import iceUrl from '../../../../../blender/exports/stage03/T03_Ice.webp?url';
-import rockUrl from '../../../../../blender/exports/stage03/T03_Rock.webp?url';
 
 /** Load status for tests and the HUD's loading screen (a greybox has nothing to download). */
 export const rushAssets = {
@@ -126,8 +125,9 @@ function Road() {
       const kc = i % 2 ? KERB_A : KERB_B;
       strip(B_PLAIN, p.half - kerb, p.half, p.edge === 'open' ? '#ffd23f' : kc, 0.05);
       strip(B_PLAIN, -p.half, -(p.half - kerb), p.edge === 'open' ? '#ffd23f' : kc, 0.05);
-      // skirts under raised road, down to the ground: rock faces (world-scaled uv)
-      if (p.y > 0.05 || q.y > 0.05) {
+      // skirts under raised road, down to the ground: packed snow (world-scaled uv)
+      const chasm = gap && gap.lat0 <= -p.half && gap.lat1 >= p.half; // the cliff jump: nothing under the gap
+      if ((p.y > 0.05 || q.y > 0.05) && !chasm) {
         for (const side of [1, -1]) {
           const a = at(p, side * p.half, 0), b = at(q, side * q.half, 0);
           const v0 = p.s / 6, v1 = q.s / 6;
@@ -155,9 +155,9 @@ function Road() {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.computeVertexNormals();
     const mats = [
-      ...TEX_URLS.map((u, k) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: k === 4 ? 0.55 : 0.85, metalness: k === 4 ? 0.25 : 0, side: THREE.DoubleSide, map: rushTexture(u, `road texture ${k}`) })),
-      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide, map: detailTexture('road') }),
-      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, map: rushTexture(rockUrl, 'skirt rock') }),
+      ...TEX_URLS.map((u, k) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: k === 4 ? 0.4 : k === 3 ? 0.55 : 0.3, metalness: k === 4 ? 0.2 : 0.02, side: THREE.DoubleSide, map: rushTexture(u, `road texture ${k}`) })),
+      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, side: THREE.DoubleSide, map: detailTexture('road') }),
+      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, map: rushTexture(snowUrl, 'skirt snow'), color: '#d8e8f8' }),
     ];
     const m = new THREE.Mesh(g, mats);
     m.name = 'RUSH_ROAD';
@@ -227,7 +227,7 @@ function Barriers() {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.computeVertexNormals();
-    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide }));
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, side: THREE.DoubleSide }));
     m.name = 'RUSH_BARRIERS';
     return m;
   }, []);
@@ -256,15 +256,17 @@ const M = (x: number, y: number, z: number, sx = 1, sy = 1, sz = 1, ry = 0) =>
 function Pillars() {
   const items = useMemo(() => {
     const out: { m: THREE.Matrix4; c: string }[] = [];
+    const cliff = track.gaps.find((g) => g.cliff);
     for (let s = 0; s < track.length; s += 9) {
       const p = sampleAt(track, s);
       if (p.y < 1) continue;
+      if (cliff && s > cliff.s0 - 30 && s < cliff.s1 + 22) continue; // the snow mountain carries the cliff road
       const low = 0;
       for (const side of [1, -1]) out.push({ m: M(p.x + p.lx * side * (p.half - 0.6), (p.y + low) / 2, p.z + p.lz * side * (p.half - 0.6), 0.35, p.y - low, 0.35), c: p.sec === 2 ? (side > 0 ? '#e8364a' : '#fff4f4') : '#c0392b' });
     }
     return out;
   }, []);
-  const mesh = useInstances('RUSH_PILLARS', () => new THREE.CylinderGeometry(1, 1, 1, 8), () => new THREE.MeshStandardMaterial({ roughness: 0.5 }), items);
+  const mesh = useInstances('RUSH_PILLARS', () => new THREE.CylinderGeometry(1, 1, 1, 8), () => new THREE.MeshStandardMaterial({ roughness: 0.3 }), items);
   return <primitive object={mesh} />;
 }
 
@@ -283,7 +285,7 @@ function Arches() {
     }
     return out;
   }, []);
-  const mesh = useInstances('RUSH_ARCHES', () => new THREE.BoxGeometry(1, 1, 1), () => new THREE.MeshStandardMaterial({ roughness: 0.6, emissive: '#221111', emissiveIntensity: 0.2 }), posts);
+  const mesh = useInstances('RUSH_ARCHES', () => new THREE.BoxGeometry(1, 1, 1), () => new THREE.MeshStandardMaterial({ roughness: 0.3, emissive: '#221111', emissiveIntensity: 0.2 }), posts);
   return <primitive object={mesh} />;
 }
 
@@ -296,7 +298,7 @@ function Props() {
     return k;
   }, []);
   const yAt = (p: Prop) => sampleAt(track, projectOnTrack(track, p.x, p.z).s).y;
-  const stalls = useInstances('RUSH_PROP_STALLS', () => new THREE.BoxGeometry(1, 1, 1), () => new THREE.MeshStandardMaterial({ color: '#8b5a2b', roughness: 0.8 }),
+  const stalls = useInstances('RUSH_PROP_STALLS', () => new THREE.BoxGeometry(1, 1, 1), () => new THREE.MeshStandardMaterial({ color: '#8b5a2b', roughness: 0.4 }),
     byKind.stall.map((p) => ({ m: M(p.x, yAt(p) + 1.2, p.z, p.r * 1.6, 2.4, p.r * 1.6) })));
   const roofs = useInstances('RUSH_PROP_ROOFS', () => new THREE.ConeGeometry(1, 1, 4), () => new THREE.MeshStandardMaterial({ color: '#f5f0ea', roughness: 0.7 }),
     byKind.stall.map((p) => ({ m: M(p.x, yAt(p) + 3.0, p.z, p.r * 1.35, 1.3, p.r * 1.35, Math.PI / 4) })));
@@ -319,7 +321,7 @@ function Ground() {
   const tex = useMemo(() => {
     const snow = rushTexture(snowUrl, 'snow'); snow.repeat.set(W / 14, D / 14);
     const ice = rushTexture(iceUrl, 'lake ice'); ice.repeat.set(12, 12);
-    const rock = rushTexture(rockUrl, 'canyon floor'); rock.repeat.set(4, 22);
+    const rock = rushTexture(snowUrl, 'canyon floor'); rock.repeat.set(4, 22);
     return { snow, ice, rock };
   }, [W, D]);
   useEffect(() => () => { tex.snow.dispose(); tex.ice.dispose(); tex.rock.dispose(); }, [tex]);
@@ -331,7 +333,7 @@ function Ground() {
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, canyon.yaw]} position={[canyon.x, -0.06, canyon.z]}>
         <planeGeometry args={[40, 250]} />
-        <meshStandardMaterial color="#c9d3df" roughness={0.9} map={tex.rock} />
+        <meshStandardMaterial color="#e6f0fa" roughness={0.6} map={tex.rock} />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[lake.x, -0.05, lake.z]}>
         <circleGeometry args={[95, 40]} />

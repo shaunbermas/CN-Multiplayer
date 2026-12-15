@@ -41,7 +41,7 @@
         512,
         512
       ],
-      "runtime_bytes": 36298
+      "runtime_bytes": 12990
     },
     "T03_Cobble": {
       "texture": "blender/exports/stage03/T03_Cobble.webp",
@@ -50,7 +50,7 @@
         512,
         512
       ],
-      "runtime_bytes": 24544
+      "runtime_bytes": 14844
     },
     "T03_Planks": {
       "texture": "blender/exports/stage03/T03_Planks.webp",
@@ -59,7 +59,7 @@
         512,
         512
       ],
-      "runtime_bytes": 37766
+      "runtime_bytes": 4006
     },
     "T03_SnowRoad": {
       "texture": "blender/exports/stage03/T03_SnowRoad.webp",
@@ -96,15 +96,6 @@
         512
       ],
       "runtime_bytes": 42372
-    },
-    "T03_Rock": {
-      "texture": "blender/exports/stage03/T03_Rock.webp",
-      "source": "art/stage03/source/T03_Rock.png",
-      "px": [
-        512,
-        512
-      ],
-      "runtime_bytes": 19640
     }
   },
   "sprites": {

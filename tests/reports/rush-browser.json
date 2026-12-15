@@ -44,21 +44,21 @@
   },
   "drive": {
     "roomCorrections": 0,
-    "s0": 52.61462417554748,
-    "s": 113.21653676611808,
-    "boostLeftAtPress": 0.8999999999999995,
+    "s0": 52.445687133392546,
+    "s": 114.33768409597496,
+    "boostLeftAtPress": 0.8666666666666661,
     "boostReadyAfter": false,
-    "boostAfterS": 1.648,
-    "boostCdAtPress": 7.700000000000001,
+    "boostAfterS": 1.799,
+    "boostCdAtPress": 7.666666666666668,
     "cpHost": 0,
     "cpSeenByGuest": 0,
     "guestSeesHostAt": {
-      "x": 9.235,
-      "z": -114.446
+      "x": 10.063,
+      "z": -115.215
     },
     "hostAt": {
-      "x": 9.234558277521614,
-      "z": -114.44627238511633
+      "x": 10.062573975031084,
+      "z": -115.21503861553772
     }
   },
   "phase02": {
@@ -70,11 +70,11 @@
       "warnLane": "",
       "decoys": 0,
       "frost": 0,
-      "shields": 1,
+      "shields": 0,
       "trails": 0,
       "globes": 0,
       "obstacles": 15,
-      "obstaclesOut": 9
+      "obstaclesOut": 7
     },
     "dressing": {
       "shapes": 6160,
@@ -87,24 +87,24 @@
       "z": 0,
       "lane": 0,
       "s": 1241.3,
-      "at": -33.1
+      "at": -26.5
     },
     "inv": {
-      "b12": "pulse",
-      "b9": "pulse"
+      "b10": "decoy",
+      "b12": "decoy"
     }
   },
   "render": {
     "calls": 76,
-    "triangles": 349738,
-    "programs": 68,
+    "triangles": 378614,
+    "programs": 66,
     "textures": 55,
-    "geometries": 69,
+    "geometries": 70,
     "dpr": 1,
     "warmup": {
       "key": "STAGE_03_CHRISTMAS_RUSH:medium:30",
-      "programs": 68,
-      "ms": 288
+      "programs": 66,
+      "ms": 465
     }
   },
   "phase03": {
@@ -125,9 +125,9 @@
       "rows": 30,
       "first": [
         "1",
-        "Maplebot",
-        "1:26.23",
-        "4",
+        "Emberbot",
+        "1:25.80",
+        "5",
         "0",
         "+30"
       ],
@@ -139,7 +139,7 @@
         "0",
         "+1"
       ],
-      "winner": "Race winnerMapleFinished in 1:26.231st",
+      "winner": "Race winnerEmberFinished in 1:25.801st",
       "heads": [
         "",
         "Driver",
@@ -149,7 +149,7 @@
         "Points"
       ]
     },
-    "unfinished": 23
+    "unfinished": 25
   },
   "pageErrors": [],
   "errors": []
