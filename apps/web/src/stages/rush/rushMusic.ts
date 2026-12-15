@@ -6,7 +6,7 @@
 //     lead      a glockenspiel / celesta bell melody (candy sparkle) doubled softly by a triangle for body
 //     chords    short "pah" stabs on the off-beats, square through a low-pass (the oom-pah of a fairground)
 //     bass      bouncy root / fifth on every beat
-//     drums     a soft kick on 1 and 3, a clap on 2 and 4, sleigh bells on every eighth (accent off the beat)
+//     drums     a soft kick on 1 and 3, a short clap on 2 and 4, tonal sleigh-bell pings off the beat (no hiss)
 //   Plays all through Jingle Rush (lobby and briefing quieter, the race full, results soft). In the final 30 seconds
 //   the tempo lifts 8% and a sparkling counter-arpeggio joins in. Everything goes through one gain on the shared ui
 //   bus (no hall reverb: it keeps the beat crisp), so mute and the volume setting apply and it fades in and out.
@@ -64,13 +64,29 @@ function hiss(c: BaseAudioContext, out: AudioNode, buf: AudioBuffer, t: number, 
   s.start(t, Math.random() * 1.5); s.stop(t + dur + 0.02);
 }
 
-/** A glockenspiel-like bell: fundamental, octave and the bright 2.76 partial, decaying fast; a soft triangle body. */
+/** A glockenspiel-like bell: fundamental and the bright 2.76 partial, decaying fast; a soft triangle body. */
 function bell(c: BaseAudioContext, out: AudioNode, m: number, t: number, len: number, g: number): void {
   const f = hz(m);
   voice(c, out, 'sine', f, t, Math.max(0.5, len + 0.3), g);
-  voice(c, out, 'sine', f * 2, t, 0.35, g * 0.32);
   voice(c, out, 'sine', f * 2.76, t, 0.18, g * 0.16, 0.002);
   voice(c, out, 'triangle', f, t, len * 0.95, g * 0.35, 0.02);
+}
+
+/** A sleigh-bell ping: two detuned high sines, very short. */
+function jingleBell(c: BaseAudioContext, out: AudioNode, t: number, g: number): void {
+  voice(c, out, 'sine', 2637 + Math.random() * 60, t, 0.06, g, 0.002);
+  voice(c, out, 'sine', 3520 + Math.random() * 80, t + 0.012, 0.05, g * 0.7, 0.002);
+}
+
+/** An off-beat chord stab: the triad's squares share one filter and one envelope (fewer audio nodes per beat). */
+function chord(c: BaseAudioContext, out: AudioNode, fs: number[], t: number, dur: number, gain: number): void {
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(gain, t + 0.004);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1800;
+  lp.connect(g).connect(out);
+  for (const f of fs) { const o = c.createOscillator(); o.type = 'square'; o.frequency.setValueAtTime(f, t); o.connect(lp); o.start(t); o.stop(t + dur + 0.02); }
 }
 
 /** Schedule one eighth-note step (`i` counts from the start: two intro bars, then the song loop). */
@@ -83,10 +99,11 @@ export function play(c: BaseAudioContext, out: AudioNode, buf: AudioBuffer, i: n
   const ch = pos < 4 ? ch1 : ch2;
   const beat = pos % 2 === 0;
   // drums
-  if (pos === 0 || pos === 4) voice(c, out, 'sine', 110, t, 0.22, 0.42, 0.002), hiss(c, out, buf, t, 0.04, 0.05, 'lowpass', 900);
-  if (pos === 2 || pos === 6) hiss(c, out, buf, t, 0.13, 0.11, 'bandpass', 1500, 0.9);
-  hiss(c, out, buf, t, beat ? 0.05 : 0.08, beat ? 0.022 : 0.045, 'highpass', 7000, 1.2); // sleigh bells
-  if (final && !beat) hiss(c, out, buf, t + e * 0.5, 0.04, 0.02, 'highpass', 8000, 1.2);
+  if (pos === 0 || pos === 4) voice(c, out, 'sine', 110, t, 0.22, 0.42, 0.002);
+  if (pos === 2 || pos === 6) hiss(c, out, buf, t, 0.07, 0.09, 'bandpass', 1500, 0.9); // a short clap
+  // sleigh bells: tiny tonal pings off the beat, not noise (owner 15 Dec 2026: no static or hiss under the race)
+  if (!beat) jingleBell(c, out, t, 0.02);
+  if (final && beat) jingleBell(c, out, t, 0.012);
   // bass: root on 1 and 3, fifth on 2 and 4 (a bouncy oom)
   if (beat) {
     const root = ch[0] as number, f = hz(pos === 2 || pos === 6 ? root + 7 : root);
@@ -94,7 +111,7 @@ export function play(c: BaseAudioContext, out: AudioNode, buf: AudioBuffer, i: n
     voice(c, out, 'square', f, t, e * 0.9, 0.035, 0.006, 600);
   } else if (!intro) {
     // pah: chord stab on the off-beat
-    for (const n of ch[1] as number[]) voice(c, out, 'square', hz(n - 12), t, e * 0.7, 0.018, 0.004, 1800);
+    chord(c, out, (ch[1] as number[]).map((n) => hz(n - 12)), t, e * 0.7, 0.018);
   }
   if (intro) {
     if (i >= 8 && pos % 2 === 0) bell(c, out, [65, 69, 72, 77][(pos / 2) % 4] + 12, t, e, 0.05); // a twinkly run-in

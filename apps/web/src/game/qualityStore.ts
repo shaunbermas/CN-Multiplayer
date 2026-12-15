@@ -40,13 +40,38 @@ function pinnedFromUrl(): Quality | null {
 const pinned = pinnedFromUrl() ?? (settings.graphics === 'auto' ? null : settings.graphics);
 const deviceDpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
 
+/**
+ * The graphics chip's name, read once from a throwaway WebGL context ('' when unknown). Owner 15 Dec 2026: "User
+ * should be able to play it in an oldest intel macos laptop without any lag or delay". Integrated Intel graphics
+ * (every Intel Mac without a separate GPU) start Auto on Low at 1x resolution, instead of starting on High and
+ * stuttering for the 15-20 s the monitor needs to step all the way down. ?gpu=... overrides it (tests).
+ */
+function gpuName(): string {
+  if (typeof document === 'undefined') return '';
+  const fake = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('gpu');
+  if (fake) return fake;
+  try {
+    const gl = document.createElement('canvas').getContext('webgl');
+    if (!gl) return '';
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '');
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return name;
+  } catch { return ''; }
+}
+const gpu = gpuName();
+/** Integrated Intel graphics (HD, Iris, UHD, Xe): the reference low-end machine (roadmap decision D). */
+export const weakGpu = /intel/i.test(gpu) && !/arc/i.test(gpu);
+
 export const quality = {
-  tier: (pinned ?? 'high') as Quality,
+  tier: (pinned ?? (weakGpu ? 'low' : 'high')) as Quality,
+  /** The graphics chip's name ('' when the browser hides it). */
+  gpu,
   /** True when the URL or Settings chose the tier: the adaptive monitor then never changes the tier. */
   pinned: pinned !== null,
   /** True when the URL chose it (tests, support links): the monitor then leaves the resolution alone too. */
   urlPinned: pinnedFromUrl() !== null,
-  dpr: Math.min(deviceDpr, MAX_DPR),
+  dpr: Math.min(deviceDpr, MAX_DPR, !pinned && weakGpu ? 1 : MAX_DPR),
   /** Last measured average frame rate (0 until the first window completes). */
   fps: 0,
   changes: [] as QualityChange[],
@@ -64,7 +89,7 @@ export function setQuality(tier: Quality) {
 
 /** Settings screen: Auto (High with the adaptive fallback) or a pinned tier. */
 export function applyGraphicsSetting(g: 'auto' | Quality) {
-  if (g === 'auto') { quality.pinned = false; setQuality('high'); return; }
+  if (g === 'auto') { quality.pinned = false; setQuality(weakGpu ? 'low' : 'high'); return; }
   quality.pinned = true;
   setQuality(g);
 }
@@ -80,7 +105,7 @@ export function useQuality(): Quality {
  */
 export function dprSteps(device = deviceDpr): number[] {
   const top = Math.min(device, MAX_DPR);
-  const steps = [top, 1.25, 1, 0.85].filter((d) => d <= top + 1e-6);
+  const steps = [top, 1.25, 1, 0.85, ...(weakGpu ? [0.75] : [])].filter((d) => d <= top + 1e-6);
   return [...new Set(steps.map((d) => +d.toFixed(2)))].sort((a, b) => b - a);
 }
 /** Average frame rate above which the monitor gives sharpness back (one step at a time, resolution only). */

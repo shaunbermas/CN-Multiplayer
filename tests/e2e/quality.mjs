@@ -125,10 +125,25 @@ try {
     await ctx.close();
   }
 
+  // ---- integrated Intel graphics (owner 15 Dec 2026: old Intel Macs without lag): Auto starts on Low at 1x, no MSAA
+  let intel = null;
+  {
+    const { ctx, page, consoleErrors } = await openPage('Qintel', '&gpu=ANGLE%20(Intel%20Inc.%2C%20Intel(R)%20HD%20Graphics%206000%20OpenGL%20Engine)');
+    const qs = await page.evaluate(() => window.__cn.quality());
+    const aa = await page.evaluate(() => document.querySelector('canvas')?.getContext('webgl2')?.getContextAttributes()?.antialias ?? null);
+    const startTier = qs.changes[0]?.from.split('@')[0] ?? qs.tier;
+    if (startTier !== 'low' || qs.pinned) errors.push(`Intel graphics: started on ${startTier} (pinned ${qs.pinned}), expected Auto on low`);
+    if (!(qs.dpr <= 1)) errors.push(`Intel graphics: resolution ${qs.dpr}x, expected at most 1x`);
+    if (aa !== false) errors.push(`Intel graphics: antialias ${aa}, expected false`);
+    intel = { gpu: qs.gpu, started_on: startTier, dpr: qs.dpr, antialias: aa };
+    errors.push(...consoleErrors);
+    await ctx.close();
+  }
+
   const report = {
     result: errors.length ? 'FAIL' : 'PASS', errors, date: new Date().toISOString(),
     renderer: 'headless Chromium, software WebGL (SwiftShader); frame rates compare tiers only',
-    tiers, adaptive_default: auto,
+    tiers, adaptive_default: auto, intel_graphics: intel,
     screenshots: ['low', 'medium', 'high'].map((q) => `tests/reports/screenshots/quality_${q}.png`),
   };
   writeReport('quality.json', report);

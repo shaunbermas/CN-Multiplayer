@@ -9,6 +9,7 @@ import { ContestantInstance, assignLods, contestantCpu, enableShadowLayer, conte
 import type { PlayerView, TrialRoom } from '../net.ts';
 import { hud } from './hudStore.ts';
 import { AdaptiveQuality, quality, restartWarmup } from './quality.ts';
+import { weakGpu } from './qualityStore.ts';
 import { attachInput, input } from './input.ts';
 import { Predictor } from './predictor.ts';
 import { sfx } from './audio.ts';
@@ -792,7 +793,8 @@ export function Scene({ room, onStageError }: { room: TrialRoom; onStageError: (
   const StageScene = stageModule.Scene;
   return (
     // Shadow maps stay enabled; whether anything casts a shadow is up to the tier (only High's moon does).
-    <Canvas camera={{ fov: 60, near: 0.1, far: 1500 }} gl={{ antialias: true, powerPreference: 'high-performance' }} dpr={quality.dpr}
+    // Integrated Intel graphics (old Intel Macs, owner 15 Dec 2026): no multisampling, the costliest per-pixel extra
+    <Canvas camera={{ fov: 60, near: 0.1, far: 1500 }} gl={{ antialias: !weakGpu, powerPreference: 'high-performance' }} dpr={quality.dpr}
       shadows={{ type: THREE.PCFShadowMap }}>
       <AdaptiveQuality />
       <RenderInfo />
