@@ -26,9 +26,9 @@ import mountainsLightUrl from '../../../../../blender/exports/stage03/MP04_North
 import forestUrl from '../../../../../blender/exports/stage03/MP05_Forest.webp?url';
 import forestLightUrl from '../../../../../blender/exports/stage03/MP05_Forest_Lights.webp?url';
 import treesUrl from '../../../../../blender/exports/stage03/T03_Trees.webp?url';
-import rockUrl from '../../../../../blender/exports/stage03/T03_Rock.webp?url';
+import snowUrl from '../../../../../blender/exports/stage03/T03_Snow.webp?url';
 import giftAtlasUrl from '../../../../../blender/exports/stage02/T02_StreetAtlas.webp?url';
-import { Kit, kitLit } from './rushKit.ts';
+import { Kit, candyPost, kitLit, peppermint } from './rushKit.ts';
 import { localKart, rushTrack as track } from './rushClient.ts';
 
 /** Load problems, for the HUD's error panel and the tests. */
@@ -58,8 +58,10 @@ export function nightAt(s: number): number {
 /** The current night level (0 evening .. 1 night), eased; written by RushSky every frame, read by the materials. */
 export const rushNight = { n: 0, target: 0 };
 
-const DAY = { top: '#14204a', mid: '#3b4f8c', low: '#f0a46e', fog: '#4a5a8a' };
-const NIGHT = { top: '#02040c', mid: '#07102a', low: '#18284f', fog: '#0d1631' };
+// a bright, cheerful late afternoon and a festive blue-violet Christmas night (owner, 15 Dec 2026: "more christmassy,
+// more lively ... this should not feel more of a thriller"); never black
+const DAY = { top: '#2f5fbf', mid: '#78a3ea', low: '#ffcaa3', fog: '#a6bbe4' };
+const NIGHT = { top: '#0d1a4a', mid: '#283c8c', low: '#6a52aa', fog: '#33418a' };
 
 /**
  * The sky, fog and lights for the evening and the night. The sky is one gradient dome; at night it fades to deep blue
@@ -98,9 +100,10 @@ export function RushSky() {
           float band = smoothstep(0.12, 0.3, h) * smoothstep(0.62, 0.32, h);
           float wave = sin(a * 3.0 + uTime * 0.07) * 0.5 + sin(a * 7.0 - uTime * 0.11) * 0.3 + sin(a * 13.0 + uTime * 0.05) * 0.2;
           float curtain = band * smoothstep(0.1, 0.9, wave * 0.5 + 0.5) * (0.6 + 0.4 * sin(a * 40.0 + h * 30.0 + uTime * 0.3));
-          vec3 aur = mix(vec3(0.15, 0.95, 0.55), vec3(0.2, 0.6, 1.0), smoothstep(0.2, 0.55, h));
-          col += (st * 0.9 + 0.0) * uNight + aur * curtain * 0.32 * uNight;
+          vec3 aur = mix(vec3(0.15, 0.95, 0.55), vec3(1.0, 0.45, 0.85), 0.5 + 0.5 * sin(a * 2.0 + uTime * 0.05));
+          col += (st * 1.2) * uNight + aur * curtain * 0.22 * uNight;
           gl_FragColor = vec4(col, 1.0);
+          #include <colorspace_fragment>
         }`,
     });
     const dome = new THREE.Mesh(g, mat);
@@ -127,7 +130,7 @@ export function RushSky() {
     };
   }, [scene, gl, quality, parts]);
   useEffect(() => () => { parts.dome.geometry.dispose(); parts.mat.dispose(); parts.hemi.dispose(); parts.moon.dispose(); parts.warm.dispose(); }, [parts]);
-  const cD = useMemo(() => ({ fogD: new THREE.Color(DAY.fog), fogN: new THREE.Color(NIGHT.fog), hD: new THREE.Color('#b6c8f5'), hN: new THREE.Color('#6d84c9'), gD: new THREE.Color('#5f5878'), gN: new THREE.Color('#1a2140'), mD: new THREE.Color('#c8d6ff'), mN: new THREE.Color('#8fa6ff') }), []);
+  const cD = useMemo(() => ({ fogD: new THREE.Color(DAY.fog), fogN: new THREE.Color(NIGHT.fog), hD: new THREE.Color('#b6c8f5'), hN: new THREE.Color('#aab9ff'), gD: new THREE.Color('#7a7398'), gN: new THREE.Color('#4a4f8e'), mD: new THREE.Color('#c8d6ff'), mN: new THREE.Color('#8fa6ff') }), []);
   useFrame((state, dt) => {
     // where the view is: your kart's distance along the course, or the camera's when you are not driving
     const fixedView = (window as unknown as { __cnView?: unknown }).__cnView;
@@ -144,12 +147,13 @@ export function RushSky() {
     if (fog) fog.color.copy(cD.fogD).lerp(cD.fogN, n);
     if (scene.background instanceof THREE.Color && fog) scene.background.copy(fog.color);
     // night stays readable: a cool moonlit fill, the warm sunset light goes out
-    parts.hemi.intensity = 1.45 - 0.85 * n;
+    parts.hemi.intensity = 1.6 - 0.5 * n;
     parts.hemi.color.copy(cD.hD).lerp(cD.hN, n);
     parts.hemi.groundColor.copy(cD.gD).lerp(cD.gN, n);
-    parts.moon.intensity = 1.25 - 0.8 * n;
+    parts.moon.intensity = 1.25 - 0.5 * n;
     parts.moon.color.copy(cD.mD).lerp(cD.mN, n);
-    parts.warm.intensity = 0.55 * (1 - n);
+    parts.warm.intensity = 0.55 * (1 - n) + 0.3 * n; // a warm festive glow stays on at night
+    parts.warm.color.setRGB(1, 0.76 - 0.12 * n, 0.54 + 0.25 * n);
   });
   return <primitive object={parts.dome} />;
 }
@@ -207,7 +211,7 @@ export function RushMatte() {
           void main(){
             vec4 c = texture2D(map, vUv);
             if (c.a < 0.02) discard;
-            vec3 col = c.rgb * mix(vec3(0.78, 0.8, 0.95), vec3(0.06, 0.08, 0.16), uNight); // evening light, then moonlight (linear: dark)
+            vec3 col = c.rgb * mix(vec3(0.95, 0.95, 1.0), vec3(0.3, 0.32, 0.55), uNight); // afternoon light, then a bright moonlit night
             col = mix(col, uTint, uMix * (1.0 - 0.4 * uNight));
             col += texture2D(lights, vUv).rgb * (0.25 + 1.3 * uNight);
             gl_FragColor = vec4(col, c.a);
@@ -311,6 +315,8 @@ interface ArtBuild {
   gifts: Decals; bows: Kit; poles: Kit;
   rock: THREE.BufferGeometry;
   kicker: Kit;
+  candy: Kit;
+  mtnTrees: THREE.BufferGeometry[];
 }
 
 const CELLS = art.sprites.T03_Trees.cells as Record<string, number[]>;
@@ -322,7 +328,8 @@ function treeGeo(cell: number[], x: number, y: number, z: number, h: number, rot
   for (let p = 0; p < 3; p++) {
     const a = rot + (p * Math.PI) / 3;
     const cx = Math.cos(a), cz = Math.sin(a);
-    const pts = [[-w / 2, 0, u0, v0], [w / 2, 0, u1, v0], [w / 2, h, u1, v1], [-w / 2, 0, u0, v0], [w / 2, h, u1, v1], [-w / 2, h, u0, v1]];
+    // cells are in image rows (v0 = top of the picture): the trunk (v1) at the feet, the tip (v0) on top
+    const pts = [[-w / 2, 0, u0, v1], [w / 2, 0, u1, v1], [w / 2, h, u1, v0], [-w / 2, 0, u0, v1], [w / 2, h, u1, v0], [-w / 2, h, u0, v0]];
     for (const [o, yy, u, v] of pts) {
       pos.push(x + cx * o, y + yy, z + cz * o);
       // normals bent up and out, so the tree is lit softly from every side
@@ -386,56 +393,95 @@ function giftPile(k: ArtBuild, cx: number, cy: number, cz: number, size: number,
 }
 
 /**
- * The Canyon Cliff Jump's rock: the cliff faces under both edges of the chasm and the canyon walls beside the cliff
- * road, as subdivided strips with a noisy edge, textured with the painted rock (T03_Rock), metres in UV.
+ * The Canyon Cliff Jump's snowy mountain (owner, 15 Dec 2026: "an actual cliff of snow and a textured mountain ...
+ * It should have an elevation and a ramp"): one smooth snow terrain round the cliff road. The road runs along a
+ * ridge cut through two snowy peaks; beside it the snow dips into a shoulder (the edges are open: leave the road and
+ * you fall), then rises into rounded peaks higher than the road and rolls down to the plain. The chasm cuts straight
+ * across the whole mountain with sheer icy-blue cliff faces down to the canyon floor. Vertex-coloured snow (white on
+ * top, icy blue on steep faces), glossy, painted-snow texture in world metres.
  */
-function cliffRock(k: ArtBuild): void {
-  const parts: THREE.BufferGeometry[] = [];
-  const r = rng(0xc11ff);
-  const quadStrip = (pts: { x: number; y0: number; y1: number; z: number; u: number }[]) => {
-    const pos: number[] = [], uv: number[] = [];
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i], b = pts[i + 1];
-      const v = [[a.x, a.y0, a.z, a.u, a.y0], [b.x, b.y0, b.z, b.u, b.y0], [b.x, b.y1, b.z, b.u, b.y1], [a.x, a.y0, a.z, a.u, a.y0], [b.x, b.y1, b.z, b.u, b.y1], [a.x, a.y1, a.z, a.u, a.y1]];
-      for (const [x, y, z, u, vv] of v) { pos.push(x, y, z); uv.push(u / 6, vv / 6); }
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.computeVertexNormals();
-    parts.push(g);
-  };
+function snowMountain(k: ArtBuild): void {
   const cliff = track.gaps.find((g) => g.cliff);
-  if (cliff) {
-    // the two cliff faces: across the road (and well past its edges), from the deck down below the canyon floor
-    for (const [s0, dir] of [[cliff.s0, 1], [cliff.s1, -1]] as const) {
-      const p = sampleAt(track, s0);
-      const pts: { x: number; y0: number; y1: number; z: number; u: number }[] = [];
-      for (let o = -(p.half + 16); o <= p.half + 16 + 0.01; o += 2) {
-        const jag = (r() - 0.5) * 1.4;
-        const top = Math.abs(o) <= p.half + 0.3 ? p.y : p.y + (Math.abs(o) - p.half) * 0.35 + r() * 1.5;
-        pts.push({ x: p.x + p.lx * o + p.tx * jag * dir * 0.6, y0: -2, y1: top, z: p.z + p.lz * o + p.tz * jag * dir * 0.6, u: o });
+  if (!cliff) return;
+  // from just after the bridge's last deck hole (the bridge lands on the mountain) to the far side's descent
+  const S0 = Math.max(cliff.s0 - 70, ...track.gaps.filter((g) => !g.cliff && g.s1 < cliff.s0).map((g) => g.s1 + 1.5)), S1 = cliff.s1 + 22;
+  const rows: number[] = [];
+  for (let s = S0; s < cliff.s0 - 0.5; s += 2.5) rows.push(s);
+  rows.push(cliff.s0, cliff.s0 + 0.35);
+  for (let s = cliff.s0 + 3; s < cliff.s1 - 2; s += 3) rows.push(s);
+  rows.push(cliff.s1 - 0.35, cliff.s1);
+  for (let s = cliff.s1 + 2.5; s <= S1; s += 2.5) rows.push(s);
+  const T = [46, 40, 34, 29, 24, 20, 16.5, 13.5, 11, 8.5, 6, 4, 2.5, 1.2, 0];
+  const cols: { side: number; t: number }[] = [...T.map((t) => ({ side: -1, t })), { side: 0, t: -1 }, ...[...T].reverse().map((t) => ({ side: 1, t }))];
+  const ss = (x: number) => { const u = Math.max(0, Math.min(1, x)); return u * u * (3 - 2 * u); };
+  const floorY = -0.6;
+  const pos: number[] = [], uv: number[] = [];
+  for (const s of rows) {
+    const p = sampleAt(track, s);
+    const inChasm = s > cliff.s0 + 0.1 && s < cliff.s1 - 0.1;
+    const f = ss(Math.min((s - S0) / 8 + 0.15, (S1 - s) / 12, 1));
+    const w = p.half + 0.4;
+    for (const { side, t } of cols) {
+      const lat = side === 0 ? 0 : side * (w + t);
+      let y: number;
+      if (t < 0 || (side !== 0 && t === 0)) y = p.y - 0.3;
+      else if (t < 2.5) y = p.y - 0.3 - t * 0.9;
+      else {
+        const peak = p.y + 3 + 4 * (0.5 + 0.5 * Math.sin(s * 0.08 + side * 1.9) * Math.cos(s * 0.035 + side));
+        y = t < 14 ? p.y - 2.55 + (peak - p.y + 2.55) * ss((t - 2.5) / 11.5) : peak * (1 - ss((t - 14) / 32));
       }
-      quadStrip(pts);
+      y = y * f; // the mountain rises out of the plain at both ends
+      if (inChasm) y = floorY + (side === 0 ? 0 : Math.max(0, t - 20) * 0.08); // the canyon floor, rising gently at the sides
+      y = Math.max(floorY, y);
+      pos.push(p.x + p.lx * lat, y, p.z + p.lz * lat);
+      uv.push(lat / 7, s / 7);
     }
   }
-  // canyon walls either side of the cliff jump (set back from the road, broken and uneven)
-  const b = track.sections[2];
-  const w0 = cliff ? cliff.s0 - 36 : b.from + 16, w1 = cliff ? cliff.s1 + 30 : b.to - 8;
-  for (const side of [1, -1]) {
-    let pts: { x: number; y0: number; y1: number; z: number; u: number }[] = [];
-    for (let s = w0; s < w1; s += 4) {
-      const p = sampleAt(track, s);
-      const off = side * (p.half + 17 + Math.sin(s * 0.07) * 3 + r() * 2);
-      const x = p.x + p.lx * off, z = p.z + p.lz * off;
-      if (!clearOfRoad(x, z, 12)) { if (pts.length > 1) quadStrip(pts); pts = []; continue; }
-      const fade = Math.min(1, (s - w0) / 14, (w1 - s) / 14); // the walls rise out of the snow at both ends
-      pts.push({ x, y0: -2, y1: (Math.max(p.y, 4) + 2 + Math.sin(s * 0.13) * 2 + r() * 2.5) * fade, z, u: s });
-    }
-    if (pts.length > 1) quadStrip(pts);
+  const nc = cols.length, idx: number[] = [];
+  for (let r = 0; r < rows.length - 1; r++) for (let c = 0; c < nc - 1; c++) {
+    const a = r * nc + c, b2 = a + 1, d = a + nc, e = d + 1;
+    idx.push(a, d, b2, b2, d, e);
   }
-  k.rock = parts.length ? mergeGeometries(parts)! : new THREE.BufferGeometry();
-  for (const g of parts) g.dispose();
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  // snow on gentle slopes, icy blue on the cliff faces, a soft blue in the shoulders
+  const nor = g.attributes.normal, col: number[] = [];
+  const snow = new THREE.Color('#f7fbff'), drift = new THREE.Color('#dce9fb'), ice = new THREE.Color('#8fc4ee'), c = new THREE.Color();
+  for (let i = 0; i < nor.count; i++) {
+    const steep = 1 - Math.abs(nor.getY(i));
+    const px = pos[i * 3], pz = pos[i * 3 + 2];
+    c.copy(snow).lerp(drift, 0.5 + 0.5 * Math.sin(px * 0.21 + Math.cos(pz * 0.17) * 2)); // soft drifts
+    c.lerp(ice, Math.min(1, Math.max(0, (steep - 0.25) * 1.6)));
+    col.push(c.r, c.g, c.b);
+  }
+  // snowy pines on the mountain slopes (sprite trees standing on the terrain)
+  const rt = rng(0x5ea1);
+  for (let ri = 2; ri < rows.length - 2; ri++) {
+    const s = rows[ri];
+    if (s > cliff.s0 - 2 && s < cliff.s1 + 2) continue;
+    for (const side of [1, -1]) {
+      if (rt() < 0.55) continue;
+      const ci = side < 0 ? Math.floor(rt() * 7) + 1 : nc - 2 - Math.floor(rt() * 7); // t between about 13 and 40
+      const vi = (ri * nc + ci) * 3;
+      const h = 4 + rt() * 4;
+      k.mtnTrees.push(treeGeo(CELLS[rt() < 0.12 ? 'decorated' : ['pine', 'spruce', 'fir'][Math.floor(rt() * 3)]], pos[vi] + (rt() - 0.5) * 2, pos[vi + 1] - 0.3, pos[vi + 2] + (rt() - 0.5) * 2, h, rt() * 3, 0.9 + rt() * 0.1));
+    }
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  k.rock = g;
+  // icicles hanging under both cliff lips, and a candy-striped warning post at each corner of the chasm
+  for (const [s0, dir] of [[cliff.s0, 1], [cliff.s1, -1]] as const) {
+    const p = sampleAt(track, s0);
+    const r = rng(Math.floor(s0 * 7));
+    for (let o = -p.half - 6; o <= p.half + 6; o += 0.8) {
+      const len = 0.6 + r() * 1.4;
+      k.kicker.add('cone', '#d9f1ff', p.x + p.lx * o + p.tx * dir * 0.15, p.y - 0.4 - len / 2, p.z + p.lz * o + p.tz * dir * 0.15, 0.16, len, 0.16, 0, Math.PI);
+    }
+    for (const side of [1, -1]) candyPost(k.kicker, p.x + p.lx * side * (p.half + 0.6), p.y - 0.3, p.z + p.lz * side * (p.half + 0.6), 2.2, 0.14, '#e8364a', '#fff8f0', 8);
+  }
 }
 
 /** The Canyon Cliff Jump's kicker: a candy-striped ramp that follows the jump arc up to the lip, with side walls. */
@@ -448,8 +494,9 @@ function kickerRamp(k: ArtBuild): void {
     const p = sampleAt(track, s + 0.5);
     const lift = jumpLift(track, s + 0.5);
     const w = p.half * 2 - 0.4;
-    k.kicker.add('box', Math.floor(s) % 2 ? '#e8364a' : '#fff8f0', p.x, p.y + lift / 2, p.z, w, Math.max(0.1, lift), 1.02, p.yaw);
-    for (const side of [1, -1]) k.kicker.add('box', '#ffd43b', p.x + p.lx * side * (p.half - 0.1), p.y + lift + 0.25, p.z + p.lz * side * (p.half - 0.1), 0.2, 0.5, 1.02, p.yaw);
+    k.kicker.add('box', Math.floor(s / 2) % 2 ? '#ffb020' : '#ffd84d', p.x, p.y + lift / 2, p.z, w, Math.max(0.1, lift), 1.02, p.yaw); // a golden ramp: it must read apart from the peppermint road
+    if (Math.floor(s) % 3 === 0) for (const o of [-w / 4, w / 4]) { const a = sampleAt(track, s + 0.5); k.kicker.add('cone4', '#ffffff', a.x + a.lx * o, a.y + lift + 0.06, a.z + a.lz * o, 0.7, 0.08, 0.9, a.yaw + Math.PI / 4); }
+    for (const side of [1, -1]) k.kicker.add('box', '#2fb344', p.x + p.lx * side * (p.half - 0.1), p.y + lift + 0.25, p.z + p.lz * side * (p.half - 0.1), 0.2, 0.5, 1.02, p.yaw);
   }
   // the lip: a gold edge and a row of lights
   const p = sampleAt(track, cliff.s0 - 0.2);
@@ -461,12 +508,51 @@ function kickerRamp(k: ArtBuild): void {
   for (let o = -q.half + 0.4; o <= q.half - 0.4; o += 0.7) { k.bulbs.add(q.x + q.lx * o, q.y + 0.15, q.z + q.lz * o, '#9dff7a', 0.2); k.halos.add(q.x + q.lx * o, q.y + 0.15, q.z + q.lz * o, '#69db7c', 1.0); }
 }
 
+
+// ------------------------------------------------------------------------------------------------ candyland props
+// (owner, 15 Dec 2026: "maybe also add some candy canes, any candies, chocolates, etc"): giant glossy sweets beside
+// the road, all merged into one mesh. Bright, clean colours; no collisions (scenery only, off the road).
+const CANDY = ['#ff5c8a', '#ffd43b', '#51cf66', '#4dabf7', '#b197fc', '#ff922b'];
+
+function giantCane(k: Kit, x: number, z: number, h: number, yaw: number, rad: number): void {
+  candyPost(k, x, 0, z, h, rad, '#e8364a', '#fff8f0', Math.round(h * 1.6));
+  // the hook: beads round a half circle over the top
+  const R = rad * 3.2, n = 9, dx = Math.cos(yaw), dz = -Math.sin(yaw);
+  for (let i = 1; i <= n; i++) {
+    const a = (i / n) * Math.PI;
+    k.add('ball', i % 2 ? '#e8364a' : '#fff8f0', x + dx * R * (1 - Math.cos(a)), h + R * Math.sin(a), z + dz * R * (1 - Math.cos(a)), rad * 1.05, rad * 1.05, rad * 1.05);
+  }
+}
+function lollipop(k: Kit, x: number, z: number, h: number, yaw: number, r: () => number): void {
+  k.add('cyl', '#fffdf8', x, h / 2, z, 0.09 * h / 3, h, 0.09 * h / 3);
+  const d = h * 0.32;
+  if (r() < 0.5) k.add(peppermint(), '', x, h + d * 0.8, z, d, d * 0.28, d, yaw, Math.PI / 2);
+  else for (let i = 0; i < 4; i++) k.add('cyl', CANDY[(i + Math.floor(r() * 6)) % 6], x, h + d * 0.8, z, d * (1 - i * 0.22), d * 0.26 + i * 0.02, d * (1 - i * 0.22), yaw, Math.PI / 2);
+}
+function gumdrop(k: Kit, x: number, z: number, s: number, c: string): void {
+  k.add('dome', c, x, 0, z, s, s * 1.25, s);
+  k.add('ball', '#ffffff', x, s * 1.15, z, s * 0.18, s * 0.1, s * 0.18); // a sugary highlight
+}
+function chocolate(k: Kit, x: number, z: number, s: number, yaw: number, tilt: number): void {
+  const L = 3 * s, W = 1.6 * s, T = 0.45 * s;
+  const y = T / 2 + Math.abs(Math.sin(tilt)) * L * 0.45;
+  k.add('box', '#5b3420', x, y, z, W, T, L, yaw, tilt);
+  for (let i = 0; i < 2; i++) for (let j = 0; j < 3; j++) k.local('box', '#6e4128', x, y + T * 0.55, z, yaw, (i - 0.5) * W * 0.5, Math.sin(tilt) * ((j - 1) * L * 0.25), (j - 1) * L * 0.25 * Math.cos(tilt) - L * 0.12, W * 0.42, T * 0.25, L * 0.2, 0, tilt);
+  // the wrapper over the back half: red with a gold band
+  k.local('box', '#d6283d', x, y - Math.sin(tilt) * L * 0.25, z, yaw, 0, 0, L * 0.25 * Math.cos(tilt) + L * 0.02, W * 1.06, T * 1.15, L * 0.48, 0, tilt);
+  k.local('box', '#ffd43b', x, y - Math.sin(tilt) * L * 0.06, z, yaw, 0, 0, L * 0.06 * Math.cos(tilt), W * 1.08, T * 1.2, L * 0.06, 0, tilt);
+}
+function wrapped(k: Kit, x: number, z: number, s: number, yaw: number, c: string): void {
+  k.add('ball', c, x, s * 0.6, z, s * 1.1, s * 0.7, s * 0.7, yaw);
+  for (const side of [1, -1]) k.add('cone', c, x + Math.cos(yaw) * side * s * 1.45, s * 0.6, z - Math.sin(yaw) * side * s * 1.45, s * 0.5, s * 0.6, s * 0.5, yaw, 0, side * Math.PI / 2);
+}
+
 let built: { key: string; b: ArtBuild } | null = null;
 function build(low: boolean): ArtBuild {
   const key = low ? 'low' : 'full';
   if (built && built.key === key) return built.b;
   rushArtStatus.trees = 0; rushArtStatus.gifts = 0;
-  const k: ArtBuild = { trees: new THREE.BufferGeometry(), bulbs: new Dots(), halos: new Dots(), wires: [], pools: [], gifts: new Decals(), bows: new Kit(), poles: new Kit({ ao: true }), rock: new THREE.BufferGeometry(), kicker: new Kit({ ao: true }) };
+  const k: ArtBuild = { trees: new THREE.BufferGeometry(), bulbs: new Dots(), halos: new Dots(), wires: [], pools: [], gifts: new Decals(), bows: new Kit(), poles: new Kit({ ao: true }), rock: new THREE.BufferGeometry(), kicker: new Kit({ ao: true }), candy: new Kit({ ao: true }), mtnTrees: [] };
   const r = rng(0x7ee5);
   const [pz, m, b, c, lk, pu, f] = track.sections.map((x) => x.from);
 
@@ -500,6 +586,8 @@ function build(low: boolean): ArtBuild {
     trees.push(treeGeo(CELLS.decorated, x, -0.1, z, 7.5, r() * Math.PI, 1));
     decorated.push({ x, y: 0, z, h: 7.5 });
   }
+  snowMountain(k);
+  trees.push(...k.mtnTrees);
   k.trees = trees.length ? mergeGeometries(trees)! : new THREE.BufferGeometry();
   for (const g of trees) g.dispose();
   rushArtStatus.trees = trees.length;
@@ -580,7 +668,27 @@ function build(low: boolean): ArtBuild {
     k.halos.add(p.x + p.lx * side * (p.half + 0.6), p.y + 4.2, p.z + p.lz * side * (p.half + 0.6), '#ffe0a0', 2.4);
   }
   void b; void c; void lk; void pu; void f; void m;
-  cliffRock(k);
+
+  // ---- giant sweets beside the road (not in the market streets, on the cliff mountain or inside the factory)
+  {
+    const rc = rng(0xca4d1);
+    const cliffGap = track.gaps.find((g) => g.cliff);
+    for (let s = 10, i = 0; s < track.length - 10; s += low ? 18 : 9, i++) {
+      const p = sampleAt(track, s);
+      if (p.sec === 1 || p.sec === 6) continue;
+      if (cliffGap && s > cliffGap.s0 - 80 && s < cliffGap.s1 + 30) continue;
+      const side = rc() < 0.5 ? 1 : -1;
+      const off = side * (p.half + 2.5 + rc() * 7);
+      const x = p.x + p.lx * off, z = p.z + p.lz * off;
+      if (!clearOfRoad(x, z, 2)) continue;
+      const kind = i % 5, yaw = rc() * Math.PI * 2;
+      if (kind === 0) giantCane(k.candy, x, z, 3.5 + rc() * 2.5, yaw, 0.28);
+      else if (kind === 1) lollipop(k.candy, x, z, 3.2 + rc() * 1.8, p.yaw + Math.PI / 2 + (rc() - 0.5) * 0.6, rc);
+      else if (kind === 2) for (let j = 0; j < 3; j++) gumdrop(k.candy, x + (rc() - 0.5) * 4, z + (rc() - 0.5) * 4, 1 + rc() * 0.8, CANDY[Math.floor(rc() * 6)]);
+      else if (kind === 3) chocolate(k.candy, x, z, 1.4 + rc() * 0.6, yaw, rc() < 0.5 ? 0 : 0.35);
+      else for (let j = 0; j < 3; j++) wrapped(k.candy, x + (rc() - 0.5) * 4.5, z + (rc() - 0.5) * 4.5, 0.8 + rc() * 0.4, rc() * 6, CANDY[Math.floor(rc() * 6)]);
+    }
+  }
   kickerRamp(k);
   rushArtStatus.bulbs = k.bulbs.size.length;
   rushArtStatus.pools = k.pools.length;
@@ -598,10 +706,11 @@ export function RushArt() {
     const treeTex = rushTexture(treesUrl, 'tree sprites', false);
     const trees = new THREE.Mesh(k.trees, new THREE.MeshBasicMaterial({ map: treeTex, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide }));
     trees.name = 'RUSH_TREES';
-    const rockTex = rushTexture(rockUrl, 'cliff rock');
-    const rock = new THREE.Mesh(k.rock, new THREE.MeshStandardMaterial({ map: rockTex, roughness: 0.95, side: THREE.DoubleSide, color: '#ffffff', emissiveMap: rockTex, emissive: '#ffffff', emissiveIntensity: 0.22 }));
-    rock.name = 'RUSH_CLIFF_ROCK';
+    const rockTex = rushTexture(snowUrl, 'mountain snow');
+    const rock = new THREE.Mesh(k.rock, new THREE.MeshStandardMaterial({ map: rockTex, vertexColors: true, roughness: 0.42, metalness: 0.02, side: THREE.DoubleSide }));
+    rock.name = 'RUSH_SNOW_MOUNTAIN';
     const kicker = k.kicker.build('RUSH_CLIFF_KICKER', kitLit());
+    const candy = k.candy.build('RUSH_CANDY', kitLit());
     const poles = k.poles.build('RUSH_LIGHT_POLES', kitLit());
     const bows = k.bows.build('RUSH_GIFT_BOWS', kitLit());
     const giftTex = rushTexture(giftAtlasUrl, 'gift wrap atlas', false);
@@ -631,11 +740,11 @@ export function RushArt() {
     const head = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, toneMapped: false, color: '#fff1c8' }));
     head.name = 'RUSH_HEADLIGHTS';
     head.renderOrder = 2;
-    return { trees, rock, kicker, poles, bows, gifts, bulbs, halos, wires, pools, head, textures: [treeTex, rockTex, giftTex, poolTex] };
+    return { trees, rock, kicker, candy, poles, bows, gifts, bulbs, halos, wires, pools, head, textures: [treeTex, rockTex, giftTex, poolTex] };
   }, [k]);
   useEffect(() => () => {
-    for (const m of [o.trees, o.rock, o.kicker, o.poles, o.bows, o.gifts, o.bulbs, o.halos, o.wires, o.pools, o.head]) (m.material as THREE.Material).dispose();
-    for (const m of [o.kicker, o.poles, o.bows, o.wires, o.pools, o.head]) m.geometry.dispose();
+    for (const m of [o.trees, o.rock, o.kicker, o.candy, o.poles, o.bows, o.gifts, o.bulbs, o.halos, o.wires, o.pools, o.head]) (m.material as THREE.Material).dispose();
+    for (const m of [o.kicker, o.candy, o.poles, o.bows, o.wires, o.pools, o.head]) m.geometry.dispose();
     for (const t of o.textures) t.dispose();
     built = null; // the merged geometries were freed with the meshes above; a later mount builds them again
     o.trees.geometry.dispose(); o.rock.geometry.dispose(); o.gifts.geometry.dispose(); o.bulbs.geometry.dispose(); o.halos.geometry.dispose();
@@ -646,8 +755,7 @@ export function RushArt() {
     const scale = (size.height * dpr) / (2 * Math.tan((cam.fov * Math.PI) / 360));
     const n = rushNight.n;
     // painted trees are unlit (like Stage 01's impostors): evening blue-grey, deep moonlit blue at night
-    (o.trees.material as THREE.MeshBasicMaterial).color.setRGB(0.86 - 0.5 * n, 0.9 - 0.48 * n, 1 - 0.38 * n);
-    (o.rock.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.22 * (1 - 0.8 * n);
+    (o.trees.material as THREE.MeshBasicMaterial).color.setRGB(1 - 0.45 * n, 1 - 0.42 * n, 1 - 0.2 * n);
     const bm = o.bulbs.material as THREE.ShaderMaterial, hm = o.halos.material as THREE.ShaderMaterial;
     bm.uniforms.uScale.value = scale; hm.uniforms.uScale.value = scale;
     bm.uniforms.uMax.value = POINT_MAX[tier].bulb * dpr; hm.uniforms.uMax.value = POINT_MAX[tier].halo * dpr;
@@ -670,6 +778,7 @@ export function RushArt() {
       <primitive object={o.trees} />
       <primitive object={o.rock} />
       <primitive object={o.kicker} />
+      <primitive object={o.candy} />
       <primitive object={o.poles} />
       <primitive object={o.bows} />
       <primitive object={o.gifts} />

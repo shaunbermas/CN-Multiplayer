@@ -22,7 +22,7 @@ Sprites and textures:
   T03_Snow           fresh snow with drifts and sparkle (all ground)
   T03_Ice            blue lake ice with cracks and trapped bubbles (Frozen Lake)
   T03_Metal          a toy-factory floor of diamond plate with painted lane marks (Toy Factory)
-  T03_Rock           cliff rock with snow ledges (the Canyon Cliff Jump and the canyon walls)
+  (T03_Rock retired: the cliff is a snow mountain now; rock() is kept for reference)
 
 Output:
   art/stage03/source/<id>.png        full-resolution PNG sources (not committed: rerun this script)
@@ -415,29 +415,28 @@ def _crack(d, s, rng, n: int, step: float, width: int):
 
 
 def asphalt(seed: int = 3601, S: int = 512) -> np.ndarray:
-    """Snowy dark asphalt (one tile = 6 m along, the road's width across): grit, worn wheel tracks, cracks, slush."""
+    """Candyland road (decision 063 revision, owner: "glossy ... candyland feel and not a realistic feel"): smooth
+    blueberry-licorice surface with a fine sugar sparkle, white edge lines and a candy-red dashed centre line.
+    One tile = the road's width across, 9 m along."""
     rng = np.random.default_rng(seed)
-    n1, n2, n3 = tile_noise(rng, S, S, 1.0), tile_noise(rng, S, S, 8.0), tile_noise(rng, S, S, 40.0)
-    v = 0.36 + (n1 - 0.5) * 0.12 + (n2 - 0.5) * 0.1 + (n3 - 0.5) * 0.08
-    col = np.stack([v * 0.95, v * 0.98, v * 1.06], -1)
-    # aggregate speckles
+    n1, n3 = tile_noise(rng, S, S, 2.0), tile_noise(rng, S, S, 60.0)
+    base = _rgbf("#4b5a86")
+    col = base[None, None, :] * (0.96 + (n1[..., None] - 0.5) * 0.06 + (n3[..., None] - 0.5) * 0.06)
     sp = rng.random((S, S))
-    col += ((sp > 0.985) * 0.18 - (sp < 0.01) * 0.1)[..., None]
+    col += ((sp > 0.992) * 0.22)[..., None]  # sugar sparkle
     u = np.arange(S)[None, :] / S
-    # wheel tracks (darker, polished) and slush between them and at the edges
-    for c in (0.3, 0.7):
-        col *= (1 - 0.12 * np.exp(-((u - c) / 0.05) ** 2))[..., None]
-    slush = np.clip((np.exp(-((u - 0.5) / 0.07) ** 2) * 0.7 + np.clip(0.14 - np.minimum(u, 1 - u), 0, 1) * 6) * (0.6 + n2 * 0.8) - 0.35, 0, 1)
-    col = col * (1 - slush[..., None]) + np.stack([0.83, 0.87, 0.93])[None, None, :] * (0.85 + n3[..., None] * 0.2) * slush[..., None]
-    cracks = _wrapdraw(S, lambda d, s: [_crack(d, s, rng, 14, 9, 2) for _ in range(7)])
-    col *= (1 - cracks * 0.45)[..., None]
+    vv = np.arange(S)[:, None] / S
+    edge = (np.abs(u - 0.07) < 0.012) | (np.abs(u - 0.93) < 0.012)
+    col = np.where(edge[..., None], np.array([0.97, 0.97, 1.0]), col)
+    dash = (np.abs(u - 0.5) < 0.014) & ((vv * 3) % 1 < 0.55)
+    col = np.where(dash[..., None], _rgbf("#ff4d6d"), col)
     return _out(col)
 
 
 def cobble(seed: int = 3602, S: int = 512) -> np.ndarray:
-    """Frosted cobblestones, 8 x 8 per tile, with mortar lines and snow in the joints."""
+    """Gingerbread cobbles: caramel and toffee bricks with white icing joints, clean and bright."""
     rng = np.random.default_rng(seed)
-    n2, n3 = tile_noise(rng, S, S, 6.0), tile_noise(rng, S, S, 30.0)
+    n2 = tile_noise(rng, S, S, 6.0)
     yy, xx = np.mgrid[0:S, 0:S].astype(np.float32)
     N = 8
     cell = S / N
@@ -448,40 +447,30 @@ def cobble(seed: int = 3602, S: int = 512) -> np.ndarray:
     tint = np.sin(idx * 12.9898) * 43758.5453
     tint = tint - np.floor(tint)
     edge = np.minimum(np.minimum(fx, 1 - fx), np.minimum(fy, 1 - fy))
-    stone = np.clip(edge * 9, 0, 1) ** 0.6
-    base = np.stack([0.55 + tint * 0.12, 0.47 + tint * 0.1, 0.42 + tint * 0.08], -1)  # warm gingerbread-brown stone
-    base *= (0.85 + n2[..., None] * 0.25 + (n3[..., None] - 0.5) * 0.15)
-    dome = np.clip(1 - ((fx - 0.45) ** 2 + (fy - 0.4) ** 2) * 2.2, 0.6, 1)
-    col = base * dome[..., None] * stone[..., None] + np.array([0.82, 0.86, 0.92])[None, None, :] * (1 - stone[..., None])
-    frost = np.clip((n2 - 0.55) * 3, 0, 1) * 0.35
-    col = col * (1 - frost[..., None]) + 0.92 * frost[..., None]
+    stone = np.clip(edge * 14, 0, 1) ** 0.7
+    pal = np.array([_rgbf("#c9874a"), _rgbf("#b8713a"), _rgbf("#d99a5a"), _rgbf("#a8622f")])
+    base = pal[(tint * 4).astype(int) % 4] * (0.95 + n2[..., None] * 0.1)
+    dome = np.clip(1.08 - ((fx - 0.4) ** 2 + (fy - 0.35) ** 2) * 1.4, 0.8, 1.1)
+    col = base * dome[..., None] * stone[..., None] + np.array([0.98, 0.96, 0.93])[None, None, :] * (1 - stone[..., None])
     return _out(col)
 
 
 def planks(seed: int = 3603, S: int = 512) -> np.ndarray:
-    """Peppermint bridge planks across the deck: red and white paint, worn to wood, snow dust in the gaps."""
+    """Peppermint deck: clean glossy red and white candy stripes across the deck, a thin sugar groove between."""
     rng = np.random.default_rng(seed)
     yy, xx = np.mgrid[0:S, 0:S].astype(np.float32)
     N = 8
     ph = S / N
     k = np.floor(yy / ph)
     fy = (yy % ph) / ph
-    grain = tile_noise(rng, S, S, 2.0, aniso=8.0)
-    wear = tile_noise(rng, S, S, 5.0)
+    n = tile_noise(rng, S, S, 4.0)
     red = (k % 2 == 0)
-    paint = np.where(red[..., None], _rgbf("#d93445")[None, None, :], _rgbf("#f7f1ea")[None, None, :])
-    wood = _rgbf("#9a6a43")[None, None, :] * (0.8 + grain[..., None] * 0.4)
-    worn = np.clip((wear - 0.62) * 5 + (np.abs(xx / S - 0.3) < 0.05) * 0.3 + (np.abs(xx / S - 0.7) < 0.05) * 0.3, 0, 1)
-    col = paint * (0.9 + grain[..., None] * 0.15) * (1 - worn[..., None]) + wood * worn[..., None]
-    gap = np.clip(1 - np.minimum(fy, 1 - fy) * 30, 0, 1)
-    col = col * (1 - gap[..., None] * 0.7) + np.array([0.85, 0.88, 0.94]) * gap[..., None] * 0.6
-    # nail heads
-    for j in range(N):
-        for xn in (0.06, 0.5, 0.94):
-            cy, cx = int((j + 0.5) * ph), int(xn * S)
-            col[max(0, cy - 2):cy + 2, max(0, cx - 2):cx + 2] = 0.25
-    dust = np.clip((tile_noise(rng, S, S, 12.0) - 0.6) * 3, 0, 1) * 0.5
-    col = col * (1 - dust[..., None]) + 0.95 * dust[..., None]
+    paint = np.where(red[..., None], _rgbf("#e8364a")[None, None, :], _rgbf("#fff6f2")[None, None, :])
+    col = paint * (0.97 + n[..., None] * 0.05)
+    shine = np.exp(-((fy - 0.3) / 0.12) ** 2) * 0.08  # a soft highlight along each stripe
+    col = col + shine[..., None]
+    gap = np.clip(1 - np.minimum(fy, 1 - fy) * 40, 0, 1)
+    col = col * (1 - gap[..., None] * 0.25)
     return _out(col)
 
 
@@ -603,7 +592,7 @@ def main() -> None:
     trees, cells = tree_sprites()
     manifest["sprites"]["T03_Trees"] = {"cells": cells, **save("T03_Trees", trees, 86)}
     for name, fn in [("T03_Asphalt", asphalt), ("T03_Cobble", cobble), ("T03_Planks", planks), ("T03_SnowRoad", snow_road),
-                     ("T03_Snow", fresh_snow), ("T03_Ice", ice), ("T03_Metal", metal), ("T03_Rock", rock)]:
+                     ("T03_Snow", fresh_snow), ("T03_Ice", ice), ("T03_Metal", metal)]:
         manifest["textures"][name] = save(name, fn(), 84, alpha=False)
     (RUN / "STAGE_03_ART.json").write_text(json.dumps(manifest, indent=2) + "\n")
     total = sum(p.stat().st_size for p in RUN.glob("*.webp"))

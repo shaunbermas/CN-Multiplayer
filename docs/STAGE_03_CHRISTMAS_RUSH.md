@@ -334,6 +334,17 @@ Art is code-painted by `tools/stage03/generate_rush_art.py` (fixed seeds, no pho
 painting kit). Higgsfield had no credits left and free asset sites are blocked from the build machine. Measured
 (`STAGES=03 npm run test:perf`, 30 players): high and medium 75 draw calls, 333k triangles; low 73 and 261k.
 
+## Snow mountain, festive night and candyland (decision 064)
+
+Owner, 15 Dec 2026 2:22 PM Manila. The Canyon Cliff Jump is now a snow mountain: the cliff road runs along a ridge cut
+between two rounded snowy peaks (one terrain mesh, `snowMountain` in `RushArt.tsx`), with shoulders that dip beside
+the open edges, pines on the slopes, a sheer icy-blue cliff each side of the chasm, icicles under both lips and a golden
+ramp with white arrows. Bridge pillars stop where the mountain carries the road. The tree sprites were upside down
+(fixed). The sky is a bright afternoon blue, and the night a blue-violet Christmas night with stars and a green-pink
+aurora and warm lights (never black). Surfaces are clean and glossy: a blueberry-licorice road with white edges and a
+candy-red centre line, caramel cobbles with icing joints, a glossy peppermint deck, glossy kit materials. Giant candy
+canes, lollipops, gumdrops, chocolate bars and wrapped sweets stand beside the road (scenery, no collisions).
+
 ## Tests
 
 - `npm test`: `packages/shared/test/rush.test.ts`, 38 tests: course, controller, boost, walls and falls, checkpoints,

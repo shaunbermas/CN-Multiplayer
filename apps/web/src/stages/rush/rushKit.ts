@@ -134,7 +134,8 @@ export class Kit {
 }
 
 /** Shared materials: lit vertex colours, and glowing vertex colours (lights, bulbs, warnings). */
-export const kitLit = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.02 });
+// glossy candy (owner, 15 Dec 2026: "The texture can be glossy to be more of a candyland feel and not a realistic feel")
+export const kitLit = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.04 });
 export const kitGlow = () => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
 
 /** Candy-cane stripes up a post: alternating bands (a cylinder per band). */
