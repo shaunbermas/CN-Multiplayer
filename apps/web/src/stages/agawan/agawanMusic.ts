@@ -4,6 +4,7 @@
 // agawanScore.ts; this file plays them with the shared engine (game/audio.ts: same buses, reverb, compressor, volume
 // and mute), synthesised like every other sound in the game (decision B: nothing to download or license).
 //
+//   no noise loops: only short noise hits (tansan, lata, sleigh bells), sent dry past the reverb (no hiss bed)
 //   instruments  bandurria (rondalla: paired strings, tremolo on long notes), music box, plucked bass,
 //                a low string pad, tansan (bottle-cap tambourine) and lata (tin-can drum), a church bell for
 //                Simbang Gabi, sleigh bells at the end of a phrase, and night crickets
@@ -19,6 +20,9 @@ interface Player {
   timer: ReturnType<typeof setInterval>;
   out: GainNode;
   filt: BiquadFilterNode;
+  /** Noise percussion goes out dry (no hall reverb), so short hits never pile up into a hiss under the music. */
+  dry: GainNode;
+  dryFilt: BiquadFilterNode;
   mood: Mood;
   next: number;
   step: number;
@@ -28,6 +32,8 @@ let p: Player | null = null;
 const LOOKAHEAD = 0.25;
 
 const OUT_LEVEL: Record<Mood, number> = { lobby: 1.1, play: 1.5, tense: 1.65, held: 1 };
+/** The ui bus plays at 0.45 against the amb bus's 0.5 plus its reverb: this keeps the percussion at the level it had. */
+const DRY_LEVEL = 1.3;
 const OUT_CUTOFF: Record<Mood, number> = { lobby: 9000, play: 14000, tense: 16000, held: 650 };
 
 type Ctx = AudioContext;
@@ -109,13 +115,13 @@ function tansan(c: Ctx, out: AudioNode, buf: AudioBuffer, t: number, gain: numbe
   noiseHit(c, out, buf, t + 0.022, 0.05, 'highpass', 8000, 0.8, gain * 0.5);
 }
 /** Lata: a tin-can drum, a dull thump with a little ring. */
-function lata(c: Ctx, out: AudioNode, buf: AudioBuffer, t: number, gain: number): void {
+function lata(c: Ctx, out: AudioNode, dry: AudioNode, buf: AudioBuffer, t: number, gain: number): void {
   const end = t + 0.2;
   const o = c.createOscillator(); o.type = 'sine';
   o.frequency.setValueAtTime(175, t); o.frequency.exponentialRampToValueAtTime(72, end);
   o.start(t); o.stop(end + 0.05);
   o.connect(env(c, t, gain, 0.003, end)).connect(out);
-  noiseHit(c, out, buf, t, 0.07, 'bandpass', 420, 1.5, gain * 0.5);
+  noiseHit(c, dry, buf, t, 0.07, 'bandpass', 420, 1.5, gain * 0.5);
 }
 /** A church bell (Simbang Gabi): long, with the inharmonic minor-third partial of real bells. */
 function churchBell(c: Ctx, out: AudioNode, f: number, t: number, gain: number): void {
@@ -131,7 +137,7 @@ function cricket(c: Ctx, out: AudioNode, t: number, gain: number): void {
 }
 
 /** Plays one sixteenth note of the arrangement at time `t`. */
-function playStep(c: Ctx, out: AudioNode, buf: AudioBuffer, mood: Mood, step: number, t: number): void {
+function playStep(c: Ctx, out: AudioNode, dry: AudioNode, buf: AudioBuffer, mood: Mood, step: number, t: number): void {
   const s16 = step % 16, bar = Math.floor(step / 16) % MELODY.length, beat = s16 / 4;
   const spb = 60 / TEMPO[mood];
   const [c1, c2] = HARMONY[bar];
@@ -164,14 +170,14 @@ function playStep(c: Ctx, out: AudioNode, buf: AudioBuffer, mood: Mood, step: nu
 
   // Carollers' percussion.
   if (!lobby) {
-    if (tense) tansan(c, out, buf, t, s16 % 4 === 2 ? 0.06 : 0.028);
-    else if (s16 % 2 === 0) tansan(c, out, buf, t, s16 % 4 === 2 ? 0.05 : 0.022);
+    if (tense) tansan(c, dry, buf, t, s16 % 4 === 2 ? 0.06 : 0.028);
+    else if (s16 % 2 === 0) tansan(c, dry, buf, t, s16 % 4 === 2 ? 0.05 : 0.022);
     if (s16 === 0 || s16 === 8) {
-      lata(c, out, buf, t, tense ? 0.32 : 0.22);
-      if (tense) lata(c, out, buf, t + 0.16, 0.2); // lub-dub: a heartbeat on the tin drum
+      lata(c, out, dry, buf, t, tense ? 0.32 : 0.22);
+      if (tense) lata(c, out, dry, buf, t + 0.16, 0.2); // lub-dub: a heartbeat on the tin drum
     }
     // Sleigh bells at the end of each phrase.
-    if ((bar === 7 || bar === 15) && s16 === 12) for (let i = 0; i < 6; i++) noiseHit(c, out, buf, t + i * 0.06, 0.08, 'highpass', 6500, 1.2, 0.035);
+    if ((bar === 7 || bar === 15) && s16 === 12) for (let i = 0; i < 6; i++) noiseHit(c, dry, buf, t + i * 0.06, 0.08, 'highpass', 6500, 1.2, 0.035);
   }
   // Crickets now and then (fewer when the band is driving).
   if (Math.random() < (tense ? 0.006 : 0.025)) cricket(c, out, t + Math.random() * 0.1, 0.012);
@@ -186,12 +192,17 @@ export function startAgawanMusic(mood: Mood = 'lobby'): void {
   const out = c.createGain(); out.gain.value = 0.0001;
   out.gain.exponentialRampToValueAtTime(OUT_LEVEL[mood], c.currentTime + 2);
   out.connect(filt).connect(core.bus('amb'));
-  const player: Player = { timer: 0 as unknown as ReturnType<typeof setInterval>, out, filt, mood, next: c.currentTime + 0.1, step: 0 };
+  // The ui bus has no reverb send: percussion stays crisp and dry.
+  const dryFilt = c.createBiquadFilter(); dryFilt.type = 'lowpass'; dryFilt.frequency.value = OUT_CUTOFF[mood]; dryFilt.Q.value = 0.5;
+  const dry = c.createGain(); dry.gain.value = 0.0001;
+  dry.gain.exponentialRampToValueAtTime(OUT_LEVEL[mood] * DRY_LEVEL, c.currentTime + 2);
+  dry.connect(dryFilt).connect(core.bus('ui'));
+  const player: Player = { timer: 0 as unknown as ReturnType<typeof setInterval>, out, filt, dry, dryFilt, mood, next: c.currentTime + 0.1, step: 0 };
   player.timer = setInterval(() => {
     const k = audioCore(); if (!k) return; // muted: hold, and pick up again in time when unmuted
     if (player.next < k.c.currentTime) player.next = k.c.currentTime + 0.05;
     while (player.next < k.c.currentTime + LOOKAHEAD) {
-      playStep(k.c, out, k.noise, player.mood, player.step, player.next);
+      playStep(k.c, out, dry, k.noise, player.mood, player.step, player.next);
       player.next += 60 / TEMPO[player.mood] / 4;
       player.step++;
     }
@@ -207,7 +218,8 @@ export function setAgawanMood(mood: Mood): void {
   if (!core) return;
   const t = core.c.currentTime;
   p.out.gain.cancelScheduledValues(t); p.out.gain.setTargetAtTime(OUT_LEVEL[mood], t, 0.4);
-  p.filt.frequency.cancelScheduledValues(t); p.filt.frequency.setTargetAtTime(OUT_CUTOFF[mood], t, mood === 'held' ? 0.15 : 0.5);
+  p.dry.gain.cancelScheduledValues(t); p.dry.gain.setTargetAtTime(OUT_LEVEL[mood] * DRY_LEVEL, t, 0.4);
+  for (const f of [p.filt, p.dryFilt]) { f.frequency.cancelScheduledValues(t); f.frequency.setTargetAtTime(OUT_CUTOFF[mood], t, mood === 'held' ? 0.15 : 0.5); }
 }
 
 /** Back to the first bar (at GO, so the tune starts with the match). */
@@ -215,11 +227,11 @@ export function restartAgawanPhrase(): void { if (p) p.step = 0; }
 
 export function stopAgawanMusic(): void {
   if (!p) return;
-  const { out, timer } = p; p = null;
+  const { out, dry, timer } = p; p = null;
   clearInterval(timer);
   const core = audioCore();
-  if (core) { const t = core.c.currentTime; out.gain.cancelScheduledValues(t); out.gain.setTargetAtTime(0.0001, t, 0.4); }
-  setTimeout(() => out.disconnect(), 3000);
+  if (core) { const t = core.c.currentTime; for (const g of [out, dry]) { g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0.0001, t, 0.4); } }
+  setTimeout(() => { out.disconnect(); dry.disconnect(); }, 3000);
 }
 
 /** For tests (window.__cnAgawanMusic). */

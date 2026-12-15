@@ -119,7 +119,7 @@ stays in `teamChampionship.ts` but is no longer enabled by the room.
 - Sound (decision 070): the stage's own theme, an original 16-bar carol in D minor for a Philippine Christmas street
   at night (`apps/web/src/stages/agawan/agawanScore.ts` for the notes, `agawanMusic.ts` for the band): bandurria
   (rondalla), music box, plucked bass, a low string pad, tansan (bottle-cap tambourine) and lata (tin-can drum), a
-  church bell, sleigh bells and crickets. Moods: lobby (soft, no drums, 84 BPM), play (96 BPM), tense (last 30 s
+  church bell, sleigh bells and crickets. No noise loops: the tansan, lata and sleigh-bell hits go out dry, past the hall reverb, so they never build a hiss. Moods: lobby (soft, no drums, 84 BPM), play (96 BPM), tense (last 30 s
   and sudden death, 118 BPM with a heartbeat on the drum), held (in a pen: muffled). Stage 01's night drone and the
   separate heartbeat no longer play here. Hit, capture, rescue and base cues play over it. `npm run
   test:e2e:agawan-music` checks the moods and records the game's output to `tests/reports/audio/`.
