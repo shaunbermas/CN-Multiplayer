@@ -6,7 +6,7 @@ export const RUSH = {
   /** Registry id of the stage. */
   id: 'STAGE_03_CHRISTMAS_RUSH',
   /** Full name, as the owner wrote it. */
-  title: 'CHRISTMAS RUSH: THE GREAT NORTH POLE RACE',
+  title: 'JINGLE RUSH',
 
   // ---- race flow (seconds)
   /** The race timer (owner: exactly two minutes). */

@@ -7,7 +7,7 @@ describe('stage order (decisions 045 and 060)', () => {
   it('numbers stages by the official order: Christmas Rush is Stage 03, Agawan Base Stage 02; The Hunt keeps its number', () => {
     expect(OFFICIAL_ORDER).toEqual(['STAGE_01_RED_LIGHT', 'STAGE_02_AGAWAN_BASE', 'STAGE_03_CHRISTMAS_RUSH']);
     expect(stageNumber(RUSH_STAGE_ID)).toBe(3);
-    expect(getStage(RUSH_STAGE_ID).name).toBe('Christmas Rush');
+    expect(getStage(RUSH_STAGE_ID).name).toBe('Jingle Rush');
     expect(HUNT.id).toBe('STAGE_03_THE_HUNT');
     expect(getStage('STAGE_01_RED_LIGHT').number).toBe(1);
     expect(stageNumber(AGAWAN_STAGE_ID)).toBe(2);

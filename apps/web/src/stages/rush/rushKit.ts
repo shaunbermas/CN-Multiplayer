@@ -143,3 +143,52 @@ export function candyPost(k: Kit, x: number, y: number, z: number, h: number, r:
   const bh = h / bands;
   for (let i = 0; i < bands; i++) k.add('cyl', i % 2 ? a : b, x, y + bh * (i + 0.5), z, r, bh, r);
 }
+
+/**
+ * Optimisation (decision 066): split one merged, non-indexed mesh into square ground cells (`cell` metres, by each
+ * triangle's centre) so the camera's frustum culls the parts of the course behind and beside it. Same material,
+ * same look; a few more draw calls in view, far fewer triangles drawn. Returns a group named like the mesh.
+ */
+export function chunked(mesh: THREE.Mesh, cell: number): THREE.Group {
+  const group = new THREE.Group();
+  group.name = mesh.name;
+  const src = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry;
+  const pos = src.attributes.position as THREE.BufferAttribute;
+  const names = Object.keys(src.attributes);
+  const tris = pos.count / 3;
+  const buckets = new Map<string, number[]>();
+  for (let t = 0; t < tris; t++) {
+    const i = t * 3;
+    const cx = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3, cz = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3;
+    const key = `${Math.floor(cx / cell)},${Math.floor(cz / cell)}`;
+    let b = buckets.get(key);
+    if (!b) buckets.set(key, (b = []));
+    b.push(t);
+  }
+  let n = 0;
+  for (const list of buckets.values()) {
+    const g = new THREE.BufferGeometry();
+    for (const name of names) {
+      const a = src.attributes[name] as THREE.BufferAttribute;
+      const out = new Float32Array(list.length * 3 * a.itemSize);
+      let o = 0;
+      for (const t of list) for (let v = 0; v < 3; v++) for (let c = 0; c < a.itemSize; c++) out[o++] = a.array[(t * 3 + v) * a.itemSize + c];
+      g.setAttribute(name, new THREE.BufferAttribute(out, a.itemSize));
+    }
+    g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, mesh.material);
+    m.name = `${mesh.name}_${n++}`;
+    m.renderOrder = mesh.renderOrder;
+    group.add(m);
+  }
+  if (src !== mesh.geometry) src.dispose();
+  mesh.geometry.dispose();
+  return group;
+}
+
+/** Free every geometry under a group made by `chunked` (the shared material is freed once). */
+export function disposeChunked(group: THREE.Object3D): void {
+  let mat: THREE.Material | null = null;
+  group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); mat = m.material as THREE.Material; } });
+  (mat as THREE.Material | null)?.dispose();
+}

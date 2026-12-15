@@ -1,4 +1,6 @@
-# Stage 03 · CHRISTMAS RUSH: THE GREAT NORTH POLE RACE
+# Stage 03 · JINGLE RUSH (was CHRISTMAS RUSH: THE GREAT NORTH POLE RACE)
+
+Decision 066 (owner, 15 Dec 2026): the stage is called **Jingle Rush** everywhere players see it. Code and ids keep `rush/` and `STAGE_03_CHRISTMAS_RUSH`.
 
 Decision 060 (owner, 14 Dec 2026). An arcade kart race for up to 30 players through a Christmas candy-land, the
 third stage of a CN TRIAL match: 01 Red Light, Green Light, 02 Agawan Base, 03 Christmas Rush. The Hunt is kept in
@@ -373,3 +375,17 @@ gingerbread man, swinging sock, cookie wheel, falling cupcake. All in the one ca
 - `npm run test:e2e:rush` (Phase 03): audio loops running, the final-30 notice, the results board (one row per
   player, winner card, gifts/rewinds/points), unfinished order by checkpoints then progress
 - `tsx tests/e2e/menu-art.mjs STG03`: the main menu background (the start grid)
+
+## Jingle Rush: candyland midground, shared scoring, optimisation (decision 066)
+
+- Name: Jingle Rush on the menu card, HUD title, briefing and the start banner.
+- Midground: `MP05_Candyland` (8192 x 768 WebP plus a half-size light layer), painted by `tools/stage03/candyland_band.py`
+  (run through `tools/stage03/generate_rush_art.py`). Areas: gingerbread village, frozen lake, lollipop forest,
+  Sugarplum City, candy river with a cane bridge and mill, pine woods with a cupcake hill. It replaces the forest band.
+- Placement: an outer curtain that follows the course about 70 m past the farthest road in each direction
+  (`hullCurtain`), and an infield curtain 55 m in from the nearest road, facing out (`innerCurtain`, writes depth).
+  `window.__cn.assets().matte` reports both.
+- Scoring and results: the same as Stages 01 and 02: placement points (N..1) and the shared stage board under the podium.
+- Optimisation: the roadside sweets (`RUSH_CANDY`) and dressing (`RUSH_DRESSING`) are split into 80 m cells
+  (`chunked` in `rushKit.ts`) so the camera culls what is out of view. Perf (SwiftShader, 30 players): high 93 calls /
+  327k triangles, medium 93 / 319k, low 99 / 279k (was 80 / 464k high).

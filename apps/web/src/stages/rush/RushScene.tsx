@@ -28,6 +28,8 @@ export const rushAssets = {
   watcher: 'ready' as const,
   /** Texture or backdrop load failures (from RushArt). */
   get problems(): string[] { return rushArtStatus.problems; },
+  /** Decision 066: where the midground curtains stand (outer hull and the infield). */
+  get matte() { return { curtain: rushArtStatus.curtain, infield: rushArtStatus.infield }; },
   length: Math.round(track.length),
   checkpoints: track.checkpoints.length,
   drawCalls: 0,

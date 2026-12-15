@@ -19,18 +19,18 @@
       "lights_bytes": 11626
     },
     {
-      "id": "MP05_Forest",
-      "lights": "MP05_Forest_Lights",
-      "repeat": 2,
-      "role": "the snowy forest just outside the course",
-      "texture": "blender/exports/stage03/MP05_Forest.webp",
-      "source": "art/stage03/source/MP05_Forest.png",
+      "id": "MP05_Candyland",
+      "lights": "MP05_Candyland_Lights",
+      "repeat": 3,
+      "role": "the candyland midground just outside the course: gingerbread village, frozen lake, lollipop forest, Sugarplum City, candy river, pine woods",
+      "texture": "blender/exports/stage03/MP05_Candyland.webp",
+      "source": "art/stage03/source/MP05_Candyland.png",
       "px": [
-        4096,
-        512
+        8192,
+        768
       ],
-      "runtime_bytes": 219560,
-      "lights_bytes": 5438
+      "runtime_bytes": 450776,
+      "lights_bytes": 22876
     }
   ],
   "textures": {

@@ -100,7 +100,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
 const STAGE_PICKS = [
   { id: DEFAULT_STAGE_ID, name: 'Red Light, Green Light', sub: '', icon: null },
   { id: AGAWAN_STAGE_ID, name: 'Agawan Base', sub: AGAWAN_ENABLED ? '' : 'Coming soon', icon: <IconParol size={44} /> },
-  { id: RUSH_STAGE_ID, name: 'Christmas Rush', sub: '', icon: <IconKart size={56} /> },
+  { id: RUSH_STAGE_ID, name: 'Jingle Rush', sub: '', icon: <IconKart size={56} /> },
 ].map((p) => ({ ...p, no: String(stageNumber(p.id)).padStart(2, '0'), enabled: STARTABLE_STAGES.includes(p.id) }));
 
 /** Where the match starts. The host's pick is used. Owner's menu design (25 Nov 2026): three stage cards. */

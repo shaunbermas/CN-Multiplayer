@@ -39,42 +39,42 @@
   },
   "fleetRacing": {
     "maxKarts": 30,
-    "minKarts": 22,
+    "minKarts": 26,
     "players": 30
   },
   "drive": {
     "roomCorrections": 0,
-    "s0": 52.8961185223593,
-    "s": 115.39787456279875,
-    "boostLeftAtPress": 0.8333333333333328,
+    "s0": 52.183312578067834,
+    "s": 114.51964680805794,
+    "boostLeftAtPress": 0.8666666666666661,
     "boostReadyAfter": false,
-    "boostAfterS": 1.883,
-    "boostCdAtPress": 7.633333333333335,
+    "boostAfterS": 1.821,
+    "boostCdAtPress": 7.666666666666668,
     "cpHost": 0,
     "cpSeenByGuest": 0,
     "guestSeesHostAt": {
-      "x": 10.833,
-      "z": -115.953
+      "x": 10.197,
+      "z": -115.34
     },
     "hostAt": {
-      "x": 10.832965076257898,
-      "z": -115.9525840901084
+      "x": 10.19696129233873,
+      "z": -115.33980971788976
     }
   },
   "phase02": {
     "phase": "active",
     "live": {
-      "boxes": 7,
+      "boxes": 6,
       "santa": "idle",
       "santaVisible": true,
       "warnLane": "",
       "decoys": 0,
-      "frost": 12,
+      "frost": 0,
       "shields": 0,
-      "trails": 0,
+      "trails": 1,
       "globes": 0,
       "obstacles": 15,
-      "obstaclesOut": 9
+      "obstaclesOut": 8
     },
     "dressing": {
       "shapes": 6160,
@@ -87,24 +87,24 @@
       "z": 0,
       "lane": 0,
       "s": 1241.3,
-      "at": -37.37
+      "at": -29.23
     },
     "inv": {
-      "b12": "shield",
-      "b18": "decoy"
+      "b24": "decoy",
+      "b12": "float"
     }
   },
   "render": {
-    "calls": 74,
-    "triangles": 458650,
-    "programs": 66,
+    "calls": 93,
+    "triangles": 331634,
+    "programs": 68,
     "textures": 55,
-    "geometries": 70,
+    "geometries": 92,
     "dpr": 1,
     "warmup": {
       "key": "STAGE_03_CHRISTMAS_RUSH:medium:30",
-      "programs": 66,
-      "ms": 540
+      "programs": 68,
+      "ms": 467
     }
   },
   "phase03": {
@@ -125,31 +125,24 @@
       "rows": 30,
       "first": [
         "1",
-        "Marblebot",
-        "1:24.80",
-        "4",
-        "0",
+        "Juniperbot",
+        "85.97 s",
         "+30"
       ],
       "last": [
         "30",
         "Host",
         "4% · checkpoint 1",
-        "0",
-        "0",
         "+1"
       ],
-      "winner": "Race winnerMarbleFinished in 1:24.801st",
       "heads": [
         "",
-        "Driver",
-        "Time / progress",
-        "Gifts",
-        "Rewinds",
+        "Contestant",
+        "Result",
         "Points"
       ]
     },
-    "unfinished": 26
+    "unfinished": 20
   },
   "pageErrors": [],
   "errors": []

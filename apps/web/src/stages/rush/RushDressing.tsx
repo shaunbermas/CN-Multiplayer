@@ -17,7 +17,7 @@ import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { rng, sampleAt, type TrackSample } from '@cn-trials/shared';
 import { useQuality } from '../../game/quality.ts';
-import { Kit, candyPost, kitGlow, kitLit, peppermint } from './rushKit.ts';
+import { Kit, candyPost, chunked, disposeChunked, kitGlow, kitLit, peppermint } from './rushKit.ts';
 import { rushObstacles, rushTrack as track } from './rushClient.ts';
 
 const BULBS = ['#ff4d4d', '#ffd43b', '#51cf66', '#4dabf7', '#ff922b', '#f783ac'];
@@ -172,7 +172,7 @@ function gifts(k: Kit, x: number, y: number, z: number, n: number, r: () => numb
   }
 }
 
-function buildDressing(low: boolean): { lit: THREE.Mesh; glow: THREE.Mesh; banners: THREE.Mesh[]; shapes: number } {
+function buildDressing(low: boolean): { lit: THREE.Group; glow: THREE.Mesh; banners: THREE.Mesh[]; shapes: number; triangles: number } {
   const k = new Kit({ ao: true }), gl = new Kit();
   const r = rng(0xc4a57);
   const [pz, m, b, c, lk, pu, f] = track.sections.map((x) => x.from);
@@ -205,7 +205,7 @@ function buildDressing(low: boolean): { lit: THREE.Mesh; glow: THREE.Mesh; banne
   candyArch(k, gl, track.startS + 1.5, 6.2, 1.6);
   {
     const p = sampleAt(track, track.startS + 1.5);
-    const bn = banner('JINGLE BELL RUSH', '#c92a2a', '#fff8f0');
+    const bn = banner('JINGLE RUSH', '#c92a2a', '#fff8f0');
     bn.scale.set(p.half * 1.5, p.half * 1.5, 1); bn.position.set(p.x, p.y + 6.2 + 2.6, p.z); bn.rotation.y = p.yaw;
     banners.push(bn);
   }
@@ -505,7 +505,10 @@ function buildDressing(low: boolean): { lit: THREE.Mesh; glow: THREE.Mesh; banne
     for (let i = 0; i < 8; i++) gl.local('box', '#ffd8a8', x, 0, z, e.yaw, -15 + i * 4.3, 9, -3.9, 2, 2.4, 0.1);
   }
   const shapes = k.count + gl.count;
-  return { lit: k.build('RUSH_DRESSING', kitLit()), glow: gl.build('RUSH_DRESSING_LIGHTS', kitGlow()), banners, shapes };
+  const litMesh = k.build('RUSH_DRESSING', kitLit()), glow = gl.build('RUSH_DRESSING_LIGHTS', kitGlow());
+  const triangles = Math.round((litMesh.geometry.attributes.position.count + glow.geometry.attributes.position.count) / 3);
+  // decision 066: the dressing is split by area so the parts of the course out of view are not drawn
+  return { lit: chunked(litMesh, 80), glow, banners, shapes, triangles };
 }
 
 /** Stats for tests and the performance notes. */
@@ -517,9 +520,10 @@ export function RushDressing() {
   const d = useMemo(() => buildDressing(low), [low]);
   useEffect(() => {
     dressingStats.shapes = d.shapes; dressingStats.built = true;
-    dressingStats.triangles = Math.round((d.lit.geometry.attributes.position.count + d.glow.geometry.attributes.position.count) / 3);
+    dressingStats.triangles = d.triangles;
     return () => {
-      for (const m of [d.lit, d.glow, ...d.banners]) { m.geometry.dispose(); const mt = m.material as THREE.MeshBasicMaterial; mt.map?.dispose(); mt.dispose(); }
+      disposeChunked(d.lit);
+      for (const m of [d.glow, ...d.banners]) { m.geometry.dispose(); const mt = m.material as THREE.MeshBasicMaterial; mt.map?.dispose(); mt.dispose(); }
     };
   }, [d]);
   return <>
