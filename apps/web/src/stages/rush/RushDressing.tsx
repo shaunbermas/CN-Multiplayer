@@ -178,14 +178,7 @@ function buildDressing(low: boolean): { lit: THREE.Mesh; glow: THREE.Mesh; banne
   const [pz, m, b, c, lk, pu, f] = track.sections.map((x) => x.from);
   const banners: THREE.Mesh[] = [];
 
-  // ---- string lights along every walled edge, and lamp posts
-  const every = low ? 5 : 3;
-  for (let s = 2; s < track.length - 2; s += every) {
-    const p = sampleAt(track, s);
-    if (p.edge === 'open') continue;
-    const i = Math.floor(s / every);
-    for (const side of [1, -1]) gl.add('gem', BULBS[(i + (side > 0 ? 0 : 3)) % BULBS.length], p.x + p.lx * side * (p.half + 0.17), p.y + 1.05, p.z + p.lz * side * (p.half + 0.17), 0.17, 0.22, 0.17);
-  }
+  // ---- lamp posts (the string lights along the barriers are bulb points in RushArt, decision 063)
   for (let s = 20; s < track.length; s += low ? 60 : 36) {
     const p = sampleAt(track, s);
     if (p.edge === 'open' || p.sec === 3) continue;
@@ -283,31 +276,11 @@ function buildDressing(low: boolean): { lit: THREE.Mesh; glow: THREE.Mesh; banne
   // slalom poles: candy canes (track props, they collide)
   for (const pr of track.props) if (pr.kind === 'pole') { candyPost(k, pr.x, 0, pr.z, 2.6, pr.r, '#e8364a', '#fff8f0', 8); k.add('ball', '#e8364a', pr.x, 2.7, pr.z, 0.42, 0.42, 0.42); gl.add('gem', '#ffd43b', pr.x, 3.25, pr.z, 0.18, 0.24, 0.18); }
 
-  // ---- 3 · Peppermint Bridge: canyon rocks and drifts, warning chevrons before the gaps, the ramp kicker
-  for (let s = b + 20; s < c - 16; s += low ? 9 : 5) {
-    const p = sampleAt(track, s);
-    for (const side of [1, -1]) {
-      const off = side * (p.half + 9 + r() * 16);
-      const x = p.x + p.lx * off, z = p.z + p.lz * off;
-      if (!clearOfRoad(x, z, 4)) continue;
-      const sz = 1.2 + r() * 2.2; // low rocks: the deck stands 7 m over the canyon floor
-      k.add('rock', r() < 0.5 ? '#8fa3b8' : '#a9bccf', x, sz * 0.15, z, sz, sz * (0.6 + r() * 0.5), sz, r() * 6);
-      k.add('dome', '#f8fbff', x, sz * 0.55, z, sz * 0.7, sz * 0.22, sz * 0.7);
-    }
-  }
+  // ---- 3 · Peppermint Bridge: the canyon walls and the cliff faces are painted rock in RushArt (decision 063);
+  // here: candy lamp posts on the deck, warning chevrons before the gaps, the CANYON JUMP sign
   {
-    // the canyon: snowy cliff walls either side, falling away under the deck, and pines on the rims
     for (let s = b + 10; s < c - 6; s += low ? 10 : 6) {
       const p = sampleAt(track, s);
-      for (const side of [1, -1]) {
-        const off = side * (p.half + 26 + r() * 6);
-        const x = p.x + p.lx * off, z = p.z + p.lz * off;
-        if (!clearOfRoad(x, z, 14)) continue;
-        const hgt = 7 + r() * 5;
-        k.add('rock', ['#7d8fa6', '#8ea0b6', '#6f8199'][Math.floor(r() * 3)], x, hgt * 0.4, z, 6 + r() * 3, hgt, 6 + r() * 3, r() * 6);
-        k.add('dome', '#f5f9ff', x, hgt * 0.82, z, 5.2, 1.6, 5.2, r() * 6);
-        if (r() < 0.5) k.add('cone', '#1f6b3a', x + p.lx * side * 3, hgt + 1.6, z + p.lz * side * 3, 1.3, 4, 1.3);
-      }
       // candy lamp posts on the deck's barriers, every 24 m
       if (Math.floor(s / 6) % 4 === 0 && p.edge !== 'open') for (const side of [1, -1]) {
         const x = p.x + p.lx * side * (p.half + 0.2), z = p.z + p.lz * side * (p.half + 0.2);
@@ -319,7 +292,7 @@ function buildDressing(low: boolean): { lit: THREE.Mesh; glow: THREE.Mesh; banne
   for (const g of track.gaps) {
     // a glowing amber lip on both sides of each gap, so the hole reads from a distance
     for (const s0 of [g.s0, g.s1]) {
-      const lat0 = Math.max(g.lat0, -6), lat1 = Math.min(g.lat1, 6);
+      const lat0 = Math.max(g.lat0, g.cliff ? -9 : -6), lat1 = Math.min(g.lat1, g.cliff ? 9 : 6);
       const p = P(s0, (lat0 + lat1) / 2);
       gl.add('box', '#ffa94d', p.px, p.y + 0.06, p.pz, Math.max(0.5, lat1 - lat0), 0.06, 0.18, p.yaw);
     }
@@ -331,7 +304,14 @@ function buildDressing(low: boolean): { lit: THREE.Mesh; glow: THREE.Mesh; banne
         k.add('box', i % 2 ? '#ffd43b' : '#1b1b1f', p.px, p.y + 0.05, p.pz, 1.0, 0.04, 0.5, p.yaw);
       }
     }
-    if (g.ramp) {
+    if (g.cliff) {
+      // the cliff jump: a big sign over the run-up (the kicker itself is drawn by RushArt)
+      const p = sampleAt(track, g.s0 - 34);
+      for (const side of [1, -1]) candyPost(k, p.x + p.lx * side * (p.half + 0.4), p.y, p.z + p.lz * side * (p.half + 0.4), 6.2, 0.16, '#e8364a', '#fff8f0', 10);
+      const bn = banner('CANYON JUMP · FULL SPEED!', '#e8590c', '#fff8f0');
+      bn.scale.set(Math.min(14, p.half * 2 + 1), Math.min(14, p.half * 2 + 1), 1); bn.position.set(p.x, p.y + 6.4, p.z); bn.rotation.y = p.yaw;
+      banners.push(bn);
+    } else if (g.ramp) {
       // the kicker ramp before the gap
       const j = track.jumps.find((x) => x.s < g.s0 && x.s + x.len > g.s0);
       if (j) for (let i = 0; i < 6; i++) { const p = P(g.s0 - 6 + i, 0); k.add('box', i % 2 ? '#e8364a' : '#fff8f0', p.px, p.y + 0.1 + i * 0.12, p.pz, p.half * 2 - 1.4, 0.2 + i * 0.24, 1.05, p.yaw); }

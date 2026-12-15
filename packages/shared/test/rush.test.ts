@@ -693,3 +693,73 @@ describe('Phase 02: power-ups', () => {
     expect(rewinds).toBe(1);
   });
 });
+
+// ---------------------------------------------------------------- Owner's changes, 15 Dec 2026: cliff jump and flips
+describe('Canyon Cliff Jump and flips (owner, 15 Dec 2026)', () => {
+  const cliff = track.gaps.find((g) => g.cliff)!;
+  /** Drive straight at the cliff at a fixed speed, heading `turn` rad off the road at the lip. */
+  const jump = (speed: number, turn = 0) => {
+    const k = kartAt(cliff.s0 - 10, 0);
+    let fell = false, flip = false;
+    for (let i = 0; i < 90 && !fell && !flip; i++) {
+      const p = track.samples[Math.max(0, k.hint)];
+      const over = projectOnTrack(track, k.x, k.z, k.hint).s >= cliff.s1 - 1.2; // twisted in the air just before landing
+      k.h = p.yaw + (over ? turn : 0);
+      const v = speed;
+      k.vx = -Math.sin(k.h) * v; k.vz = -Math.cos(k.h) * v;
+      const r = stepKart(k, { throttle: 0, steer: 0, boost: false }, DT, track);
+      fell = r.fell; flip = !!r.flip;
+      if (projectOnTrack(track, k.x, k.z, k.hint).s > cliff.s1 + 6) break;
+    }
+    return { fell, flip };
+  };
+
+  it('is a full-width chasm on the cliff road, cleared only near full speed; too slow drops into the canyon', () => {
+    expect(cliff.ramp).toBe(true);
+    expect(cliff.s1 - cliff.s0).toBeGreaterThanOrEqual(16);
+    expect(sampleAt(track, (cliff.s0 + cliff.s1) / 2).sec).toBe(2);
+    expect(cliff.speed! / RUSH.kart.maxSpeed).toBeGreaterThan(0.7);
+    expect(jump(RUSH.kart.maxSpeed)).toEqual({ fell: false, flip: false });
+    expect(jump(cliff.speed! - 2).fell).toBe(true);
+    // the visual arc spans the chasm
+    expect(track.jumps.some((j) => j.s < cliff.s0 && j.s + j.len > cliff.s1)).toBe(true);
+  });
+
+  it('landing turned well away from the road flips the kart', () => {
+    expect(jump(RUSH.kart.maxSpeed, 0.9).flip).toBe(true);
+    expect(jump(RUSH.kart.maxSpeed, 0.2).flip).toBe(false);
+  });
+
+  it('a near head-on crash into a barrier at speed flips the kart; a scrape does not', () => {
+    const crash = (angle: number) => {
+      const k = kartAt(track.sections[0].from + 30, 0);
+      k.h += angle; // turned toward the left barrier
+      k.vx = -Math.sin(k.h) * RUSH.kart.maxSpeed; k.vz = -Math.cos(k.h) * RUSH.kart.maxSpeed;
+      for (let i = 0; i < 60; i++) if (stepKart(k, { throttle: 1, steer: 0, boost: false }, DT, track).flip) return true;
+      return false;
+    };
+    expect(crash(1.2)).toBe(true);
+    expect(crash(0.25)).toBe(false);
+  });
+
+  it('a flip rolls the kart, then rewinds it to where it was about five seconds before (one incident, one rewind)', () => {
+    const p = body('f1', 1);
+    const r = race([p, body('f2', 2)]);
+    for (let i = 0; i < 8 * 30; i++) r.step((x) => (x.id === 'f1' ? { ...r.e.botInput(x), k: 0 } : null));
+    r.e.drainEvents();
+    const st = r.e.state.get('f1')!;
+    const before = { x: p.x, z: p.z };
+    r.e.applyFlags(p, 8);
+    r.e.applyFlags(p, 8); // the same incident reported twice
+    expect(r.e.publicState().flip).toContain('f1');
+    expect(r.e.canMove(p)).toBe(false);
+    let ev = r.e.drainEvents();
+    expect(ev.filter((x) => x.kind === 'flip')).toHaveLength(1);
+    for (let i = 0; i < Math.ceil(RUSH.flip.flipS * 30) + 2; i++) r.step(() => null);
+    ev = [...ev, ...r.e.drainEvents()];
+    expect(ev.filter((x) => x.kind === 'rewind')).toHaveLength(1);
+    expect(Math.hypot(p.x - before.x, p.z - before.z)).toBeGreaterThan(20); // about 5 s of driving back
+    expect(st.flips).toBe(1);
+    expect(r.e.results([p]).find((x) => x.id === 'f1')!.flips).toBe(1);
+  });
+});

@@ -53,6 +53,13 @@ export const rushSound = {
   },
   /** A pop-up snowman or a Pulse: a soft wobble boing. */
   wobble(): void { if (gate('wob', 200)) tone(300, 0, 0.45, { type: 'sine', gain: 0.09, vibrato: 40, vibratoHz: 11, to: 180 }); },
+  /** A flip: a crunch, then the kart tumbling (quieter for someone else's). */
+  flip(mine: boolean): void {
+    if (!gate(mine ? 'flip' : 'flipOther', mine ? 500 : 900)) return;
+    impact(0, mine ? 0.9 : 0.3);
+    for (let i = 0; i < 3; i++) impact(0.26 + i * 0.3, mine ? 0.45 - i * 0.1 : 0.12);
+    noise(0.05, 0.9, { type: 'bandpass', freq: 1400, q: 0.8, gain: mine ? 0.08 : 0.025 }); // scraping
+  },
   fall(): void { if (gate('fall', 600)) tone(880, 0, 0.9, { type: 'triangle', to: 180, gain: 0.08, filter: 2600 }); },
   /** Rewind: a tape running backwards, then a bright "back in" chime. */
   rewind(): void {

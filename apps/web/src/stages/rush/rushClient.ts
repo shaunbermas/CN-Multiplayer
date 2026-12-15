@@ -35,6 +35,10 @@ export const localKart = {
   rewindFx: 0,
   /** Seconds of Santa's knock (the kart spins) left. */
   spinFx: 0,
+  /** Seconds since your kart flipped (rolling over until the rewind), or -1. */
+  flipT: -1,
+  /** Cliff jump notice: seconds left (set when the kart reaches the kicker). */
+  cliffFx: 0,
   active: false,
 };
 
@@ -47,6 +51,7 @@ export function resetLocalKart(x: number, z: number, h: number): void {
   localKart.prev = { x, z, h };
   localKart.render = { x, z, h };
   localKart.fallT = -1;
+  localKart.flipT = -1;
 }
 
 /** How each kart is drawn this frame (written by the contestants, read by the kart fleet after them). */

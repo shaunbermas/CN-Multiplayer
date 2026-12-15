@@ -155,7 +155,7 @@ export class TrialRoom extends DurableObject<Env> {
       case 'input':
         if (typeof msg.seq !== 'number' || !Number.isFinite(msg.seq)) return;
         if (p.queue.length >= INPUT_QUEUE_MAX) { this.stats.dropped++; return; }
-        p.queue.push({ seq: msg.seq, mx: msg.mx, mz: msg.mz, yaw: msg.yaw, k: typeof msg.k === 'number' ? msg.k & 7 : 0 });
+        p.queue.push({ seq: msg.seq, mx: msg.mx, mz: msg.mz, yaw: msg.yaw, k: typeof msg.k === 'number' ? msg.k & 15 : 0 });
         this.stats.accepted++;
         break;
       case 'pos': {
@@ -165,7 +165,7 @@ export class TrialRoom extends DurableObject<Env> {
         if (p.bot || msg.tp !== p.tp) return; // made before the room moved the player: stale
         if (p.posQueue.length >= INPUT_QUEUE_MAX) { this.stats.dropped++; return; }
         p.clientAuth = true;
-        p.posQueue.push({ seq: msg.seq, x: msg.x, z: msg.z, vx: msg.vx, vz: msg.vz, yaw: typeof msg.yaw === 'number' && Number.isFinite(msg.yaw) ? msg.yaw : p.yaw, k: typeof msg.k === 'number' ? msg.k & 7 : 0 });
+        p.posQueue.push({ seq: msg.seq, x: msg.x, z: msg.z, vx: msg.vx, vz: msg.vz, yaw: typeof msg.yaw === 'number' && Number.isFinite(msg.yaw) ? msg.yaw : p.yaw, k: typeof msg.k === 'number' ? msg.k & 15 : 0 });
         this.stats.accepted++;
         break;
       }

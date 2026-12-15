@@ -39,70 +39,71 @@
   },
   "fleetRacing": {
     "maxKarts": 30,
-    "minKarts": 24,
+    "minKarts": 26,
     "players": 30
   },
   "drive": {
     "roomCorrections": 0,
-    "s0": 52.23360672342414,
-    "s": 110.3980904180114,
-    "boostLeftAtPress": 0.9999999999999994,
+    "s0": 53.19718596555593,
+    "s": 112.94328344516556,
+    "boostLeftAtPress": 0.8333333333333328,
     "boostReadyAfter": false,
-    "boostAfterS": 1.706,
-    "boostCdAtPress": 7.800000000000001,
+    "boostAfterS": 1.709,
+    "boostCdAtPress": 7.633333333333335,
     "cpHost": 0,
     "cpSeenByGuest": 0,
     "guestSeesHostAt": {
-      "x": 7.166,
-      "z": -112.503
+      "x": 9.033,
+      "z": -114.259
     },
     "hostAt": {
-      "x": 7.1660607546734765,
-      "z": -112.50272748621892
+      "x": 9.032748904997698,
+      "z": -114.25890367816359
     }
   },
   "phase02": {
     "live": {
-      "boxes": 8,
+      "boxes": 7,
       "santa": "idle",
       "santaVisible": true,
       "warnLane": "",
       "decoys": 0,
-      "frost": 12,
+      "frost": 10,
       "shields": 0,
       "trails": 0,
       "globes": 0,
       "obstacles": 15,
-      "obstaclesOut": 7
+      "obstaclesOut": 8
     },
     "dressing": {
-      "shapes": 7478,
+      "shapes": 6160,
       "built": true,
-      "triangles": 145146
+      "triangles": 125520
     },
-    "boxes": 8,
+    "boxes": 7,
     "santa": {
       "st": "idle",
       "z": 0,
       "lane": 0,
       "s": 1241.3,
-      "at": -30.17
+      "at": -37.8
     },
     "inv": {
-      "b10": "shield"
+      "b3": "decoy",
+      "b14": "pulse"
     }
   },
   "render": {
-    "calls": 59,
-    "triangles": 337114,
-    "programs": 54,
-    "textures": 39,
-    "geometries": 59,
+    "calls": 74,
+    "triangles": 337168,
+    "programs": 68,
+    "textures": 55,
+    "geometries": 69,
     "dpr": 1,
     "warmup": {
       "key": "STAGE_03_CHRISTMAS_RUSH:medium:30",
-      "programs": 54,
-      "ms": 193
+      "programs": 68,
+      "ms": 977
     }
   },
   "phase03": {
@@ -123,8 +124,8 @@
       "rows": 30,
       "first": [
         "1",
-        "Zephyrbot",
-        "70% · checkpoint 19",
+        "Wafflebot",
+        "69% · checkpoint 19",
         "2",
         "0",
         "+30"
@@ -137,7 +138,7 @@
         "0",
         "+1"
       ],
-      "winner": "Leader when time ran outZephyr70% · checkpoint 191st",
+      "winner": "Leader when time ran outWaffle69% · checkpoint 191st",
       "heads": [
         "",
         "Driver",

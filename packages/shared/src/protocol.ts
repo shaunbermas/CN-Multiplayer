@@ -79,7 +79,8 @@ export type ClientMessage =
   | { t: 'input'; seq: number; mx: number; mz: number; yaw: number; k?: number }
   /**
    * v15 (decision 054): the browser's own position after its fixed step `seq`. tp = the teleport epoch the browser
-   * has applied (a report made before the room moved the player is dropped). k: The Hunt flags as in `input`.
+   * has applied (a report made before the room moved the player is dropped). k: The Hunt flags as in `input`;
+   * Christmas Rush: 2 boost, 4 use the power-up, 8 the kart flipped (v16).
    */
   | { t: 'pos'; seq: number; x: number; z: number; vx: number; vz: number; yaw: number; tp: number; k?: number }
   /** v15 (decision 054), Stage 01: the browser saw its own player move in a red light (at = seconds since GO). */

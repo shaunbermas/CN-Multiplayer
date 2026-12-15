@@ -120,6 +120,24 @@ export const RUSH = {
     padSpeed: 1.25, padS: 1.0,
     /** Ramp gap on the bridge: the slowest forward speed (m/s) that clears it. */
     gapJumpSpeed: 11,
+    /** Canyon Cliff Jump (owner, 15 Dec 2026): the slowest forward speed (m/s) that clears the cliff gap (about 80 % of
+     *  top speed: drive at it flat out, or drop into the canyon and rewind). */
+    cliffJumpSpeed: 14.5,
+  },
+
+  /** Flips (owner, 15 Dec 2026: "the logic and behavior of players should be like an actual racing cars, there should
+   *  have a chance for them to flip and respawn them to the last 5 seconds before they flipped"). A flip rolls the kart
+   *  over for `flipS`, then the usual five-second rewind. Hazards keep the reference pack rule (never a rewind). */
+  flip: {
+    /** Speed into a barrier or a layout prop (m/s, the part of the velocity going into it) that flips the kart: a
+     *  near head-on crash at speed. Scrapes and glancing hits never flip. */
+    wallImpact: 11.5,
+    /** Landing a jump with the kart turned more than this (rad, about 35 degrees) away from the road flips it. */
+    landAngle: 0.6,
+    /** Kart-to-kart hits: closing speed (m/s) from which the kart that was hit may flip, and the chance it does. */
+    bumpImpact: 13, bumpChance: 0.25,
+    /** The roll plays for this long before the rewind (s). */
+    flipS: 1.4,
   },
 
   /** Santa's Reindeer Pursuit (owner: 1.2 s warning, 12 s per-player protection, Bubble Shield blocks one hit). */

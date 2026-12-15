@@ -52,3 +52,6 @@ blender/exports/THE_WATCHER_browser/*.png -filter -diff -merge
 # upload new LFS objects, so these small files (about 2 MB) are normal git files. Migrate later with `git lfs migrate`.
 art/stage02/** -filter -diff -merge
 blender/exports/stage02/** -filter -diff -merge
+# Decision 063: Christmas Rush painted backgrounds, tree sprites and track textures (about 1.4 MB of WebP), same reason.
+art/stage03/** -filter -diff -merge
+blender/exports/stage03/** -filter -diff -merge

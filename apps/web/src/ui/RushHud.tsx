@@ -147,7 +147,9 @@ export function RushNotices({ room }: { room: TrialRoom }) {
     <>
       {localKart.rewindFx > 0 && <div className="rush-rewind-fx" aria-hidden="true" />}
       {r.rush.spin?.includes(room.id) ? <div className="banner rush-note santa" data-testid="rush-santa-hit"><b>Santa got you!</b><span>Rewinding • 5 seconds</span></div>
+        : rushHud.flipping ? <div className="banner rush-note fall" data-testid="rush-flip"><b>Flipped!</b><span>Rewinding • 5 seconds</span></div>
         : falling ? <div className="banner rush-note fall" data-testid="rush-fall"><b>Whoops!</b><span>Rewinding • 5 seconds</span></div>
+        : localKart.cliffFx > 0 ? <div className="banner rush-note santa-warn" data-testid="rush-cliff"><b>Cliff jump ahead!</b><span>Full speed and straight · Space to boost</span></div>
         : santaNear ? <div className="banner rush-note santa-warn" data-testid="rush-santa-warn"><b>Santa is charging!</b><span>Move to a safe lane</span></div>
         : last?.kind === 'rewind' && now - last.at < 1800 ? <div className="banner rush-note rewind" data-testid="rush-rewind"><b>Rewind</b><span>{last.fallback ? 'Back to your last checkpoint' : 'Back five seconds'} · a moment of protection</span></div>
         : last?.kind === 'finish' ? <div className="banner finished" data-testid="rush-finished"><b>Finished {ordinal(last.place)}</b><span>{last.time.toFixed(2)} s</span></div>
@@ -164,9 +166,9 @@ export function RushNotices({ room }: { room: TrialRoom }) {
 /** Race feed lines for other karts (falls and finishes), for the shared toast column. */
 export function rushFeedLines(room: TrialRoom): { key: string; text: string; cls: string }[] {
   const now = Date.now();
-  return room.rushFeed.filter((e) => now - e.at < 3500 && e.id !== room.id && (e.kind === 'fall' || e.kind === 'finish' || e.kind === 'santa')).slice(-3).map((e) => {
+  return room.rushFeed.filter((e) => now - e.at < 3500 && e.id !== room.id && (e.kind === 'fall' || e.kind === 'finish' || e.kind === 'santa' || e.kind === 'flip')).slice(-3).map((e) => {
     const name = room.players.get(e.id)?.name ?? 'Someone';
-    const text = e.kind === 'fall' ? `${name} fell off the course` : e.kind === 'santa' ? `Santa caught ${name}` : `${name} finished ${ordinal((e as { place: number }).place)}`;
+    const text = e.kind === 'fall' ? `${name} fell off the course` : e.kind === 'flip' ? `${name} flipped over` : e.kind === 'santa' ? `Santa caught ${name}` : `${name} finished ${ordinal((e as { place: number }).place)}`;
     return { key: `${e.kind}${e.n}`, cls: e.kind === 'finish' ? 'finished' : 'collision', text };
   });
 }

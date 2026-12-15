@@ -301,6 +301,39 @@ Network, measured separately (`npm run test:rush`, 2 drivers + 28 bots): room ti
 max; snapshot 2.9 KB at 20 Hz; in `npm run test:e2e:rush` the guest sees the host's kart at the same position the host
 reports, with 0 room corrections. Real Intel Mac and 30-real-player tests are still to be done.
 
+## Painted surroundings, Canyon Cliff Jump, flips and the night (decision 063)
+
+Owner, 15 Dec 2026 11:17 AM Manila. What changed:
+
+- **Outside the track is painted.** Two matte panoramas on cylinders round the course, like Stages 01 and 02:
+  `MP04_NorthPole` (snowy ranges, foothill forests, two villages, 4096x1024) far out and `MP05_Forest` (a snowy
+  forest band, 4096x512) just outside the course. Each has a light layer (windows, string lights) that is added on top
+  and glows at night. They replace the 3D cone mountains, cone pines, houses and candy canes.
+- **The track is textured per area** (512 px tiling WebPs): plaza and coaster asphalt with tyre lanes and cracks, market
+  cobbles, peppermint planks on the bridge, packed snow road with ruts on the lake and Santa lanes, steel plate with
+  hazard edges in the factory; painted snow ground, lake ice, canyon rock under raised road. Kerbs stay red and white.
+- **Trees** are painted sprites (pine, spruce, fir, decorated fir with baubles and a star), three crossed planes each,
+  unlit and tinted by the time of day. **Gift boxes** are Stage 02's wrapped boxes (its atlas) in piles beside the grid,
+  round the course and at the finish. **Christmas lights**: bulb strings along every barrier and across the road on
+  candy poles, glows, light pools under lamps and gift piles.
+- **Night section.** Evening through the plaza, market, bridge and coaster; the coaster tunnel turns it to night (deep
+  sky, stars, a slow aurora, moonlight, dark backdrops with lit windows) for the Frozen Lake, Santa's Pursuit and the
+  Toy Factory. Bulbs and pools brighten, and your kart throws a headlight pool ahead.
+- **Canyon Cliff Jump** (Peppermint Bridge, `track.gaps` with `cliff: true`): the cliff road climbs to 9 m, ends at a lit
+  candy kicker and an 18 m full-width chasm; it is cleared only at 14.5 m/s or more (top speed is 18, boost helps), and
+  the far lip has green landing lights. A CANYON JUMP sign and a "Cliff jump ahead" notice warn you. Falling in is a
+  normal fall and 5-second rewind. The two small side gaps earlier on the bridge stay.
+- **Flips** (`RUSH.flip`): a near head-on crash at 11.5 m/s or more into a barrier or a layout prop, landing a jump turned
+  more than 35 degrees away from the road, or a hard kart hit (13 m/s closing speed, 25% chance, seeded) rolls the kart
+  over for 1.4 s, then the usual rewind to where it was 5 seconds earlier. Hazards still never rewind (reference pack).
+  Your browser reports its own flip (report flag 8); the room decides for bots and kart hits. Results count flips.
+- **Lobby.** The race panels (speed and boost, power-up, progress strip) show only once the race starts, so the
+  pre-game screen is the same card as Stages 01 and 02, with Add random players.
+
+Art is code-painted by `tools/stage03/generate_rush_art.py` (fixed seeds, no photos or AI images; it reuses Stage 02's
+painting kit). Higgsfield had no credits left and free asset sites are blocked from the build machine. Measured
+(`STAGES=03 npm run test:perf`, 30 players): high and medium 75 draw calls, 333k triangles; low 73 and 261k.
+
 ## Tests
 
 - `npm test`: `packages/shared/test/rush.test.ts`, 38 tests: course, controller, boost, walls and falls, checkpoints,

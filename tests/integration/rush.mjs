@@ -138,7 +138,14 @@ try {
     }
     return { lat };
   };
-  const dHost = driver(host, (s) => safe(host, s), { useItems: true });
+  const boxLog = [];
+  const dHost = driver(host, (s, k) => {
+    for (const sp of track.boxSpawns) if (Math.abs(s - sp.s) < 0.5 && !boxLog.some((x) => x.id === sp.id && Math.abs(x.at - Date.now()) < 3000)) {
+      const q = projectOnTrack(track, k.x, k.z);
+      boxLog.push({ id: sp.id, at: Date.now(), lat: +q.lat.toFixed(1), want: sp.lat, there: (host.round.rush?.boxes ?? []).includes(sp.id), inv: host.round.rush?.inv?.[host.id] ?? null });
+    }
+    return safe(host, s);
+  }, { useItems: true });
   const dSecond = driver(second, (s) => {
     if (!offDone && s >= jumpOffAt && s < jumpOffAt + 25) { fellAtS ??= s; return { lat: 30 }; } // head for the left edge
     if (fellAtS !== null) offDone = true;
@@ -181,7 +188,7 @@ try {
   check(host.round.rush.ghost.includes(second.id), 'no recovery protection after the rewind');
   const othersRewound = hostFeed.filter((e) => e.kind === 'rewind' && e.id !== second.id).map((e) => e.id);
   const othersFell = new Set(hostFeed.filter((e) => e.kind === 'fall').map((e) => e.id));
-  for (const e of hostFeed) if (e.kind === 'santa') othersFell.add(e.id);
+  for (const e of hostFeed) if (e.kind === 'santa' || e.kind === 'flip') othersFell.add(e.id);
   check(othersRewound.every((id) => othersFell.has(id)), 'a kart was rewound without falling or a Santa hit');
   report.scenarios.C = { fellAtS: Math.round(fellAtS), rewoundToS: Math.round(ap.s), lagS: +lag.toFixed(2), fallback: rewindEv.fallback };
 
@@ -192,7 +199,8 @@ try {
       hits: hostFeed.filter((x) => x.id === host.id && x.kind !== 'checkpoint').slice(-8).map((x) => `${x.kind}:${x.by ?? ''}@${x.roundT}`) };
     throw e;
   });
-  const cps = hostFeed.filter((e) => e.kind === 'checkpoint').map((e) => e.cp);
+  // a rewind (fall, flip or Santa) can put a kart back behind a gate: it is announced again when re-passed
+  const cps = hostFeed.filter((e) => e.kind === 'checkpoint').map((e) => e.cp).filter((c, i, a) => i === 0 || c > a[i - 1]);
   check(cps.every((c, i) => c === i + 1), `host checkpoints out of order: ${cps.join(',')}`);
   check(cps.length === track.checkpoints.length - 1, `host passed ${cps.length} checkpoints, expected ${track.checkpoints.length - 1} (the last is the finish line)`);
   check(hostFeed.every((e) => e.kind !== 'checkpoint' || e.id === host.id), 'host received someone else\'s checkpoint');
@@ -232,8 +240,10 @@ try {
   const falls = hostFeed.filter((e) => e.kind === 'fall');
   const rewinds = hostFeed.filter((e) => e.kind === 'rewind');
   const santaHits = hostFeed.filter((e) => e.kind === 'santa');
-  check(rewinds.length <= falls.length + santaHits.length, `more rewinds (${rewinds.length}) than falls and Santa hits (${falls.length + santaHits.length})`);
-  report.scenarios.E = { bumps: bumps.length, falls: falls.length, rewinds: rewinds.length };
+  const flips = hostFeed.filter((e) => e.kind === 'flip');
+  check(rewinds.length <= falls.length + santaHits.length + flips.length, `more rewinds (${rewinds.length}) than falls, flips and Santa hits (${falls.length + santaHits.length + flips.length})`);
+  report.boxLog = boxLog.map(({ at, ...x }) => x);
+  report.scenarios.E = { bumps: bumps.length, falls: falls.length, flips: flips.length, flipsBy: Object.fromEntries(['crash', 'landing', 'bump'].map((w) => [w, flips.filter((f) => f.why === w).length])), hostFlips: flips.filter((f) => f.id === host.id).map((f) => `${f.why}@${f.roundT}`), hostRewinds: rewinds.filter((f) => f.id === host.id).map((f) => f.roundT), hostTrace: dHost.trace.filter((x, i) => i % 75 === 0).map((x) => Math.round(x[1])), rewinds: rewinds.length };
 
   // ---------------------------------------------------------------- G: Phase 02
   clearInterval(boxSampler);

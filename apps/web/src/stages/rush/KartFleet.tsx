@@ -166,7 +166,7 @@ export function KartFleet({ room }: { room: TrialRoom }) {
 }
 
 /** Per-kart presentation state kept between frames (heading smoothing, falls, wobbles). */
-const live = new Map<string, { yaw: number; fallAt: number; wobbleUntil: number; spin: number; steer: number; lastX: number; lastZ: number; feedN: number; finishAt: number; rewindAt: number }>();
+const live = new Map<string, { yaw: number; fallAt: number; flipAt: number; wobbleUntil: number; spin: number; steer: number; lastX: number; lastZ: number; feedN: number; finishAt: number; rewindAt: number }>();
 /** The finish celebration: a hop with a full turn of the kart (seconds), then the driver keeps cheering a while. */
 const CELEBRATE_S = 1.1, CHEER_S = 6;
 
@@ -180,7 +180,7 @@ export function driveKartContestant(args: {
   const { id, room, local, group: g, inst, dt, camera } = args;
   const p = room.players.get(id)!;
   let st = live.get(id);
-  if (!st) { st = { yaw: p.yaw, fallAt: -1, wobbleUntil: 0, spin: 0, steer: 0, lastX: p.x, lastZ: p.z, feedN: 0, finishAt: -1e9, rewindAt: -1e9 }; live.set(id, st); }
+  if (!st) { st = { yaw: p.yaw, fallAt: -1, flipAt: -1, wobbleUntil: 0, spin: 0, steer: 0, lastX: p.x, lastZ: p.z, feedN: 0, finishAt: -1e9, rewindAt: -1e9 }; live.set(id, st); }
   const now = performance.now() / 1000;
   // bumps on this kart (from the room's feed): a wobble
   for (let k = room.rushFeed.length - 1; k >= 0; k--) {
@@ -196,6 +196,7 @@ export function driveKartContestant(args: {
   if (local && lk.active) {
     x = lk.render.x; z = lk.render.z; yaw = lk.render.h; steer = lk.k.steer;
     if (lk.fallT >= 0) { x += lk.k.vx * Math.min(lk.fallT, 0.45); z += lk.k.vz * Math.min(lk.fallT, 0.45); }
+    if (lk.flipT >= 0) { const t = Math.min(lk.flipT, 0.6); x += lk.k.vx * (t - t * t / 1.2); z += lk.k.vz * (t - t * t / 1.2); }
   } else {
     const sm = room.sample(id);
     const tx = sm ? sm.x : p.x, tz = sm ? sm.z : p.z;
@@ -210,6 +211,14 @@ export function driveKartContestant(args: {
     steer = st.steer;
   }
   const falling = local ? lk.fallT >= 0 : !!room.round.rush?.falls.includes(id);
+  // a flip (RUSH.flip): the kart is thrown up, rolls over twice and lands on its roof until the rewind
+  const flipping = local ? lk.flipT >= 0 : !!room.round.rush?.flip?.includes(id);
+  if (flipping && st.flipAt < 0) st.flipAt = now - (local ? lk.flipT : 0);
+  if (!flipping) st.flipAt = -1;
+  const fu = flipping ? Math.min(1, (now - st.flipAt) / (RUSH.flip.flipS * 0.8)) : 0;
+  const fe = 1 - (1 - fu) * (1 - fu);
+  const flipRoll = flipping ? fe * Math.PI * 3 : 0;
+  const flipY = flipping ? 2.2 * 4 * fu * (1 - fu) + fe * 0.6 : 0;
   // Santa's knock: the kart spins on the spot until the rewind; a Snowglobe Float lifts it off the road
   const knocked = !!room.round.rush?.spin?.includes(id) || (local && lk.spinFx > 0);
   if (knocked) yaw += now * 14 % (Math.PI * 2);
@@ -229,21 +238,21 @@ export function driveKartContestant(args: {
   const speed = dt > 0 ? moved / dt : 0;
   st.spin += moved / 0.28;
   const wob = st.wobbleUntil > now || (local && lk.wobble > 0) ? Math.sin(now * 38) * 0.09 * Math.max(0, (local ? lk.wobble : st.wobbleUntil - now) / 0.8) : 0;
-  const roll = wob + steer * Math.min(1, speed / RUSH.kart.maxSpeed) * -0.05 + (falling ? Math.min(1.2, ft * 2.2) * (ground.lat > 0 ? 1 : -1) : 0);
+  const roll = flipRoll + wob + steer * Math.min(1, speed / RUSH.kart.maxSpeed) * -0.05 + (falling ? Math.min(1.2, ft * 2.2) * (ground.lat > 0 ? 1 : -1) : 0);
   const ghost = !!room.round.rush?.ghost.includes(id);
   const blink = ghost && Math.floor(now * 9) % 2 === 0;
-  g.position.set(x, ground.y - drop + floatY + hop + (knocked ? 0.4 : 0), z);
+  g.position.set(x, ground.y - drop + floatY + hop + flipY + (knocked ? 0.4 : 0), z);
   g.rotation.set(ground.pitch, yaw, roll, 'YXZ');
   g.visible = !blink && p.status !== 'waiting' && !(window as unknown as { __cnHidePlayers?: boolean }).__cnHidePlayers;
   const pose: KartPose = kartPoses.get(id) ?? { x, y: 0, z, yaw, pitch: 0, roll: 0, speed: 0, steer: 0, spin: 0, visible: true, colorway: args.colorway, ghost, frame: 0 };
-  Object.assign(pose, { x, y: ground.y - drop + floatY + hop + (knocked ? 0.4 : 0), z, yaw, pitch: ground.pitch, roll, speed, steer, spin: st.spin, visible: g.visible, colorway: args.colorway, ghost, frame: fleetFrame() });
+  Object.assign(pose, { x, y: ground.y - drop + floatY + hop + flipY + (knocked ? 0.4 : 0), z, yaw, pitch: ground.pitch, roll, speed, steer, spin: st.spin, visible: g.visible, colorway: args.colorway, ghost, frame: fleetFrame() });
   kartPoses.set(id, pose);
   if (inst) {
     inst.root.position.set(0, SEAT.y, SEAT.z);
     // the race winner cheers on through the results; everyone else for a few seconds after their finish
     const winner = room.round.rush?.fin[0] === id && room.round.phase === 'results';
     inst.update(dt, { speed: 0, status: p.status === 'captured' || p.status === 'spotted' ? 'active' : p.status, greenActive: false, down: 0, seated: true, steer,
-      jolt: Math.max(0, Math.min(1, (st.wobbleUntil - now) / 0.8)) + (knocked ? 1 : 0), recover: Math.max(0, 1 - (now - st.rewindAt) / 1.2),
+      jolt: Math.max(0, Math.min(1, (st.wobbleUntil - now) / 0.8)) + (knocked || flipping ? 1 : 0), recover: Math.max(0, 1 - (now - st.rewindAt) / 1.2),
       cheer: winner || (p.status === 'finished' && now - st.finishAt < CHEER_S) });
     inst.material.color.setRGB(1, 1, 1);
   }

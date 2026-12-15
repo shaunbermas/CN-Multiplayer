@@ -24,7 +24,7 @@ import type { StageEngine } from '../engine.ts';
 import { RUSH, RUSH_ITEMS, RUSH_WALK_SCALE, type RushItem } from './config.ts';
 import { constrainToRoad, newKart, onCoaster, sanitizeKartInput, stepKart, type KartEnv, type KartState } from './kart.ts';
 import { obstacleAt, obstacleClock, obstacleHit, obstaclesOf, solidsNear, type Obstacle } from './obstacles.ts';
-import { projectOnTrack, sampleAt, zoneAt, type Track } from './track.ts';
+import { gapSpeed, projectOnTrack, sampleAt, zoneAt, type Track } from './track.ts';
 
 /** A player as the engine sees it: the room's player carries its heading, velocity and how it moves. */
 export interface RushBody extends RoundPlayer { yaw: number; vx: number; vz: number; bot?: unknown; clientAuth?: boolean }
@@ -57,6 +57,8 @@ export interface RushState {
   turboUntil: number; floatUntil: number; shieldUntil: number; frostUntil: number; nextFrostAt: number; stunUntil: number;
   /** Santa: no second hit on this kart before this time. A knock (Santa hit) is running. */
   santaSafeUntil: number; knocked: boolean;
+  /** Rolling over after a flip right now (the rewind follows), and flips in the race. */
+  flipped: boolean; flips: number;
   /** Obstacle id -> last hit time (per-obstacle cooldown). */
   obHit: Map<string, number>;
   /** Lateral offset from the last check (for Santa's lanes and the items). */
@@ -83,6 +85,8 @@ export interface RushPublic {
   gates: number;
   /** Karts knocked by Santa right now (the rewind follows). */
   spin: string[];
+  /** Karts rolling over after a crash or a crooked landing right now (the rewind follows). */
+  flip?: string[];
   /** Gift-box spawn ids that hold a box now. */
   boxes: number[];
   /** Player id -> power-up held. */
@@ -98,6 +102,8 @@ export interface RushPublic {
 export type RushEvent =
   | { kind: 'bump'; id: string; by: string; side: number }
   | { kind: 'fall'; id: string }
+  /** The kart flipped (a crash at speed, a crooked landing, a hard hit from a rival): a roll, then the rewind. */
+  | { kind: 'flip'; id: string; why: 'crash' | 'landing' | 'bump' }
   | { kind: 'rewind'; id: string; fallback: boolean }
   | { kind: 'checkpoint'; id: string; cp: number }
   | { kind: 'finish'; id: string; place: number; time: number }
@@ -174,7 +180,7 @@ export class RushEngine implements StageEngine {
         boostUntil: 0, boostReadyAt: 0, bumpedAt: -Infinity, finishTime: -1, falls: 0, rewinds: 0, bumps: 0,
         lane: r() * 2 - 1, skill: RUSH.bots.skillMin + (RUSH.bots.skillMax - RUSH.bots.skillMin) * r(), laneDrift: r() * 6.28, stuckSince: -1, reverseUntil: 0,
         item: null, botUseAt: 0, turboUntil: 0, floatUntil: 0, shieldUntil: 0, frostUntil: 0, nextFrostAt: 0, stunUntil: 0,
-        santaSafeUntil: 0, knocked: false, obHit: new Map(), lat: 0, items: 0, santaHits: 0, shieldBlocks: 0,
+        santaSafeUntil: 0, knocked: false, flipped: false, flips: 0, obHit: new Map(), lat: 0, items: 0, santaHits: 0, shieldBlocks: 0,
       };
       const pos = projectOnTrack(this.track, p.x, p.z);
       s.kart.hint = pos.i; s.s = pos.s;
@@ -244,6 +250,9 @@ export class RushEngine implements StageEngine {
   /** Report flags: 2 = Space (boost), 4 = F (use the power-up held). The room's speed check follows the boost. */
   applyFlags(p: RoundPlayer, flags: number): void {
     const s = this.state.get(p.id);
+    // 8 = the browser's kart flipped (its own crash or landing, from the shared controller). It only ever costs that
+    // player, so the room takes it as reported, once per incident.
+    if (s && flags & 8 && (this.phase === 'lobby' || (this.phase === 'active' && p.status === 'active'))) this.flip(p as RushBody, s, 'crash');
     if (s && flags & 4) this.useItem(p as RushBody, s);
     if (!s || !(flags & 2) || this.now < s.boostReadyAt) return;
     s.boostUntil = this.now + RUSH.boost.durationS + 0.4; // a little extra for the boost's fade back to normal speed
@@ -262,6 +271,7 @@ export class RushEngine implements StageEngine {
     if (r.boosted) { s.boostUntil = this.now + RUSH.boost.durationS + 0.4; s.boostReadyAt = this.now + RUSH.boost.cooldownS - 0.3; }
     b.x = k.x; b.z = k.z; b.vx = k.vx; b.vz = k.vz; b.yaw = k.h;
     if (r.fell) this.fall(b, s);
+    else if (r.flip) this.flip(b, s, 'crash');
   }
 
   /**
@@ -281,7 +291,7 @@ export class RushEngine implements StageEngine {
     if (c.fell) { this.fall(b, s); return; }
     // a gap in the bridge deck: a fall unless floating or clearing the ramp gap at speed (lag allowance: 0.85)
     const gap = floating ? undefined : zoneAt(this.track.gaps, c.s, c.lat);
-    if (gap && !(gap.ramp && Math.hypot(b.vx, b.vz) >= RUSH.surface.gapJumpSpeed * 0.85)) { this.fall(b, s); return; }
+    if (gap && !(gap.ramp && Math.hypot(b.vx, b.vz) >= gapSpeed(gap) * 0.85)) { this.fall(b, s); return; }
     s.lat = c.lat;
     b.x = c.x; b.z = c.z;
     if (!b.bot) { s.kart.x = b.x; s.kart.z = b.z; s.kart.vx = b.vx; s.kart.vz = b.vz; s.kart.h = b.yaw; }
@@ -334,11 +344,20 @@ export class RushEngine implements StageEngine {
     if (s.hist.length > RUSH.rewind.keep) s.hist.shift();
   }
 
+  /** A flip (RUSH.flip): the kart rolls over for flipS, then the five-second rewind, like a fall. */
+  flip(b: RushBody, s: RushState, why: 'crash' | 'landing' | 'bump'): void {
+    if (s.fallEndsAt > 0 || s.protectUntil > this.now || b.status === 'finished') return;
+    s.fallEndsAt = this.now + RUSH.flip.flipS;
+    s.knocked = false; s.flipped = true; s.flips++;
+    b.vx = 0; b.vz = 0; s.kart.vx = 0; s.kart.vz = 0;
+    this.events.push({ kind: 'flip', id: b.id, why });
+  }
+
   /** A fall: no control for fallS, then the rewind. Never reverses points or inventory. */
   private fall(b: RushBody, s: RushState, santa = false): void {
     if (s.fallEndsAt > 0) return; // one incident, one rewind: never overlapping rewinds
     s.fallEndsAt = this.now + (santa ? RUSH.santa.knockS : RUSH.rewind.fallS);
-    s.knocked = santa;
+    s.knocked = santa; s.flipped = false;
     if (santa) s.santaHits++; else s.falls++;
     b.vx = 0; b.vz = 0;
     s.kart.vx = 0; s.kart.vz = 0;
@@ -371,7 +390,7 @@ export class RushEngine implements StageEngine {
     s.kart = { ...newKart(pick.x, pick.z, pick.h), boostCd: s.kart.boostCd, hint: projectOnTrack(this.track, pick.x, pick.z, s.kart.hint, 200).i };
     s.s = pick.s; s.cp = Math.min(s.cp, pick.cp);
     s.fallEndsAt = 0;
-    s.knocked = false;
+    s.knocked = false; s.flipped = false;
     s.protectUntil = this.now + RUSH.rewind.protectS;
     s.rewinds++;
     this.events.push({ kind: 'rewind', id: b.id, fallback });
@@ -416,12 +435,24 @@ export class RushEngine implements StageEngine {
       if (aIn + bIn < B.minImpact || now - pr.lastBump < B.pairCooldownS) continue;
       pr.lastBump = now;
       const hitA = bIn > aIn - 1.5, hitB = aIn > bIn - 1.5; // the kart that was hit; both in a head-on
-      if (hitB && this.bump(b, a, now)) out.push({ a: b.id, b: a.id });
-      if (hitA && this.bump(a, b, now)) out.push({ a: a.id, b: b.id });
+      // a hard hit at racing speed may roll the kart that was hit (RUSH.flip: a chance, like a real crash)
+      const hard = aIn + bIn >= RUSH.flip.bumpImpact;
+      if (hitB && this.bump(b, a, now) && !(hard && this.flipRoll(b, now))) out.push({ a: b.id, b: a.id });
+      if (hitA && this.bump(a, b, now) && !(hard && this.flipRoll(a, now))) out.push({ a: a.id, b: b.id });
     }
     for (const [key, pr] of this.pairs) if (!touching.has(key)) { if (now - pr.lastBump > B.pairCooldownS) this.pairs.delete(key); else pr.since = Infinity; }
     for (const pr of this.pairs.values()) if (pr.since === Infinity) pr.since = now;
     return out;
+  }
+
+  /** A hard hit: the kart flips with RUSH.flip.bumpChance (seeded by the race and the moment, so it is fair and
+   *  repeatable in tests). */
+  private flipRoll(who: RushBody, now: number): boolean {
+    if (this.phase !== 'active' || who.status !== 'active') return false;
+    const r = rng((this.seed ^ hash(who.id) ^ Math.floor(now * 30)) >>> 0)();
+    if (r >= RUSH.flip.bumpChance) return false;
+    this.flip(who, this.state.get(who.id)!, 'bump');
+    return true;
   }
 
   /** `who` was bumped by `by`. Simulated karts get the nudge here; a browser applies it to its kart from the event. */
@@ -487,7 +518,7 @@ export class RushEngine implements StageEngine {
     return rows.map(({ p, s }, i) => ({
       id: p.id, place: i + 1, status: finishedAt.has(p.id) ? 'finished' : 'active', finishTime: finishedAt.has(p.id) ? s.finishTime : -1,
       progress: r3(Math.max(0, Math.min(1, (s.s - this.track.startS) / span))), qualified: false,
-      checkpoints: Math.max(0, s.cp), falls: s.falls, bumps: s.bumps, gifts: s.items, rewinds: s.rewinds,
+      checkpoints: Math.max(0, s.cp), falls: s.falls, bumps: s.bumps, gifts: s.items, rewinds: s.rewinds, flips: s.flips,
     }));
   }
 
@@ -498,13 +529,13 @@ export class RushEngine implements StageEngine {
   publicState(): RushPublic {
     const span = this.track.finishS - this.track.startS;
     const cp: Record<string, number> = {}, prog: Record<string, number> = {};
-    const falls: string[] = [], ghost: string[] = [], spin: string[] = [];
+    const falls: string[] = [], ghost: string[] = [], spin: string[] = [], flip: string[] = [];
     const inv: Record<string, RushItem> = {}, fx: Record<string, string> = {};
     const t = this.now;
     for (const [id, s] of this.state) {
       cp[id] = s.cp;
       prog[id] = Math.round(Math.max(0, Math.min(1, (s.s - this.track.startS) / span)) * 1000) / 1000;
-      if (s.fallEndsAt > 0) (s.knocked ? spin : falls).push(id);
+      if (s.fallEndsAt > 0) (s.knocked ? spin : s.flipped ? flip : falls).push(id);
       if (s.protectUntil > t || s.ghostUntil > t) ghost.push(id);
       if (s.item) inv[id] = s.item;
       const f = (s.turboUntil > t ? 'T' : '') + (s.floatUntil > t ? 'F' : '') + (s.shieldUntil > t ? 'S' : '') + (s.frostUntil > t ? 'R' : '') + (s.stunUntil > t ? 'P' : '');
@@ -513,7 +544,7 @@ export class RushEngine implements StageEngine {
     const r1 = (n: number) => Math.round(n * 10) / 10;
     const sa = this.santa;
     return {
-      cp, prog, fin: [...this.finishers], falls, ghost, gates: this.track.checkpoints.length - 1, spin,
+      cp, prog, fin: [...this.finishers], falls, ghost, gates: this.track.checkpoints.length - 1, spin, flip,
       boxes: [...this.boxes].sort((a, b) => a - b), inv, fx,
       frost: this.frost.map((f) => ({ x: r1(f.x), z: r1(f.z), o: f.o })),
       decoys: this.decoys.map((d) => ({ x: r1(d.x), z: r1(d.z), yaw: Math.round(d.yaw * 100) / 100, o: d.o })),
@@ -788,9 +819,10 @@ export class RushEngine implements StageEngine {
     let rampAhead = false;
     for (const g of this.track.gaps) {
       if (g.s1 < s.s - 1 || g.s0 > s.s + look + 16) continue;
-      if (g.ramp) { rampAhead = true; continue; }
+      if (g.ramp) { rampAhead = true; if (g.cliff) latT = Math.max(-2, Math.min(2, latT)); continue; }
       if (k.floatLeft > 0) continue;
       latT = g.lat0 >= 0 ? -1.9 : 1.9;
+      break; // the nearest gap decides (the next one may be on the other side)
     }
     // Santa's warned lane: get out of it
     const sa = this.santa, zone = this.track.santaZones[sa.z];
@@ -809,7 +841,7 @@ export class RushEngine implements StageEngine {
     if (here.grip < 1 && bend > 0.5 && speed > RUSH.kart.maxSpeed * 0.55) throttle = Math.min(throttle, 0.3);
     if (Math.abs(diff) > 0.9 && speed > 6) throttle = -0.4;
     if (rampAhead) throttle = 1;
-    const boost = bend < 0.25 && Math.abs(diff) < 0.12 && k.boostCd <= 0 && this.rand() < 0.04;
+    const boost = (bend < 0.25 && Math.abs(diff) < 0.12 && k.boostCd <= 0 && this.rand() < 0.04) || (rampAhead && k.boostCd <= 0 && speed < RUSH.surface.cliffJumpSpeed + 1.5);
     return { mx: steer, mz: throttle, k: (boost ? 2 : 0) | (this.botWantsItem(b, s) ? 4 : 0) };
   }
 

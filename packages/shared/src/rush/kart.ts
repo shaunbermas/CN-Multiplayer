@@ -17,7 +17,7 @@
 // it floats or clears the ramp gap at speed; conveyors carry karts; the boost ramp and the power-ups change the speed
 // limit, never past RUSH.speedCap.
 import { RUSH } from './config.ts';
-import { projectOnTrack, sampleAt, zoneAt, type Track, type TrackPos } from './track.ts';
+import { gapSpeed, projectOnTrack, sampleAt, zoneAt, type Track, type TrackPos } from './track.ts';
 
 export interface KartState {
   x: number; z: number;
@@ -37,6 +37,8 @@ export interface KartState {
   rideLat: number;
   /** Course sample index from the last step (keeps the projection local). -1 = unknown. */
   hint: number;
+  /** Over a ramp gap (in the air) at the end of the last step: landing is checked on the step that leaves it. */
+  air?: boolean;
 }
 
 export interface KartInput {
@@ -59,6 +61,8 @@ export interface KartStepResult {
   s: number; lat: number;
   /** On the guided roller-coaster ride this step. */
   ride: boolean;
+  /** The kart flipped this step (a crash into a barrier or prop at speed, or a crooked landing): RUSH.flip. */
+  flip?: boolean;
 }
 
 /** What else is on the road this step (both sides pass the same): rivals' Frost Trail patches and the moving
@@ -196,6 +200,7 @@ export function stepKart(k: KartState, inp: KartInput, dt: number, track: Track,
   pos = projectOnTrack(track, k.x, k.z, pos.i);
   k.hint = pos.i;
   let fell = false;
+  let flip = false;
   const room = pos.half - K.radius;
   if (pos.edge === 'open' && k.floatLeft <= 0) {
     if (Math.abs(pos.lat) > pos.half + RUSH.rewind.edgeOver) fell = true;
@@ -206,6 +211,7 @@ export function stepKart(k: KartState, inp: KartInput, dt: number, track: Track,
     // push back inside along the left normal and remove the velocity going out
     k.x -= p.lx * side * over; k.z -= p.lz * side * over;
     const out = (k.vx * p.lx + k.vz * p.lz) * side;
+    if (out >= RUSH.flip.wallImpact) flip = true; // a near head-on crash into the barrier at speed
     if (out > 0) {
       k.vx -= p.lx * side * out; k.vz -= p.lz * side * out;
       const keep = 1 - K.wallImpactLoss * clamp(out / Math.max(1, before), 0, 1);
@@ -225,14 +231,24 @@ export function stepKart(k: KartState, inp: KartInput, dt: number, track: Track,
   }
 
   // gaps in the bridge deck: a fall, unless floating, or clearing the ramp gap at speed
+  const wasAir = !!k.air;
+  k.air = false;
   if (!fell && k.floatLeft <= 0) {
     const g = zoneAt(track.gaps, pos.s, pos.lat);
-    if (g && !(g.ramp && forwardSpeed(k) >= RUSH.surface.gapJumpSpeed)) fell = true;
+    if (g && !(g.ramp && forwardSpeed(k) >= gapSpeed(g))) fell = true;
+    else if (g?.ramp) k.air = true;
+  }
+  // landing a ramp jump turned well away from the road: the kart tips over (owner: like a real racing car)
+  if (wasAir && !k.air && !fell) {
+    const road = track.samples[pos.i].yaw;
+    if (Math.abs(Math.atan2(Math.sin(k.h - road), Math.cos(k.h - road))) > RUSH.flip.landAngle) flip = true;
   }
 
   // 5 · layout props and moving obstacles that are solid right now
   const solids = env.solids ? [...track.props, ...env.solids] : track.props;
-  for (const pr of solids) {
+  const fixed = track.props.length; // layout props can flip a kart; moving hazards never do (reference pack rule)
+  for (let si = 0; si < solids.length; si++) {
+    const pr = solids[si];
     const dx = k.x - pr.x, dz = k.z - pr.z;
     const min = pr.r + K.radius;
     const d2 = dx * dx + dz * dz;
@@ -242,13 +258,14 @@ export function stepKart(k: KartState, inp: KartInput, dt: number, track: Track,
     k.x = pr.x + nx * min; k.z = pr.z + nz * min;
     const into = k.vx * nx + k.vz * nz;
     if (into < 0) {
+      if (si < fixed && -into >= RUSH.flip.wallImpact) flip = true;
       k.vx -= nx * into; k.vz -= nz * into;
       const keep = 1 - K.wallImpactLoss * clamp(-into / Math.max(1, before), 0, 1);
       k.vx *= keep; k.vz *= keep;
     }
   }
   const after = Math.hypot(k.vx, k.vz);
-  return { fell, hit: Math.max(0, before - after - 0.01), boosted, s: pos.s, lat: pos.lat, ride: false };
+  return { fell, hit: Math.max(0, before - after - 0.01), boosted, s: pos.s, lat: pos.lat, ride: false, flip: flip && !fell };
 }
 
 /**

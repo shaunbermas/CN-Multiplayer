@@ -33,8 +33,12 @@ export interface Jump { s: number; len: number; h: number }
 
 /** A patch of the road in course coordinates: from s0 to s1 along it, lat0..lat1 across it (left positive). */
 export interface Zone { s0: number; s1: number; lat0: number; lat1: number }
-/** A hole in the bridge deck. `ramp`: a full-width gap after a kicker, cleared at speed (RUSH.surface.gapJumpSpeed). */
-export interface Gap extends Zone { ramp: boolean }
+/** A hole in the bridge deck. `ramp`: a full-width gap after a kicker, cleared at speed (`speed`, m/s; default
+ *  RUSH.surface.gapJumpSpeed). `cliff`: the Canyon Cliff Jump (drawn as a cliff edge and a chasm). */
+export interface Gap extends Zone { ramp: boolean; speed?: number; cliff?: boolean }
+
+/** The forward speed (m/s) that clears a ramp gap. */
+export function gapSpeed(g: Gap): number { return g.speed ?? RUSH.surface.gapJumpSpeed; }
 /** The guided roller-coaster ride: where it starts and ends, and its parts (lift, drop, turn, tunnel, exit). */
 export interface CoasterRide { from: number; to: number; parts: { key: 'lift' | 'drop' | 'turn' | 'tunnel' | 'exit'; from: number; to: number }[] }
 
@@ -90,7 +94,7 @@ const PIECES: Piece[] = [
   { sec: 1, len: 40, w: 20 }, { sec: 1, r: 40, deg: -66, w: 15 },
   // 3 · Peppermint Bridge: narrow, raised over the snowy canyon, open edges (fall = five-second rewind), deck gaps.
   { sec: 2, len: 26, w: 9 }, { sec: 2, len: 24, w: 8, edge: 'open' }, { sec: 2, r: 90, deg: 17, w: 8, edge: 'open' },
-  { sec: 2, len: 70, w: 8, edge: 'open' }, { sec: 2, r: 90, deg: -34, w: 8.5 }, { sec: 2, len: 20, w: 9 },
+  { sec: 2, len: 70, w: 11, edge: 'open' }, { sec: 2, r: 90, deg: -34, w: 9 }, { sec: 2, len: 20, w: 9 },
   // 4 · North Pole Roller Coaster: the station approach, then the guided ride (lift hill, steep drop, banked turn,
   //     curved tunnel, exit ramp; RUSH.coaster), then the run-out to the lake.
   { sec: 3, len: 64, w: 10 }, { sec: 3, len: 24, w: 8 }, { sec: 3, len: 30, w: 8 }, { sec: 3, r: 25, deg: -95, w: 9 },
@@ -119,7 +123,8 @@ function heightKeys(sec: TrackSection[]): [number, number][] {
   // coaster: station approach rises to 2.5 m, lift hill to 12 m, drop to 2.5 m, banked turn, tunnel at ground level
   const lift = c + 64, drop = lift + 24, turn = drop + 30, tunnel = turn + 41.5, exit = tunnel + 28;
   return [
-    [0, 0], [b.from + 18, 0], [b.from + 46, 7], [b.to - 44, 7], [b.to - 12, 0],
+    // bridge: up to 7 m over the canyon, then the cliff road climbs to 9 m before the Canyon Cliff Jump
+    [0, 0], [b.from + 18, 0], [b.from + 46, 7], [b.from + 84, 7], [b.from + 108, 9], [b.to - 60, 9], [b.to - 12, 0],
     [c, 0], [lift, 2.5], [drop, 12], [turn, 2.5], [turn + 20, 3.5], [tunnel, 0.4], [exit, 0], [Infinity, 0],
   ];
 }
@@ -226,8 +231,9 @@ export function buildTrack(): Track {
   at('LAKE_CRYSTAL_2', 'crystal', lk + 140, 4, 1.6);
   at('LAKE_MOUND_3', 'mound', lk + 172, 7, 2.2);
   at('PURSUIT_PINE_1', 'tree', pu + 96, 0, 1.6); // between two of Santa's zones
-  // Small jumps (visual hop; the road under them is solid except the bridge's ramp gap)
-  track.jumps.push({ s: b + 148, len: 16, h: 1.4 }, { s: sections[2].to - 10, len: 14, h: 1.0 }, { s: lk + 200, len: 14, h: 1.1 }, { s: f + 150, len: 14, h: 1.3 });
+  // Small jumps (visual hop; the road under them is solid except the ramp gaps). The Canyon Cliff Jump's arc runs from
+  // the kicker's lip over the 18 m chasm to the far cliff.
+  track.jumps.push({ s: b + 112, len: 30, h: 3.4 }, { s: sections[2].to - 10, len: 14, h: 1.0 }, { s: lk + 200, len: 14, h: 1.1 }, { s: f + 150, len: 14, h: 1.3 });
   // Phase 02 zones
   const lift = c + 64;
   track.coaster = {
@@ -244,8 +250,9 @@ export function buildTrack(): Track {
   ];
   track.gaps = [
     { s0: b + 60, s1: b + 66, lat0: 0, lat1: 4.6, ramp: false },
-    { s0: b + 100, s1: b + 106, lat0: -4.6, lat1: 0, ramp: false },
-    { s0: b + 156, s1: b + 160, lat0: -6, lat1: 6, ramp: true },
+    { s0: b + 88, s1: b + 94, lat0: -6, lat1: 0, ramp: false },
+    // Canyon Cliff Jump (owner, 15 Dec 2026): the cliff road ends at a kicker; an 18 m chasm, cleared only near full speed
+    { s0: b + 120, s1: b + 138, lat0: -9, lat1: 9, ramp: true, cliff: true, speed: RUSH.surface.cliffJumpSpeed },
   ];
   track.conveyors = [
     { s0: f + 8, s1: f + 36, lat0: -9, lat1: -2, dir: 1 },

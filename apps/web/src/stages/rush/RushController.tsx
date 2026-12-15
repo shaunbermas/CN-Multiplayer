@@ -28,6 +28,7 @@ export const rushHud = {
   share: 0,
   s: 0,
   falling: false,
+  flipping: false,
   /** Power-up held (from the room), and the effects running on your kart. */
   item: null as RushItem | null,
   fx: '',
@@ -41,8 +42,8 @@ export const rushHud = {
 export function kartCanMove(room: TrialRoom): boolean {
   const me = room.self;
   if (!me || room.round.paused) return false;
-  if (room.round.rush?.falls.includes(room.id) || room.round.rush?.spin?.includes(room.id)) return false;
-  if (localKart.fallT >= 0) return false;
+  if (room.round.rush?.falls.includes(room.id) || room.round.rush?.spin?.includes(room.id) || room.round.rush?.flip?.includes(room.id)) return false;
+  if (localKart.fallT >= 0 || localKart.flipT >= 0) return false;
   if (room.round.phase === 'lobby') return true;
   return room.round.phase === 'active' && (me.status === 'active' || me.status === 'finished');
 }
@@ -109,7 +110,7 @@ export function RushController({ room }: { room: TrialRoom }) {
     // The room placed our kart (new stage, rewind, respawn): take its position and heading.
     if (tpSeen.current !== me.tp) {
       tpSeen.current = me.tp;
-      if (tpSeen.current !== null && lk.fallT >= 0) lk.rewindFx = 1.2; // back from a fall
+      if (tpSeen.current !== null && (lk.fallT >= 0 || lk.flipT >= 0)) lk.rewindFx = 1.2; // back from a fall or a flip
       resetLocalKart(me.x, me.z, me.yaw);
     }
     // Bumps (from the room): a sideways nudge, a short slow-down and a wobble; control stays with you.
@@ -143,12 +144,19 @@ export function RushController({ room }: { room: TrialRoom }) {
       if (e.kind === 'checkpoint' && e.id === room.id) rushSound.checkpoint();
       if (e.kind === 'finish') { if (e.id === room.id) rushSound.finish(e.place); else rushSound.finishOther(); }
       if (e.kind === 'fall' && e.id === room.id && lk.fallT < 0) rushSound.fall();
+      // the room flipped our kart (a hard hit from a rival): roll it here too
+      if (e.kind === 'flip' && e.id === room.id && lk.flipT < 0) { lk.flipT = 0; rushSound.flip(true); }
+      else if (e.kind === 'flip' && e.id !== room.id) rushSound.flip(false);
     }
     const mobile = kartCanMove(room);
     if (!mobile && lk.fallT < 0 && phase !== 'lobby' && phase !== 'active') {
       // briefing, countdown, results: sit on the grid where the room put us
       if (Math.hypot(lk.k.x - me.x, lk.k.z - me.z) > 0.5) resetLocalKart(me.x, me.z, me.yaw);
       lk.k.vx = 0; lk.k.vz = 0;
+    }
+    if (lk.flipT >= 0) {
+      lk.flipT += dt;
+      if (lk.flipT > RUSH.flip.flipS + 1.5 && !room.round.rush?.flip?.includes(room.id)) resetLocalKart(me.x, me.z, me.yaw);
     }
     if (lk.fallT >= 0) {
       lk.fallT += dt;
@@ -168,6 +176,7 @@ export function RushController({ room }: { room: TrialRoom }) {
       const useItem = go && itemTap.current && !!room.round.rush?.inv?.[room.id];
       if (go && itemTap.current && !useItem) rushSound.empty();
       itemTap.current = false;
+      let flipped = false;
       if (go) {
         const env = { self: room.id, frost: room.round.rush?.frost, solids: solidsNear(rushObstacles, rushRaceT(room), lk.s || k.hint * 2) };
         const r = stepKart(k, inp, SIM_DT, rushTrack, env);
@@ -176,9 +185,14 @@ export function RushController({ room }: { room: TrialRoom }) {
         lk.s = r.s; lk.lat = r.lat;
         separate(room);
         if (r.fell) { lk.fallT = 0; rushSound.fall(); }
-      } else if (lk.fallT < 0) { k.vx = 0; k.vz = 0; }
+        // a crash at speed or a crooked landing rolls the kart (RUSH.flip); the report tells the room (flag 8)
+        else if (r.flip) { lk.flipT = 0; flipped = true; rushSound.flip(true); }
+        // the Canyon Cliff Jump: a heads-up on the approach
+        const cliff = rushTrack.gaps.find((g) => g.cliff);
+        if (cliff && r.s > cliff.s0 - 70 && r.s < cliff.s0 - 66) lk.cliffFx = 2.2;
+      } else if (lk.fallT < 0 && lk.flipT < 0) { k.vx = 0; k.vz = 0; }
       seq.current++;
-      room.send({ t: 'pos', seq: seq.current, x: r3(k.x), z: r3(k.z), vx: r3(k.vx), vz: r3(k.vz), yaw: Math.round(k.h * 1000) / 1000, tp: me.tp, ...(inp.boost || useItem ? { k: (inp.boost ? 2 : 0) | (useItem ? 4 : 0) } : {}) });
+      room.send({ t: 'pos', seq: seq.current, x: r3(k.x), z: r3(k.z), vx: r3(k.vx), vz: r3(k.vz), yaw: Math.round(k.h * 1000) / 1000, tp: me.tp, ...(inp.boost || useItem || flipped ? { k: (inp.boost ? 2 : 0) | (useItem ? 4 : 0) | (flipped ? 8 : 0) } : {}) });
     }
     // draw between the last two fixed steps
     const a = Math.max(0, Math.min(1, acc.current / SIM_DT));
@@ -191,6 +205,7 @@ export function RushController({ room }: { room: TrialRoom }) {
     lk.boostFx = Math.max(0, lk.boostFx - dt);
     lk.rewindFx = Math.max(0, lk.rewindFx - dt);
     lk.spinFx = Math.max(0, lk.spinFx - dt);
+    lk.cliffFx = Math.max(0, lk.cliffFx - dt);
 
     // Chase camera: behind the kart, swinging round with it a little late so corners read; pulls back with speed.
     // Waiting players (joined mid-race) watch the leader.
@@ -233,6 +248,7 @@ export function RushController({ room }: { room: TrialRoom }) {
     rushHud.s = lk.s;
     rushHud.share = courseShare(lk.s);
     rushHud.falling = lk.fallT >= 0 || !!room.round.rush?.falls.includes(room.id);
+    rushHud.flipping = lk.flipT >= 0 || !!room.round.rush?.flip?.includes(room.id);
     rushHud.item = room.round.rush?.inv?.[room.id] ?? null;
     rushHud.fx = room.round.rush?.fx?.[room.id] ?? '';
     hud.status = me.status;

@@ -402,9 +402,10 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
       )}
       {isHunt && <HuntPanel room={room} />}
       {isAgawan && <AgawanPanel room={room} />}
-      {isRush && <RushPanel room={room} />}
-      {isRush && <RushItemBox room={room} />}
-      {isRush && <RushProgress room={room} />}
+      {/* the race panels only once the race is on, so the lobby matches Stages 01 and 02 (owner, 15 Dec 2026) */}
+      {isRush && playing && <RushPanel room={room} />}
+      {isRush && playing && <RushItemBox room={room} />}
+      {isRush && playing && <RushProgress room={room} />}
       {isRush && <RushNotices room={room} />}
       {isAgawan && playing && <AgawanTeamStatus room={room} />}
       {hud.down > 0 && !fz.frozen && (
