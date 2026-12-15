@@ -4,7 +4,7 @@ CN Trials is the Creative Nomads team's browser multiplayer game: a quick icebre
 seven-round tournament for team events (up to 30 players). It is a separate project from `shaun-game`:
 do not copy code or assets between them unless the owner asks.
 
-Stage order (decision 060): 01 Red Light, Green Light, 02 Agawan Base, 03 Christmas Rush (`rush/`). The Hunt (`hunt/`)
+Stage order (decision 060): 01 Red Light, Green Light, 02 Agawan Base, 03 Jingle Rush (`rush/`, renamed from Christmas Rush in decision 066). The Hunt (`hunt/`)
 is kept but out of the order; do not register it back. Stage numbers come from
 `OFFICIAL_ORDER` in `packages/shared/src/stages.ts`; code folders are named after the game (`rush/`, `agawan/`, `hunt/`).
 

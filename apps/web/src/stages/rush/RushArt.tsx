@@ -23,16 +23,16 @@ import { Decals, Dots, type AtlasCell } from '../agawan/streetKit.ts';
 import art from '../../../../../blender/exports/stage03/STAGE_03_ART.json';
 import mountainsUrl from '../../../../../blender/exports/stage03/MP04_NorthPole.webp?url';
 import mountainsLightUrl from '../../../../../blender/exports/stage03/MP04_NorthPole_Lights.webp?url';
-import forestUrl from '../../../../../blender/exports/stage03/MP05_Forest.webp?url';
-import forestLightUrl from '../../../../../blender/exports/stage03/MP05_Forest_Lights.webp?url';
+import forestUrl from '../../../../../blender/exports/stage03/MP05_Candyland.webp?url';
+import forestLightUrl from '../../../../../blender/exports/stage03/MP05_Candyland_Lights.webp?url';
 import treesUrl from '../../../../../blender/exports/stage03/T03_Trees.webp?url';
 import snowUrl from '../../../../../blender/exports/stage03/T03_Snow.webp?url';
 import giftAtlasUrl from '../../../../../blender/exports/stage02/T02_StreetAtlas.webp?url';
-import { Kit, candyPost, kitLit, peppermint } from './rushKit.ts';
+import { Kit, candyPost, chunked, disposeChunked, kitLit, peppermint } from './rushKit.ts';
 import { localKart, rushTrack as track } from './rushClient.ts';
 
 /** Load problems, for the HUD's error panel and the tests. */
-export const rushArtStatus = { problems: [] as string[], trees: 0, bulbs: 0, gifts: 0, pools: 0, matte: 0 };
+export const rushArtStatus = { problems: [] as string[], trees: 0, bulbs: 0, gifts: 0, pools: 0, matte: 0, curtain: null as null | { repeat: number; length: number; min: number; max: number }, infield: null as null | { x: number; z: number; clear: number; repeat: number; min: number; max: number } };
 
 const loader = new THREE.TextureLoader();
 export function rushTexture(url: string, label: string, repeat = true): THREE.Texture {
@@ -162,8 +162,8 @@ export function RushSky() {
 const MATTE: Record<string, { url: string; lights: string; radius: number; height: number; bottom: number; repeat: number; fogMix: number }> = {
   // the far ranges: one painting stretched twice round the course, its foot behind the forest band
   MP04_NorthPole: { url: mountainsUrl, lights: mountainsLightUrl, radius: 0, height: 420, bottom: -60, repeat: 2, fogMix: 0.35 },
-  // the forest just outside the course
-  MP05_Forest: { url: forestUrl, lights: forestLightUrl, radius: 0, height: 62, bottom: -4, repeat: 7, fogMix: 0.2 },
+  // decision 066: the candyland midground just outside the course (village, lake, lollipop forest, city, river, pines)
+  MP05_Candyland: { url: forestUrl, lights: forestLightUrl, radius: 0, height: 74, bottom: -4, repeat: 3, fogMix: 0.14 },
 };
 
 /** Inward-facing open cylinder; u runs `repeat` times round. */
@@ -184,6 +184,103 @@ function cylinder(radius: number, height: number, bottom: number, repeat: number
 }
 
 /**
+ * Decision 066: the midground curtain hugs the course instead of a big circle, so the candyland village, lake,
+ * city and river stand about 70 m past the roadside everywhere (on the old circle they were up to 300 m away and
+ * looked tiny). For each direction from the centre it takes the farthest bit of road, adds `margin`, smooths the
+ * outline, and runs u by arc length so the painting keeps its proportions (`pxPerM` of the painting per metre).
+ */
+function hullCurtain(cx: number, cz: number, margin: number, height: number, bottom: number, texW: number, pxPerM: number, segments = 144): THREE.BufferGeometry {
+  const r = new Float32Array(segments);
+  for (const p of track.samples) {
+    const d = Math.hypot(p.x - cx, p.z - cz) + p.half + margin;
+    const a = Math.atan2(p.x - cx, p.z - cz);
+    const i = ((Math.round((a / (Math.PI * 2)) * segments) % segments) + segments) % segments;
+    r[i] = Math.max(r[i], d);
+  }
+  // spread each bin's reach over its neighbours (a road passing at an angle), then smooth twice
+  let cur = Array.from(r);
+  const spread = 4;
+  cur = cur.map((_, i) => { let m = 0; for (let k = -spread; k <= spread; k++) m = Math.max(m, cur[(i + k + segments) % segments]); return m; });
+  for (let pass = 0; pass < 2; pass++) cur = cur.map((_, i) => { let m = 0; for (let k = -2; k <= 2; k++) m += cur[(i + k + segments) % segments]; return m / 5; });
+  // smoothing can pull a bin inside a nearby road: never closer than the raw reach
+  cur = cur.map((v, i) => Math.max(v, r[i], 60));
+  const xs: number[] = [], zs: number[] = [];
+  for (let i = 0; i <= segments; i++) { const a = (i / segments) * Math.PI * 2, rr = cur[i % segments]; xs.push(cx + Math.sin(a) * rr); zs.push(cz + Math.cos(a) * rr); }
+  const len: number[] = [0];
+  for (let i = 1; i <= segments; i++) len.push(len[i - 1] + Math.hypot(xs[i] - xs[i - 1], zs[i] - zs[i - 1]));
+  const repeat = Math.max(1, Math.round(len[segments] / (texW / pxPerM)));
+  const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  for (let i = 0; i <= segments; i++) {
+    pos.push(xs[i], bottom, zs[i], xs[i], bottom + height, zs[i]);
+    const u = (len[i] / len[segments]) * repeat;
+    uv.push(u, 0, u, 1);
+    if (i < segments) { const j = i * 2; idx.push(j, j + 2, j + 1, j + 1, j + 2, j + 3); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  rushArtStatus.curtain = { repeat, length: Math.round(len[segments]), min: Math.round(Math.min(...cur)), max: Math.round(Math.max(...cur)) };
+  return g;
+}
+
+/**
+ * Decision 066: the course is a loop round a wide empty infield. A second, inner curtain of the same painting stands
+ * in the infield facing out (u reversed so it reads the right way round from the road), `margin` metres in from the
+ * nearest road in every direction, so the view across the loop shows the candyland town, lake and city close up
+ * instead of bare snow. Returns null when no infield is wide enough.
+ */
+function innerCurtain(margin: number, height: number, bottom: number, texW: number, pxPerM: number, segments = 96): THREE.BufferGeometry | null {
+  const b = track.bounds;
+  const pts = track.samples.filter((_, i) => i % 3 === 0);
+  // the infield's centre: the enclosed point farthest from any road
+  let best = { x: 0, z: 0, d: 0 };
+  for (let x = b.minX + 40; x < b.maxX - 40; x += 10) for (let z = b.minZ + 40; z < b.maxZ - 40; z += 10) {
+    let d = Infinity;
+    const seen = new Set<number>();
+    for (const p of pts) {
+      const dd = Math.hypot(p.x - x, p.z - z);
+      d = Math.min(d, dd - p.half);
+      if (dd < 320) seen.add(Math.floor(((Math.atan2(p.x - x, p.z - z) + Math.PI) / (Math.PI * 2)) * 24) % 24);
+    }
+    if (seen.size >= 23 && d > best.d) best = { x, z, d };
+  }
+  if (best.d < margin + 30) return null;
+  const r = new Float32Array(segments).fill(Infinity);
+  for (const p of track.samples) {
+    const d = Math.hypot(p.x - best.x, p.z - best.z) - p.half - margin;
+    const a = Math.atan2(p.x - best.x, p.z - best.z);
+    const i = ((Math.round((a / (Math.PI * 2)) * segments) % segments) + segments) % segments;
+    r[i] = Math.min(r[i], d);
+  }
+  let cur = Array.from(r);
+  const spread = 5;
+  cur = cur.map((_, i) => { let m = Infinity; for (let k = -spread; k <= spread; k++) m = Math.min(m, cur[(i + k + segments) % segments]); return m; });
+  cur = cur.map((v) => Math.max(20, Math.min(v, 170)));
+  for (let pass = 0; pass < 2; pass++) cur = cur.map((_, i) => { let m = 0; for (let k = -2; k <= 2; k++) m += cur[(i + k + segments) % segments]; return m / 5; });
+  const raw = cur.slice();
+  cur = cur.map((v, i) => Math.min(v, raw[i], Number.isFinite(r[i]) ? r[i] : Infinity));
+  const xs: number[] = [], zs: number[] = [];
+  for (let i = 0; i <= segments; i++) { const a = (i / segments) * Math.PI * 2, rr = cur[i % segments]; xs.push(best.x + Math.sin(a) * rr); zs.push(best.z + Math.cos(a) * rr); }
+  const len: number[] = [0];
+  for (let i = 1; i <= segments; i++) len.push(len[i - 1] + Math.hypot(xs[i] - xs[i - 1], zs[i] - zs[i - 1]));
+  const repeat = Math.max(1, Math.round(len[segments] / (texW / pxPerM)));
+  const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  for (let i = 0; i <= segments; i++) {
+    pos.push(xs[i], bottom, zs[i], xs[i], bottom + height, zs[i]);
+    const u = 0.37 - (len[i] / len[segments]) * repeat; // reversed: read from outside; starts in a different area
+    uv.push(u, 0, u, 1);
+    if (i < segments) { const j = i * 2; idx.push(j, j + 1, j + 2, j + 1, j + 3, j + 2); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  rushArtStatus.infield = { x: best.x, z: best.z, clear: Math.round(best.d), repeat, min: Math.round(Math.min(...cur)), max: Math.round(Math.max(...cur)) };
+  return g;
+}
+
+/**
  * The painted backgrounds round the whole course: two textured cylinders (no fog of their own: they are tinted toward
  * the fog colour instead, like Stage 02), darkened at night with the painting's own window and string lights added.
  */
@@ -194,9 +291,9 @@ export function RushMatte() {
     const b = track.bounds;
     const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
     const half = Math.hypot(b.maxX - b.minX, b.maxZ - b.minZ) / 2;
-    const radii: Record<string, number> = { MP04_NorthPole: half + 420, MP05_Forest: half + 25 };
+    const radii: Record<string, number> = { MP04_NorthPole: half + 420, MP05_Candyland: half + 25 };
     let order = 0;
-    for (const id of ['MP04_NorthPole', 'MP05_Forest']) {
+    for (const id of ['MP04_NorthPole', 'MP05_Candyland']) {
       const L = MATTE[id];
       const tex = rushTexture(L.url, `matte layer ${id}`);
       tex.wrapT = THREE.ClampToEdgeWrapping;
@@ -219,14 +316,28 @@ export function RushMatte() {
           }`,
       });
       const radius = radii[id];
-      const mesh = new THREE.Mesh(cylinder(radius, L.height, L.bottom, L.repeat), mat);
-      mesh.position.set(cx, 0, cz);
+      const curtain = id === 'MP05_Candyland';
+      const mesh = new THREE.Mesh(curtain ? hullCurtain(cx, cz, 70, L.height, L.bottom, 8192, 9.5) : cylinder(radius, L.height, L.bottom, L.repeat), mat);
+      if (!curtain) mesh.position.set(cx, 0, cz);
       mesh.name = id;
       mesh.renderOrder = -9 + order++;
       mesh.frustumCulled = false;
       g.add(mesh);
     }
     rushArtStatus.matte = 2;
+    // decision 066: the same painting in the infield, facing out; it writes depth so roadside props across the loop
+    // are hidden behind it like real buildings
+    const inner = innerCurtain(55, 64, -4, 8192, 9.5);
+    const outer = g.getObjectByName('MP05_Candyland') as THREE.Mesh | undefined;
+    if (inner && outer) {
+      const m = (outer.material as THREE.ShaderMaterial).clone();
+      m.transparent = false; m.depthWrite = true; m.side = THREE.DoubleSide;
+      m.uniforms.map.value = (outer.material as THREE.ShaderMaterial).uniforms.map.value;
+      m.uniforms.lights.value = (outer.material as THREE.ShaderMaterial).uniforms.lights.value;
+      const mesh = new THREE.Mesh(inner, m);
+      mesh.name = 'MP05_Candyland_Infield';
+      g.add(mesh);
+    }
     return g;
   }, []);
   useEffect(() => () => {
@@ -816,7 +927,7 @@ export function RushArt() {
     const rock = new THREE.Mesh(k.rock, new THREE.MeshStandardMaterial({ map: rockTex, vertexColors: true, roughness: 0.42, metalness: 0.02, side: THREE.DoubleSide }));
     rock.name = 'RUSH_SNOW_MOUNTAIN';
     const kicker = k.kicker.build('RUSH_CLIFF_KICKER', kitLit());
-    const candy = k.candy.build('RUSH_CANDY', kitLit());
+    const candy = chunked(k.candy.build('RUSH_CANDY', kitLit()), 80); // decision 066: culled by area
     const poles = k.poles.build('RUSH_LIGHT_POLES', kitLit());
     const bows = k.bows.build('RUSH_GIFT_BOWS', kitLit());
     const giftTex = rushTexture(giftAtlasUrl, 'gift wrap atlas', false);
@@ -849,8 +960,9 @@ export function RushArt() {
     return { trees, rock, kicker, candy, poles, bows, gifts, bulbs, halos, wires, pools, head, textures: [treeTex, rockTex, giftTex, poolTex] };
   }, [k]);
   useEffect(() => () => {
-    for (const m of [o.trees, o.rock, o.kicker, o.candy, o.poles, o.bows, o.gifts, o.bulbs, o.halos, o.wires, o.pools, o.head]) (m.material as THREE.Material).dispose();
-    for (const m of [o.kicker, o.candy, o.poles, o.bows, o.wires, o.pools, o.head]) m.geometry.dispose();
+    disposeChunked(o.candy);
+    for (const m of [o.trees, o.rock, o.kicker, o.poles, o.bows, o.gifts, o.bulbs, o.halos, o.wires, o.pools, o.head]) (m.material as THREE.Material).dispose();
+    for (const m of [o.kicker, o.poles, o.bows, o.wires, o.pools, o.head]) m.geometry.dispose();
     for (const t of o.textures) t.dispose();
     built = null; // the merged geometries were freed with the meshes above; a later mount builds them again
     o.trees.geometry.dispose(); o.rock.geometry.dispose(); o.gifts.geometry.dispose(); o.bulbs.geometry.dispose(); o.halos.geometry.dispose();

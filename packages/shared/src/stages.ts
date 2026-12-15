@@ -103,7 +103,7 @@ function christmasRush(): StageDefinition {
   return {
     id: RUSH.id,
     number: stageNumber(RUSH.id),
-    name: 'Christmas Rush',
+    name: 'Jingle Rush',
     rules: 'kart_race',
     briefing: {
       rule: 'Race your kart to the Toy Factory before the two minutes run out.',

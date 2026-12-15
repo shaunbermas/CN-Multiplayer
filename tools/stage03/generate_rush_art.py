@@ -9,7 +9,9 @@ photographs, no third-party or AI-generated images.
 Matte layers (seamless panoramas on inward-facing cylinders around the whole course, like Stages 01 and 02):
   MP04_NorthPole     the snowy North Pole ranges at dusk: three mountain ranges with lit snow caps, pine-covered
                      foothills, log cabins and a little village with lit windows, a far lit Christmas tree
-  MP05_Forest        the forest just outside the course: a band of snowy pines and firs with a few lit cabins
+  MP05_Candyland     (decision 066) the candyland midground just outside the course: gingerbread village, frozen
+                     lake, lollipop forest, Sugarplum City, a candy river with a cane bridge, pine woods
+                     (tools/stage03/candyland_band.py; its light layer is half size)
 Each matte layer has a light layer (the same picture's window and string lights only), which the game adds on top as
 the evening turns to night in the course's night section.
 
@@ -44,6 +46,8 @@ from PIL import Image, ImageDraw, ImageFilter
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/stage02"))
 from generate_street_art import Canvas, mix, rgb, shade, tile_noise  # noqa: E402  (Stage 02's painting kit)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from candyland_band import candyland_band  # noqa: E402  (decision 066 midground)
 
 SRC = ROOT / "art/stage03/source"
 RUN = ROOT / "blender/exports/stage03"
@@ -585,10 +589,12 @@ def main() -> None:
     info = save("MP04_NorthPole", paint, 82)
     linfo = save("MP04_NorthPole_Lights", np.concatenate([light, np.ones(light.shape[:2] + (1,), np.float32)], -1), 70, alpha=False)
     manifest["layers"].append({"id": "MP04_NorthPole", "lights": "MP04_NorthPole_Lights", "repeat": 1, "role": "the ranges, foothill forests and villages round the course", **info, "lights_bytes": linfo["runtime_bytes"]})
-    paint, light = forest_band()
-    info = save("MP05_Forest", paint, 82)
-    linfo = save("MP05_Forest_Lights", np.concatenate([light, np.ones(light.shape[:2] + (1,), np.float32)], -1), 70, alpha=False)
-    manifest["layers"].append({"id": "MP05_Forest", "lights": "MP05_Forest_Lights", "repeat": 2, "role": "the snowy forest just outside the course", **info, "lights_bytes": linfo["runtime_bytes"]})
+    # decision 066: the candyland midground (village, lake, lollipop forest, city, river, pine woods) replaces the
+    # old forest band (forest_band() is kept for reference)
+    paint, light = candyland_band()
+    info = save("MP05_Candyland", paint, 80)
+    linfo = save("MP05_Candyland_Lights", np.concatenate([light, np.ones(light.shape[:2] + (1,), np.float32)], -1), 70, alpha=False)
+    manifest["layers"].append({"id": "MP05_Candyland", "lights": "MP05_Candyland_Lights", "repeat": 3, "role": "the candyland midground just outside the course: gingerbread village, frozen lake, lollipop forest, Sugarplum City, candy river, pine woods", **info, "lights_bytes": linfo["runtime_bytes"]})
     trees, cells = tree_sprites()
     manifest["sprites"]["T03_Trees"] = {"cells": cells, **save("T03_Trees", trees, 86)}
     for name, fn in [("T03_Asphalt", asphalt), ("T03_Cobble", cobble), ("T03_Planks", planks), ("T03_SnowRoad", snow_road),

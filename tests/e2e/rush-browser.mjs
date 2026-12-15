@@ -49,14 +49,14 @@ try {
     return page;
   };
 
-  // The main menu's stage picker: Stage 03 is Christmas Rush.
+  // The main menu's stage picker: Stage 03 is Jingle Rush (decision 066).
   {
     const menu = await open('menu');
     await menu.goto(`http://127.0.0.1:${PORT}/`);
-    await menu.waitForSelector('text=Christmas Rush', { timeout: 60_000 });
+    await menu.waitForSelector('text=Jingle Rush', { timeout: 60_000 });
     const text = await menu.evaluate(() => document.body.innerText);
-    report.menu = { rush: /christmas rush/i.test(text), hunt: /the hunt/i.test(text) };
-    check(report.menu.rush, 'main menu does not list Christmas Rush');
+    report.menu = { rush: /jingle rush/i.test(text), hunt: /the hunt/i.test(text) };
+    check(report.menu.rush, 'main menu does not list Jingle Rush');
     check(!report.menu.hunt, 'main menu still lists The Hunt');
     await menu.screenshot({ path: `${shots}/stage03-menu.png` });
     await menu.close();
@@ -118,11 +118,11 @@ try {
   const where = { 'rush-clock': ([x, y]) => Math.abs(x - 0.5) < 0.12 && y < 0.2, 'rush-place': ([x, y]) => x > 0.7 && y < 0.25, 'rush-boost': ([x, y]) => x < 0.4 && y > 0.6,
     'rush-progress': ([x, y]) => Math.abs(x - 0.5) < 0.12 && y > 0.7, 'rush-powerup': ([x, y]) => x > 0.6 && y > 0.6 };
   for (const [id, ok] of Object.entries(where)) check(at[id] && ok(at[id]), `HUD part ${id} is at ${JSON.stringify(at[id])}, not where the reference HUD sheet puts it`);
-  report.hud = { missing: hud.ids, at, signal: hud.signal, stage: /STAGE 03 \/ 03|Stage 03 \/ 03/i.test(hud.text), title: /CHRISTMAS RUSH/i.test(hud.text) };
+  report.hud = { missing: hud.ids, at, signal: hud.signal, stage: /STAGE 03 \/ 03|Stage 03 \/ 03/i.test(hud.text), title: /JINGLE RUSH/i.test(hud.text) };
   check(hud.ids.length === 0, `HUD parts missing: ${hud.ids}`);
   check(!hud.signal, 'the Red Light signal panel shows in Christmas Rush');
   check(report.hud.stage, 'HUD does not say Stage 03 / 03');
-  check(report.hud.title, 'HUD does not say CHRISTMAS RUSH');
+  check(report.hud.title, 'HUD does not say JINGLE RUSH');
 
   // Drive: W on both pages, the host boosts once
   const s0 = await host.evaluate(() => window.__cn.rush().s);
@@ -191,17 +191,19 @@ try {
   await until(host, () => window.__cn.round().phase !== 'active', 120_000, 'race end (timer)');
   report.phase03.final30 = await host.evaluate(() => window.__final30);
   check(report.phase03.final30, 'the final 30 seconds notice never showed');
-  await until(host, () => document.querySelectorAll('[data-testid=rush-row]').length > 0, 30_000, 'race results board');
+  // Decision 066: same results as the other stages: the podium ceremony plus the shared stage board (placement points).
+  await until(host, () => document.querySelectorAll('[data-testid=stage-board] tbody tr').length > 0 && !!document.querySelector('[data-testid=podium], [data-testid=ceremony-reveal]'), 30_000, 'stage results (podium + stage board)');
   const board = await host.evaluate(() => {
-    const rows = [...document.querySelectorAll('[data-testid=rush-row]')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent.trim()));
+    const rows = [...document.querySelectorAll('[data-testid=stage-board] tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent.trim()));
     const res = window.__cn.results?.() ?? null;
-    return { rows: rows.length, first: rows[0], last: rows[rows.length - 1], winner: document.querySelector('[data-testid=rush-winner]')?.textContent ?? '', heads: [...document.querySelectorAll('.rush-board th')].map((th) => th.textContent), res };
+    return { rows: rows.length, first: rows[0], last: rows[rows.length - 1], heads: [...document.querySelectorAll('[data-testid=stage-board] th')].map((th) => th.textContent), res };
   });
-  report.phase03.board = { rows: board.rows, first: board.first, last: board.last, winner: board.winner, heads: board.heads };
+  report.phase03.board = { rows: board.rows, first: board.first, last: board.last, heads: board.heads };
   const players = await host.evaluate(() => window.__cn.players().filter((p) => p.status !== 'waiting').length);
   check(board.rows === players, `results board lists ${board.rows} of ${players} drivers`);
-  check(board.winner.length > 0 && board.first?.[0] === '1', 'no winner card / first row');
-  check(['Gifts', 'Rewinds', 'Points'].every((h) => board.heads.includes(h)), `results board columns: ${board.heads}`);
+  check(board.first?.[0] === '1' && board.first?.[3] === `+${players}`, `first row should be place 1 with +${players} points: ${board.first}`);
+  check(board.last?.[3] === '+1', `last row should score +1: ${board.last}`);
+  check(['Contestant', 'Result', 'Points'].every((h) => board.heads.includes(h)), `results board columns: ${board.heads}`);
   // unfinished drivers are ranked by checkpoints, then distance (the room's order, shown as is)
   if (Array.isArray(board.res)) {
     const un = board.res.filter((r) => r.status !== 'finished');
