@@ -11,6 +11,7 @@ import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useQuality } from '../../game/quality.ts';
+import { litMaterial } from './rushKit.ts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { colorwayById, CONTESTANT_COLORWAYS, RUSH } from '@cn-trials/shared';
 import type { TrialRoom } from '../../net.ts';
@@ -196,17 +197,17 @@ export function KartFleet({ room }: { room: TrialRoom }) {
   const meshes = useMemo(() => {
     const parts = buildKartParts(low);
     const tint = (g: THREE.BufferGeometry, name: string, rough: number) => {
-      const m = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ roughness: rough, metalness: 0.05 }), MAX);
+      const m = new THREE.InstancedMesh(g, litMaterial({ roughness: rough, metalness: 0.05 }), MAX);
       m.name = name; m.frustumCulled = false; m.count = 0; m.castShadow = true;
       return m;
     };
     const body = tint(parts.body, 'RUSH_KART_BODY', 0.22);
     const accent = tint(parts.accent, 'RUSH_KART_ACCENT', 0.3);
     const detail = tint(parts.detail, 'RUSH_KART_DETAIL', 0.25);
-    const neutral = new THREE.InstancedMesh(parts.neutral, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.02 }), MAX);
+    const neutral = new THREE.InstancedMesh(parts.neutral, litMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.02 }), MAX);
     neutral.name = 'RUSH_KART_NEUTRAL'; neutral.frustumCulled = false; neutral.count = 0;
     // decision 067: donut wheels with cookie hubs (one shared wheel geometry, axis along x)
-    const wheels = new THREE.InstancedMesh(donutWheel(low), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.02 }), MAX * 4);
+    const wheels = new THREE.InstancedMesh(donutWheel(low), litMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.02 }), MAX * 4);
     wheels.name = 'RUSH_KART_WHEELS'; wheels.frustumCulled = false; wheels.count = 0;
     return { body, accent, detail, neutral, wheels };
   }, [low]);

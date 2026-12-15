@@ -2,6 +2,7 @@
 // bible: low-poly, shared materials, few draw calls, no particles). Shapes are added with a colour and a transform and
 // merged into ONE vertex-coloured mesh per material, so a whole area (or Santa's sleigh team) is one draw call.
 import * as THREE from 'three';
+import { quality } from '../../game/qualityStore.ts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
 
@@ -168,7 +169,19 @@ export class Kit {
 /** Shared materials: lit vertex colours, and glowing vertex colours (lights, bulbs, warnings). */
 // glossy candy (owner, 15 Dec 2026: "The texture can be glossy to be more of a candyland feel and not a realistic feel")
 // 7:03 PM: "Make everything more shiny, soft, and rounded": a hard-candy gloss that reflects a soft painted sky
-export const kitLit = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.2, metalness: 0.02, envMap: candyEnv(), envMapIntensity: 0.7 });
+/**
+ * A lit surface material. On the Low tier (old Intel laptops start there, owner 15 Dec 2026: "oldest intel macos
+ * laptop without any lag") it is a Lambert material: the same colours, textures and vertex colours with simple diffuse
+ * light and no glossy reflections, a fraction of the per-pixel cost of the physically based one. Medium and High keep
+ * the glossy candy look. Lambert carries every field callers read (map, color, dispose), so they need not care.
+ */
+export function litMaterial(p: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial {
+  if (quality.tier !== 'low') return new THREE.MeshStandardMaterial(p);
+  const { roughness: _r, metalness: _m, envMap: _e, envMapIntensity: _i, flatShading: _f, ...rest } = p;
+  return new THREE.MeshLambertMaterial(rest as THREE.MeshLambertMaterialParameters) as unknown as THREE.MeshStandardMaterial;
+}
+
+export const kitLit = () => litMaterial({ vertexColors: true, roughness: 0.2, metalness: 0.02, envMap: candyEnv(), envMapIntensity: 0.7 });
 
 /**
  * A tiny painted environment for the candy gloss: sky blue above, a warm pink horizon, white snow below and a few soft

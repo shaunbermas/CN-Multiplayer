@@ -12,7 +12,7 @@ import { RUSH, projectOnTrack, rng, sampleAt, type Prop } from '@cn-trials/share
 import type { TrialRoom } from '../../net.ts';
 import { rushTrack as track } from './rushClient.ts';
 import { RushDressing, giantGift } from './RushDressing.tsx';
-import { Kit, kitLit } from './rushKit.ts';
+import { Kit, kitLit, litMaterial } from './rushKit.ts';
 import { RushLive } from './RushLive.tsx';
 import { RushArt, RushMatte, RushSky, rushArtStatus, rushTexture } from './RushArt.tsx';
 import asphaltUrl from '../../../../../blender/exports/stage03/T03_Asphalt.webp?url';
@@ -159,9 +159,9 @@ function Road() {
     g.computeVertexNormals();
     // dry candy roads: a satin finish, no wet glare (owner 7:03 PM: "this is not a wet surface")
     const mats = [
-      ...TEX_URLS.map((u, k) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: [0.72, 0.62, 0.6, 0.7, 0.42][k], metalness: k === 4 ? 0.2 : 0.02, side: THREE.DoubleSide, map: rushTexture(u, `road texture ${k}`) })),
-      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, side: THREE.DoubleSide, map: detailTexture('road') }),
-      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, map: rushTexture(snowUrl, 'skirt snow'), color: '#d8e8f8' }),
+      ...TEX_URLS.map((u, k) => litMaterial({ vertexColors: true, roughness: [0.72, 0.62, 0.6, 0.7, 0.42][k], metalness: k === 4 ? 0.2 : 0.02, side: THREE.DoubleSide, map: rushTexture(u, `road texture ${k}`) })),
+      litMaterial({ vertexColors: true, roughness: 0.62, side: THREE.DoubleSide, map: detailTexture('road') }),
+      litMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, map: rushTexture(snowUrl, 'skirt snow'), color: '#d8e8f8' }),
     ];
     const m = new THREE.Mesh(g, mats);
     m.name = 'RUSH_ROAD';
@@ -303,20 +303,26 @@ function Ground() {
     const rock = rushTexture(snowUrl, 'canyon floor'); rock.repeat.set(4, 22);
     return { snow, ice, rock };
   }, [W, D]);
-  useEffect(() => () => { tex.snow.dispose(); tex.ice.dispose(); tex.rock.dispose(); }, [tex]);
+  // Low tier: diffuse-only ground (the snow fills most of the screen)
+  const mats = useMemo(() => ({
+    snow: litMaterial({ color: '#ffffff', roughness: 0.95, map: tex.snow }),
+    rock: litMaterial({ color: '#e6f0fa', roughness: 0.6, map: tex.rock }),
+    ice: litMaterial({ color: '#e6f4fb', roughness: 0.12, metalness: 0.15, map: tex.ice }),
+  }), [tex]);
+  useEffect(() => () => { tex.snow.dispose(); tex.ice.dispose(); tex.rock.dispose(); mats.snow.dispose(); mats.rock.dispose(); mats.ice.dispose(); }, [tex, mats]);
   return (
     <group name="RUSH_GROUND">
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[(b.minX + b.maxX) / 2, -0.12, (b.minZ + b.maxZ) / 2]} receiveShadow>
         <planeGeometry args={[W, D]} />
-        <meshStandardMaterial color="#ffffff" roughness={0.95} map={tex.snow} />
+        <primitive object={mats.snow} attach="material" />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, canyon.yaw]} position={[canyon.x, -0.06, canyon.z]}>
         <planeGeometry args={[40, 250]} />
-        <meshStandardMaterial color="#e6f0fa" roughness={0.6} map={tex.rock} />
+        <primitive object={mats.rock} attach="material" />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[lake.x, -0.05, lake.z]}>
         <circleGeometry args={[95, 40]} />
-        <meshStandardMaterial color="#e6f4fb" roughness={0.12} metalness={0.15} map={tex.ice} />
+        <primitive object={mats.ice} attach="material" />
       </mesh>
     </group>
   );

@@ -360,23 +360,14 @@ export function startHeartbeat(): void {
 export function setHeartbeat(bpm: number, level: number): void { heart?.set(bpm, level); }
 export function stopHeartbeat(): void { heart?.stop(); heart = null; }
 
-/** The yard at night: a low detuned drone, wind, and the odd distant creak of metal. */
+/** The yard at night: a low detuned drone and the odd distant creak of metal (no wind hiss, 15 Dec 2026). */
 export function startAmbience(): void {
   const c = ready(); if (!c || ambience || !noiseBuf) return;
   const out = c.createGain(); out.gain.value = 0.0001;
   out.gain.exponentialRampToValueAtTime(1, c.currentTime + 3);
   out.connect(buses.amb!);
-  // wind
-  const src = c.createBufferSource(); src.buffer = noiseBuf; src.loop = true; src.playbackRate.value = 0.4;
-  const wf = c.createBiquadFilter(); wf.type = 'bandpass'; wf.frequency.value = 380; wf.Q.value = 0.7;
-  const wg = c.createGain(); wg.gain.value = 0.1;
-  const wl = c.createOscillator(); wl.frequency.value = 0.07;
-  const wlg = c.createGain(); wlg.gain.value = 0.07;
-  wl.connect(wlg).connect(wg.gain);
-  const wsweep = c.createOscillator(); wsweep.frequency.value = 0.05;
-  const wsg = c.createGain(); wsg.gain.value = 180;
-  wsweep.connect(wsg).connect(wf.frequency);
-  src.connect(wf).connect(wg).connect(out);
+  // owner 15 Dec 2026 ("static ... like a waterfall sound stacking"): the looping wind noise is gone from every
+  // stage; it ran through the hall reverb into a constant hiss. The drone and the odd creak carry the night.
   // drone: A and B-flat, a semitone apart, beating slowly in the dark
   const df = c.createBiquadFilter(); df.type = 'lowpass'; df.frequency.value = 220; df.Q.value = 2;
   const dg = c.createGain(); dg.gain.value = 0.11;
@@ -399,7 +390,7 @@ export function startAmbience(): void {
     creakTimer = setTimeout(creak, 7000 + Math.random() * 9000);
   };
   let creakTimer = setTimeout(creak, 4000);
-  const all = [src, wl, wsweep, dl, ...drones];
+  const all = [dl, ...drones];
   for (const o of all) o.start();
   ambience = {
     stop: () => {

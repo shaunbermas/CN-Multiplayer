@@ -73,7 +73,9 @@ function driver(c, plan = () => ({}), opts = {}) {
     const inv = c.round.rush?.inv?.[c.id] ?? null;
     let use = false;
     if (opts.useItems && inv && inv !== d.lastInv) { d.lastInv = inv; d.heldAt = Date.now(); }
-    if (opts.useItems && inv && d.heldAt && Date.now() - d.heldAt > 800) { use = true; d.heldAt = 0; d.usedSent++; }
+    // the room ignores F while the kart is falling or rewinding (as for a real player), so while the item is still
+    // held press F again every 0.8 s instead of once (PR #54 CI: a single press landed during a rewind)
+    if (opts.useItems && inv && d.heldAt && Date.now() - d.heldAt > 800) { use = true; d.heldAt = Date.now(); d.usedSent++; }
     if (!inv) d.lastInv = null;
     d.seq++;
     const k2 = (boost ? 2 : 0) | (use ? 4 : 0);

@@ -78,6 +78,8 @@ export function RushController({ room }: { room: TrialRoom }) {
   const seq = useRef(0);
   const tpSeen = useRef<number | null>(null);
   const feedSeen = useRef(0);
+  /** A power-up this browser already used ahead of the room's answer (player-side, like Stages 01 and 02). */
+  const predicted = useRef<{ item: string; at: number } | null>(null);
   const cam = useRef({ yaw: 0, x: 0, y: 3, z: 0, init: false });
   const look = useRef(new THREE.Vector3());
 
@@ -134,11 +136,15 @@ export function RushController({ room }: { room: TrialRoom }) {
         else if (e.fx === 'wobble') { k.wobbleLeft = H.wobbleS; lk.wobble = H.wobbleS; rushSound.wobble(); }
         else { k.stunLeft = RUSH.items.pulse.stunS; lk.wobble = RUSH.items.pulse.stunS; rushSound.wobble(); }
       }
-      if (e.kind === 'use' && e.id === room.id) {
+      // the room's answer to our own F: already applied here when it was pressed (predicted), so only a use this
+      // browser did not predict (e.g. a test or a lost frame) is applied now
+      const echo = e.kind === 'use' && e.id === room.id && predicted.current?.item === e.item && performance.now() - predicted.current.at < 2500;
+      if (echo) predicted.current = null;
+      if (e.kind === 'use' && e.id === room.id && !echo) {
         if (e.item === 'turbo') { lk.k.turboLeft = RUSH.items.turbo.durationS; lk.boostFx = RUSH.items.turbo.durationS; }
         if (e.item === 'float') lk.k.floatLeft = RUSH.items.floatS;
       }
-      if (e.kind === 'use') rushSound.use(e.item, e.id === room.id);
+      if (e.kind === 'use' && !echo) rushSound.use(e.item, e.id === room.id);
       if (e.kind === 'item' && e.id === room.id) rushSound.gift();
       if (e.kind === 'shield' && e.id === room.id) rushSound.shieldPop();
       if (e.kind === 'santa' && e.id === room.id) { lk.spinFx = RUSH.santa.knockS + 0.4; rushSound.santaHit(); }
@@ -185,8 +191,17 @@ export function RushController({ room }: { room: TrialRoom }) {
       // a tap made while the kart cannot move (spun by a Pulse, countdown) waits for the next step that can use it
       if (go) boostTap.current = false;
       // F: ask the room to use the power-up held (it checks there is one; one report carries it)
-      const useItem = go && itemTap.current && !!room.round.rush?.inv?.[room.id];
-      if (go && itemTap.current && !useItem) rushSound.empty();
+      const held = room.round.rush?.inv?.[room.id] ?? null;
+      const useItem = go && itemTap.current && !!held && !(predicted.current && performance.now() - predicted.current.at < 600);
+      if (go && itemTap.current && !held) rushSound.empty();
+      // player-side (owner 15 Dec 2026, as Stages 01 and 02): the power-up starts the moment F is pressed, not a
+      // round trip later. The room still checks it (one item held, not falling) and owns what it does to others.
+      if (useItem && held && phase === 'active' && lk.fallT < 0 && lk.flipT < 0 && lk.sinkT < 0) {
+        if (held === 'turbo') { k.turboLeft = RUSH.items.turbo.durationS; lk.boostFx = RUSH.items.turbo.durationS; }
+        if (held === 'float') k.floatLeft = RUSH.items.floatS;
+        rushSound.use(held, true);
+        predicted.current = { item: held, at: performance.now() };
+      }
       itemTap.current = false;
       let flipped = false;
       if (go) {

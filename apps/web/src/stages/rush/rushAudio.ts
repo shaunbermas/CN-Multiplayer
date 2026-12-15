@@ -4,11 +4,10 @@
 // enough for a chase camera and costs nothing.
 //
 //   loops (only while you are in the race or practising)
-//     village ambience   soft wind, distant sleigh bells now and then, and one layer per area that fades with the
-//                        section you are in: market murmur and stall bells, coaster rattle, icy shimmer on the
-//                        lake, the factory's clanking machinery
+//     village ambience   distant sleigh bells now and then, and the factory's low hum in its area (owner 15 Dec 2026:
+//                        no looping noise beds, they stacked into a "waterfall" hiss; the music is in rushMusic.ts)
 //     your kart          a light two-oscillator engine whose pitch follows speed and whose filter opens with the
-//                        throttle; tyre roll on the road, a hiss on ice; a brake scrub when you brake at speed
+//                        throttle; a brake scrub when you brake at speed
 //     Santa              sleigh bells and hooves that swell while he warns and charges near you
 //   one-shots            boost, collision, rewind, Santa's warning horn and hit, gift pickup, the six power-ups,
 //                        a power-up running out, checkpoint, the final 30 seconds, your finish
@@ -186,49 +185,23 @@ let eng: (Loop & { set: (s: RushMixState) => void }) | null = null;
 /** Area layers, in section order: plaza, market, bridge, coaster, lake, pursuit, factory. */
 function startAmbience(): void {
   const core = audioCore(); if (!core || amb) return;
-  const { c, bus, noise: nb } = core;
+  const { c, bus } = core;
   const out = c.createGain(); out.gain.value = 0.0001;
   out.gain.exponentialRampToValueAtTime(0.9, c.currentTime + 2.5);
   out.connect(bus('amb'));
   const nodes: (AudioScheduledSourceNode)[] = [];
-  const src = (rate: number) => { const s = c.createBufferSource(); s.buffer = nb; s.loop = true; s.playbackRate.value = rate; nodes.push(s); return s; };
   const lfo = (hz: number, depth: number, target: AudioParam) => { const o = c.createOscillator(); o.frequency.value = hz; const g = c.createGain(); g.gain.value = depth; o.connect(g).connect(target); nodes.push(o); };
-  // soft festive wind (higher and gentler than Stage 01's night wind)
-  const wf = c.createBiquadFilter(); wf.type = 'bandpass'; wf.frequency.value = 700; wf.Q.value = 0.6;
-  const wg = c.createGain(); wg.gain.value = 0.05;
-  lfo(0.09, 0.035, wg.gain); lfo(0.05, 260, wf.frequency);
-  src(0.5).connect(wf).connect(wg).connect(out);
-  // one layer per area
+  // Owner 15 Dec 2026: "static ... like a waterfall sound stacking". Every looping noise bed is gone (the wind, the
+  // market murmur, the coaster clatter and the lake shimmer were filtered noise through the hall reverb, which
+  // stacked into a constant hiss). The music carries the race; the areas keep only tonal layers.
   const area: GainNode[] = [];
   const layer = (build: (g: GainNode) => void) => { const g = c.createGain(); g.gain.value = 0; g.connect(out); build(g); area.push(g); };
-  layer(() => {}); // plaza: wind and bells only
-  layer((g) => { // market: a warm murmur of voices
-    const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 520; f.Q.value = 1.6;
-    const mg = c.createGain(); mg.gain.value = 0.09; lfo(3.1, 0.04, mg.gain); lfo(0.23, 120, f.frequency);
-    src(0.9).connect(f).connect(mg).connect(g);
-  });
-  layer(() => {}); // bridge: open air (the wind carries it)
-  layer((g) => { // coaster: a chain-lift clatter
-    const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1500; f.Q.value = 3;
-    const cg = c.createGain(); cg.gain.value = 0; lfo(9, 0.08, cg.gain);
-    src(1).connect(f).connect(cg).connect(g);
-  });
-  layer((g) => { // frozen lake: a thin icy shimmer
-    const f = c.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 7000;
-    const ig = c.createGain(); ig.gain.value = 0.025; lfo(0.4, 0.015, ig.gain);
-    src(1.3).connect(f).connect(ig).connect(g);
-  });
-  layer(() => {}); // pursuit: Santa's own loop takes over
-  layer((g) => { // toy factory: a low machine hum and a steady clank
+  for (let i = 0; i < 6; i++) layer(() => {}); // plaza, market, bridge, coaster, lake, pursuit: bells and music only
+  layer((g) => { // toy factory: a low machine hum (no noise)
     const h = c.createOscillator(); h.type = 'sawtooth'; h.frequency.value = 55; nodes.push(h);
     const hf = c.createBiquadFilter(); hf.type = 'lowpass'; hf.frequency.value = 240;
-    const hg = c.createGain(); hg.gain.value = 0.05;
+    const hg = c.createGain(); hg.gain.value = 0.04; lfo(1.6, 0.015, hg.gain);
     h.connect(hf).connect(hg).connect(g);
-    const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2400; f.Q.value = 5;
-    const kg = c.createGain(); kg.gain.value = 0;
-    const clank = c.createOscillator(); clank.type = 'square'; clank.frequency.value = 1.6; nodes.push(clank);
-    const cg = c.createGain(); cg.gain.value = 0.05; clank.connect(cg).connect(kg.gain);
-    src(1.1).connect(f).connect(kg).connect(g);
   });
   // distant sleigh bells and a church-bell note now and then
   let alive = true;
@@ -260,14 +233,7 @@ function startEngine(): void {
   const eg = c.createGain(); eg.gain.value = 0.0;
   const g2 = c.createGain(); g2.gain.value = 0.5;
   o1.connect(ef); o2.connect(g2).connect(ef); ef.connect(eg).connect(out);
-  // tyres: road roll (low noise) and ice hiss (high noise)
-  const mk = (type: BiquadFilterType, f: number, q: number) => {
-    const s = c.createBufferSource(); s.buffer = nb; s.loop = true;
-    const bf = c.createBiquadFilter(); bf.type = type; bf.frequency.value = f; bf.Q.value = q;
-    const g = c.createGain(); g.gain.value = 0;
-    s.connect(bf).connect(g).connect(out); return { s, g };
-  };
-  const roll = mk('lowpass', 380, 0.7), hiss = mk('highpass', 5200, 0.7);
+  // no tyre-roll or ice-hiss noise loops any more (owner 15 Dec 2026: a constant "waterfall" hiss under the race)
   // Santa: bells (high noise gated at a trot) and hooves (low thumps)
   const bellsS = c.createBufferSource(); bellsS.buffer = nb; bellsS.loop = true;
   const bf = c.createBiquadFilter(); bf.type = 'bandpass'; bf.frequency.value = 7200; bf.Q.value = 2.5;
@@ -281,7 +247,7 @@ function startEngine(): void {
   const hoofL = c.createOscillator(); hoofL.type = 'square'; hoofL.frequency.value = 3.5;
   const hoofD = c.createGain(); hoofD.gain.value = 0.5; hoofL.connect(hoofD).connect(hoofG.gain);
   hoof.connect(hoofG).connect(santaG);
-  const all: AudioScheduledSourceNode[] = [o1, o2, roll.s, hiss.s, bellsS, trotL, hoof, hoofL];
+  const all: AudioScheduledSourceNode[] = [o1, o2, bellsS, trotL, hoof, hoofL];
   for (const n of all) n.start();
   out.gain.setTargetAtTime(1, c.currentTime, 0.2);
   let lastSet = { speed: -1, throttle: -1, ice: false, santa: -1, boosting: false };
@@ -296,8 +262,6 @@ function startEngine(): void {
       o1.frequency.setTargetAtTime(f, t, 0.08); o2.frequency.setTargetAtTime(f / 2, t, 0.08);
       ef.frequency.setTargetAtTime(320 + Math.max(0, s.throttle) * 900 + v * 500 + (s.boosting ? 600 : 0), t, 0.06);
       eg.gain.setTargetAtTime(on * (s.ride ? 0.012 : 0.028 + Math.max(0, s.throttle) * 0.02 + v * 0.012), t, 0.08);
-      roll.g.gain.setTargetAtTime(on * (s.ice || s.ride ? 0.01 : v * 0.07), t, 0.1);
-      hiss.g.gain.setTargetAtTime(on * (s.ice ? v * 0.05 : 0), t, 0.1);
       santaG.gain.setTargetAtTime(on * s.santa * 0.16, t, 0.15);
       trotL.frequency.setTargetAtTime(6 + s.santa * 4, t, 0.2); hoofL.frequency.setTargetAtTime(3 + s.santa * 3, t, 0.2);
     },
