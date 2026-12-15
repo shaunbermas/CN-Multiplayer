@@ -3,9 +3,25 @@
 // merged into ONE vertex-coloured mesh per material, so a whole area (or Santa's sleigh team) is one draw call.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
+
+/**
+ * Decision 067 (owner: "Lessen the edges and make everything more slightly round to have more of a candyland feel and
+ * friendly, soft"): a unit box with every edge and corner chamfered (44 triangles instead of 12, far cheaper than a
+ * true rounded box), so blocks read soft and sugary under the light.
+ */
+function softBox(c = 0.14): THREE.BufferGeometry {
+  const pts: THREE.Vector3[] = [];
+  const h = 0.5, i = 0.5 - c;
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) {
+    pts.push(new THREE.Vector3(sx * h, sy * i, sz * i), new THREE.Vector3(sx * i, sy * h, sz * i), new THREE.Vector3(sx * i, sy * i, sz * h));
+  }
+  return new ConvexGeometry(pts);
+}
 
 const BASE = {
   box: () => new THREE.BoxGeometry(1, 1, 1),
+  sbox: () => softBox(),
   cyl: () => new THREE.CylinderGeometry(1, 1, 1, 10),
   cyl6: () => new THREE.CylinderGeometry(1, 1, 1, 6),
   cone: () => new THREE.ConeGeometry(1, 1, 8),
@@ -79,13 +95,15 @@ export class Kit {
   /** Shapes so far (for tests and the performance notes). */
   count = 0;
   /** Bake contact shading into the vertex colours (lit kits; never the glowing ones). */
-  constructor(private readonly opts: { ao?: boolean } = {}) {}
+  constructor(private readonly opts: { ao?: boolean; soft?: boolean } = {}) {}
 
   /** Add a shape: position, scale, rotation (radians: yaw about Y, then pitch about X, then roll about Z). */
   add(shape: Shape | THREE.BufferGeometry, color: string, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1, ry = 0, rx = 0, rz = 0): this {
     // small balls are beads (a fraction of the triangles; at that size nobody sees the facets)
     const small = shape === 'ball' && Math.max(sx, sy, sz) < 0.35;
-    const src = typeof shape === 'string' ? base(small ? 'bead' : shape) : shape;
+    // soft kits chamfer their boxes, except paper-thin ones (signs, lines on the road) where nobody sees an edge
+    const soften = this.opts.soft && shape === 'box' && Math.min(sx, sy, sz) > 0.05;
+    const src = typeof shape === 'string' ? base(small ? 'bead' : soften ? 'sbox' : shape) : shape;
     const g = src.index ? src.toNonIndexed() : src.clone();
     if (g.attributes.uv) g.deleteAttribute('uv');
     tmpE.set(rx, ry, rz, 'YXZ');

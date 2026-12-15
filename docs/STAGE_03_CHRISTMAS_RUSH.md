@@ -389,3 +389,20 @@ gingerbread man, swinging sock, cookie wheel, falling cupcake. All in the one ca
 - Optimisation: the roadside sweets (`RUSH_CANDY`) and dressing (`RUSH_DRESSING`) are split into 80 m cells
   (`chunked` in `rushKit.ts`) so the camera culls what is out of view. Perf (SwiftShader, 30 players): high 93 calls /
   327k triangles, medium 93 / 319k, low 99 / 279k (was 80 / 464k high).
+
+## Gameplay and feel (decision 067)
+
+- **Bump flips.** A kart that is hit at 9 m/s closing speed or more flips 25% of the time (never in the first 10 s). Timeline: roll 2 s (`RUSH.flip.rollS`), respawn blink 1 s (`respawnS`), then the 5-second rewind at 3 s (`flipS`). Barrier crashes and crooked landings flip as before.
+- **Camera.** The chase camera tracks the kart's road height (not the airborne pose) and samples the road at three points between kart and camera, so it never sinks under a ramp or a raised section.
+- **Karts.** An original candy kart: sweet-shell tub, wafer side pods, cupcake engine with a cherry, wafer spoiler, sprinkles in the player's accent colour, frosting rim and drips, chocolate seat, peppermint steering wheel, candy-cane bumper, lollipop flag, holly and gumdrop headlights, on glazed donut wheels with cookie hubs. Low quality drops the sprinkles and half the drips.
+- **Thin ice.** Superseded by decision 068 below (the ice now breaks).
+- **Rounder shapes.** The scenery kit uses chamfered boxes (`sbox`) and the barriers have a rounded top. Low keeps plain boxes in the course dressing to stay inside its triangle budget.
+- **Effects** (`RushFx.tsx`, two pooled point systems, 1400 + 1600 particles, 600 + 700 on Low): candy flames and sparkles on boost and Turbo, shimmer for Float and Shield, bursts for items, Santa, shields, flips, rewinds, bumps and the finish; wheel spray by surface (slush and puddle ripples on wet road, dirt crumbs on the market, snow on the lake, pursuit and bridge, glints on ice).
+
+## Thin ice breaks (decision 068)
+
+- **Rules (room, `RUSH.thinIce`).** 3 or more karts on a marked ice patch crack it over `crackS` = 2.2 s. Full cracks break it open: every kart on it sinks (`sinkS` 0.7 s), floats frozen (`frozenS` 2 s), then thaws onto the snow beside the hole at the same distance along the course (event `thaw`; no rewind; `RUSH.rewind.protectS` protection). The hole is open water for `openS` = 6 s; a kart that drives in sinks too, a Snowglobe Float passes over. Then it freezes over (`iceFreeze`). With fewer than 3 karts for `quietS` = 4 s the cracks heal over `healS` = 6 s. Public state: `rush.ice[i]` (0..1 cracked, 2 = open water) and `rush.sunk`. Bots steer to the solid side of open water.
+- **Look (`RushIce.tsx`, 3 draw calls).** Each patch is Stage 01-style faceted ice plates (glassy blue, cold rim light) cut along jagged lines. Cracks grow out from the middle along those lines (white fracture, dark shadow, flicker while the crowd stays). On the break the plates split apart, tip and bob over dark icy water (spray, ice shards, a deep crack and a splash), and slide back together when it freezes. A sunk kart plunges, bobs up and floats inside the Stage 01 ice block (`game/ice.ts`), trembles just before the thaw, and bursts out.
+- **HUD.** "The ice is cracking!" on a cracking patch, "Open water ahead!" approaching a broken one, "Through the ice!" with a thaw countdown while frozen; the feed shows "<name> fell through the ice".
+- **Test hooks.** `window.__cnCrack` (0..1 cracked, 2 = broken) and `window.__cnSunk` (player ids drawn frozen) for review shots.
+

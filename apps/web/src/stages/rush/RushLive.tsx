@@ -13,6 +13,8 @@ import { RUSH, obstacleAt, rng, sampleAt, type Obstacle } from '@cn-trials/share
 import { CANDY, cupcake, gingerbread, reindeer } from './RushArt.tsx';
 import type { TrialRoom } from '../../net.ts';
 import { rushSound } from './rushAudio.ts';
+import { RushFx } from './RushFx.tsx';
+import { RushIce } from './RushIce.tsx';
 import { Kit, candyPost, kitGlow, kitLit } from './rushKit.ts';
 import { kartPoses, localKart, rushObstacles, rushRaceT, rushTrack as track } from './rushClient.ts';
 
@@ -28,7 +30,7 @@ const OBSTACLE_LOOK: Record<string, 'reindeerCart' | 'stocking' | 'reindeer' | '
 
 /** The alternative looks, in the obstacle's local frame, with the moving part where the original had it. */
 function lookModel(o: Obstacle, look: string, lit: THREE.Material): { add: THREE.Object3D[]; part?: THREE.Object3D } | null {
-  const k = new Kit();
+  const k = new Kit({ soft: true });
   const r = rng(o.id.length * 97 + o.id.charCodeAt(o.id.length - 1));
   switch (look) {
     case 'reindeerCart': {
@@ -42,7 +44,7 @@ function lookModel(o: Obstacle, look: string, lit: THREE.Material): { add: THREE
     }
     case 'stocking': {
       // a jack-in-the-box with a giant stocking springing out
-      const box = new Kit();
+      const box = new Kit({ soft: true });
       box.add('box', '#2f9e44', 0, 0.45, 0, 1.4, 0.9, 1.4); box.add('box', '#ffd43b', 0, 0.45, 0, 1.45, 0.2, 1.45);
       for (let i = 0; i < 5; i++) k.add('ring', '#c0c4ca', 0, 0.3 + i * 0.16, 0, 0.32, 0.32, 0.32, 0, Math.PI / 2);
       k.add('box', '#e8364a', 0, 1.55, 0, 0.55, 0.9, 0.36); k.add('box', '#e8364a', 0.22, 1.05, 0, 0.95, 0.4, 0.38);
@@ -58,7 +60,7 @@ function lookModel(o: Obstacle, look: string, lit: THREE.Material): { add: THREE
     case 'gingerbread': {
       gingerbread(k, 0, 0, 1.15, Math.PI);
       const part = k.build('gingerbread', lit);
-      const g = new Kit(); g.add('cyl', '#ff3b3b', 0, 0.05, 0, 1.4, 0.05, 1.4);
+      const g = new Kit({ soft: true }); g.add('cyl', '#ff3b3b', 0, 0.05, 0, 1.4, 0.05, 1.4);
       const lamp = g.build('warn', new THREE.MeshBasicMaterial({ color: '#ff3b3b', transparent: true, opacity: 0.6, depthWrite: false }));
       lamp.userData.warn = true;
       return { add: [part, lamp], part };
@@ -66,7 +68,7 @@ function lookModel(o: Obstacle, look: string, lit: THREE.Material): { add: THREE
     case 'sock': {
       // a giant striped Christmas sock swinging from the gantry like the candy cane
       const L = 6.4;
-      const gantry = new Kit();
+      const gantry = new Kit({ soft: true });
       for (const sx of [-8.6, 8.6]) gantry.add('box', '#5c5f66', sx, 4, 0, 0.5, 8, 0.5);
       gantry.add('box', '#5c5f66', 0, 7.9, 0, 17.7, 0.45, 0.5);
       const pivot = new THREE.Group(); pivot.position.y = 7.6;
@@ -79,7 +81,7 @@ function lookModel(o: Obstacle, look: string, lit: THREE.Material): { add: THREE
     }
     case 'cookie': {
       // a giant cookie wheel on a chocolate post, a striped candy arm with a lollipop at the tip
-      const hub = new Kit();
+      const hub = new Kit({ soft: true });
       hub.add('cyl', '#5b3420', 0, 0.6, 0, 1.0, 1.2, 1.0);
       k.add('cyl', '#d9a066', 0, 1.0, 0, 1.4, 0.35, 1.4);
       for (let i = 0; i < 12; i++) { const a = r() * 6.28, d = r() * 1.1; k.add('ball', '#4a2a17', Math.cos(a) * d, 1.2, Math.sin(a) * d, 0.12, 0.08, 0.12); }
@@ -102,7 +104,7 @@ function lookModel(o: Obstacle, look: string, lit: THREE.Material): { add: THREE
 /** Build one obstacle's model (local frame: origin at its base, facing down the course = -Z, right = +X). */
 function obstacleModel(o: Obstacle): { root: THREE.Group; part: THREE.Object3D; mat: THREE.Material[] } {
   const lit = kitLit(), glow = kitGlow();
-  const k = new Kit(), g = new Kit();
+  const k = new Kit({ soft: true }), g = new Kit({ soft: true });
   const root = new THREE.Group();
   root.name = `RUSH_OB_${o.id}`;
   let part: THREE.Object3D = root;
@@ -117,14 +119,14 @@ function obstacleModel(o: Obstacle): { root: THREE.Group; part: THREE.Object3D; 
       if (o.kind === 'peppermint') {
         candyPost(k, 0, 0, 0, 1.4, 0.55);
         add(k.build('hub', lit), root);
-        const arm = new Kit();
+        const arm = new Kit({ soft: true });
         for (let i = -8; i < 8; i++) arm.add('box', i % 2 ? '#e8364a' : '#fff8f0', (i + 0.5) * 0.55, 0.95, 0, 0.55, 0.45, 0.45);
         for (const sx of [-4.4, 4.4]) { arm.add('cyl', '#fff8f0', sx, 0.95, 0, 0.75, 0.3, 0.75, 0, Math.PI / 2); arm.add('cyl', '#e8364a', sx, 0.95, 0, 0.5, 0.34, 0.5, 0, Math.PI / 2); }
         part = add(arm.build('arm', lit), root);
       } else {
         k.add('cyl6', '#4a4f57', 0, 0.6, 0, 1.0, 1.2, 1.0);
         add(k.build('hub', lit), root);
-        const arm = new Kit();
+        const arm = new Kit({ soft: true });
         arm.add('cyl', '#c9a227', 0, 1.0, 0, 1.15, 0.35, 1.15);
         for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; arm.add('box', '#c9a227', Math.cos(a) * 1.25, 1.0, Math.sin(a) * 1.25, 0.35, 0.35, 0.35, -a); }
         arm.add('box', '#d6336c', 2.3, 1.0, 0, 2.6, 0.5, 0.6);
@@ -145,7 +147,7 @@ function obstacleModel(o: Obstacle): { root: THREE.Group; part: THREE.Object3D; 
     case 'cane': {
       // a giant candy cane hanging from a gantry, swinging across the road
       const L = 6.4;
-      const gantry = new Kit();
+      const gantry = new Kit({ soft: true });
       for (const sx of [-8.6, 8.6]) gantry.add('box', '#5c5f66', sx, 4, 0, 0.5, 8, 0.5);
       gantry.add('box', '#5c5f66', 0, 7.9, 0, 17.7, 0.45, 0.5);
       add(gantry.build('gantry', lit), root);
@@ -161,7 +163,7 @@ function obstacleModel(o: Obstacle): { root: THREE.Group; part: THREE.Object3D; 
       // a jack-in-the-box: the box stays, the elf springs out (green tunic, pointed hat, rosy face)
       k.add('box', '#d6336c', 0, 0.45, 0, 1.4, 0.9, 1.4); k.add('box', '#ffd43b', 0, 0.45, 0, 1.45, 0.2, 1.45); k.add('box', '#ffd43b', 0, 0.92, 0.0, 1.45, 0.06, 0.22);
       add(k.build('box', lit), root);
-      const elf = new Kit();
+      const elf = new Kit({ soft: true });
       for (let i = 0; i < 5; i++) elf.add('ring', '#c0c4ca', 0, 0.3 + i * 0.16, 0, 0.32, 0.32, 0.32, 0, Math.PI / 2);
       elf.add('cyl', '#2f9e44', 0, 1.3, 0, 0.36, 0.6, 0.36); elf.add('ball', '#f4c7a1', 0, 1.82, 0, 0.3, 0.3, 0.3);
       elf.add('cone', '#2f9e44', 0, 2.3, 0, 0.3, 0.7, 0.3); elf.add('ball', '#fff8f0', 0, 2.67, 0, 0.09, 0.09, 0.09);
@@ -313,7 +315,7 @@ function Conveyors() {
  *  glow mesh: the sleigh with Santa, his waving arm, and the reindeer team (bobs at a gallop on its own). */
 function buildSanta(): THREE.Group {
   const lit = kitLit(), glow = kitGlow();
-  const k = new Kit(), gl = new Kit(), arm = new Kit(), deer = new Kit();
+  const k = new Kit({ soft: true }), gl = new Kit({ soft: true }), arm = new Kit({ soft: true }), deer = new Kit({ soft: true });
   // sleigh (front = -Z): a deep red body with a raised back, gold trim and swirls, curled gold runners
   k.add('box', '#b3202a', 0, 0.9, 0.3, 1.9, 0.9, 2.6); k.add('box', '#951a22', 0, 1.5, 1.3, 1.95, 1.0, 0.6);
   k.add('box', '#ffd43b', 0, 1.38, 0.3, 1.98, 0.1, 2.68); k.add('box', '#ffd43b', 0, 2.02, 1.3, 2.0, 0.1, 0.66);
@@ -445,29 +447,12 @@ function Santa({ room }: { room: TrialRoom }) {
   </>;
 }
 
-/** A tapered flat streak (2.2 m at length 1) striped red and white, its wide end at the origin, trailing to +Z. */
-function peppermintStreak(): THREE.BufferGeometry {
-  const pos: number[] = [], col: number[] = [];
-  const n = 6, L = 2.2;
-  const red = new THREE.Color('#ff3355'), white = new THREE.Color('#ffffff');
-  for (let i = 0; i < n; i++) {
-    const z0 = (i / n) * L, z1 = ((i + 1) / n) * L, w0 = 0.16 * (1 - i / n), w1 = 0.16 * (1 - (i + 1) / n);
-    const c = i % 2 ? white : red, fade0 = 1 - i / n, fade1 = 1 - (i + 1) / n;
-    const quad = [[-w0, z0, fade0], [w0, z0, fade0], [w1, z1, fade1], [-w0, z0, fade0], [w1, z1, fade1], [-w1, z1, fade1]];
-    for (const [x, z, f] of quad) { pos.push(x, 0, z); col.push(c.r * f, c.g * f, c.b * f); }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  return g;
-}
-
 /** Gift boxes, decoys, Frost Trail patches, Bubble Shields, Turbo trails, Float globes and Pulse rings (instanced). */
 function PowerUps({ room }: { room: TrialRoom }) {
   const sets = useMemo(() => {
-    const box = new Kit().add('box', '#ffffff', 0, 0, 0, 1.1, 1.1, 1.1).geometry();
-    const ribbon = new Kit().add('box', '#ffd43b', 0, 0, 0, 0.24, 1.14, 1.14).add('box', '#ffd43b', 0, 0, 0, 1.14, 1.14, 0.24).add('ring', '#ffd43b', -0.15, 0.62, 0, 0.22, 0.22, 0.22, 0.6).add('ring', '#ffd43b', 0.15, 0.62, 0, 0.22, 0.22, 0.22, -0.6).geometry();
-    const decoy = new Kit();
+    const box = new Kit({ soft: true }).add('box', '#ffffff', 0, 0, 0, 1.1, 1.1, 1.1).geometry();
+    const ribbon = new Kit({ soft: true }).add('box', '#ffd43b', 0, 0, 0, 0.24, 1.14, 1.14).add('box', '#ffd43b', 0, 0, 0, 1.14, 1.14, 0.24).add('ring', '#ffd43b', -0.15, 0.62, 0, 0.22, 0.22, 0.22, 0.6).add('ring', '#ffd43b', 0.15, 0.62, 0, 0.22, 0.22, 0.22, -0.6).geometry();
+    const decoy = new Kit({ soft: true });
     // a gingerbread kart with a gingerbread driver (white icing)
     decoy.add('box', '#b5713b', 0, 0.45, 0, 1.4, 0.5, 2.1); decoy.add('box', '#fff8f0', 0, 0.72, 0, 1.42, 0.06, 2.12);
     for (const [x, z] of [[-0.75, -0.7], [0.75, -0.7], [-0.75, 0.7], [0.75, 0.7]]) decoy.add('cyl', '#5c3a1e', x, 0.3, z, 0.3, 0.2, 0.3, 0, 0, Math.PI / 2);
@@ -479,11 +464,7 @@ function PowerUps({ room }: { room: TrialRoom }) {
       ribbons: mk(ribbon, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), RUSH.items.maxBoxes, 'RUSH_GIFT_RIBBONS'),
       // Gingerbread Decoy: a brief, see-through gingerbread double of a kart (owner brief: translucent duplicate)
       decoys: mk(decoy.geometry(), Object.assign(kitLit(), { transparent: true, opacity: 0.62, depthWrite: false }), 32, 'RUSH_DECOYS'),
-      // Peppermint Turbo: two short red-and-white streaks from the rear wheels (additive, no particles)
-      trails: mk(peppermintStreak(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false }), 64, 'RUSH_TURBO_TRAILS'),
       // Snowglobe Float: a faint glowing globe round the kart and a soft glow on the road under it
-      // impact feedback: a short burst of eight gold and white stars (Santa's hit, a popped shield)
-      bursts: mk(new Kit().add('gem', '#ffffff', 0, 0, 0, 0.22, 0.32, 0.22).geometry(), new THREE.MeshBasicMaterial({ color: '#ffe066', toneMapped: false }), 48, 'RUSH_IMPACT_BURSTS'),
       globes: mk(new THREE.SphereGeometry(1.9, 16, 12), new THREE.MeshBasicMaterial({ color: '#a5d8ff', transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }), 32, 'RUSH_FLOAT_GLOBES'),
       glows: mk(new THREE.CircleGeometry(1.6, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#74c0fc', transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }), 32, 'RUSH_FLOAT_GLOWS'),
       frost: mk(new THREE.CircleGeometry(RUSH.items.frost.patchR, 14).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#d0ebff', roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.8, depthWrite: false }), 320, 'RUSH_FROST'),
@@ -493,7 +474,6 @@ function PowerUps({ room }: { room: TrialRoom }) {
   }, []);
   useEffect(() => () => { for (const im of Object.values(sets)) { im.geometry.dispose(); (im.material as THREE.Material).dispose(); } }, [sets]);
   const pulses = useRef<{ x: number; y: number; z: number; t: number }[]>([]);
-  const bursts = useRef<{ x: number; y: number; z: number; t: number }[]>([]);
   const feedSeen = useRef(0);
   const tmp = useMemo(() => ({ m: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(), v: new THREE.Vector3(), s: new THREE.Vector3(), c: new THREE.Color() }), []);
   useFrame((st, dt) => {
@@ -536,16 +516,8 @@ function PowerUps({ room }: { room: TrialRoom }) {
     for (const [id, pose] of kartPoses) {
       if (!pose.visible || !room.players.has(id)) continue;
       const fx = r?.fx?.[id] ?? '';
-      const turbo = fx.includes('T') || (id === room.id && localKart.boostFx > 0);
-      if (turbo && tn < 62) {
-        const len = 0.6 + Math.min(1.4, pose.speed / 14) + Math.sin(t * 30 + tn) * 0.08;
-        e.set(pose.pitch, pose.yaw, pose.roll, 'YXZ'); q.setFromEuler(e);
-        for (const side of [-0.55, 0.55]) {
-          v.set(side, 0.32, 1.25).applyQuaternion(q).add(s.set(pose.x, pose.y, pose.z));
-          m.compose(v, q, s.set(1, 1, len));
-          sets.trails.setMatrixAt(tn++, m);
-        }
-      }
+      // decision 067: boost and Turbo flames are particles now (RushFx.tsx); count the karts boosting for tests
+      if (fx.includes('T') || (id === room.id && localKart.boostFx > 0)) tn += 2;
       if (fx.includes('F') && gn < 32) {
         const k = 1 + Math.sin(t * 4 + gn) * 0.05;
         m.compose(v.set(pose.x, pose.y + 0.8, pose.z), q.identity(), s.set(k, k, k)); sets.globes.setMatrixAt(gn, m);
@@ -554,7 +526,6 @@ function PowerUps({ room }: { room: TrialRoom }) {
         gn++;
       }
     }
-    sets.trails.count = tn; sets.trails.instanceMatrix.needsUpdate = true;
     sets.globes.count = sets.glows.count = gn; sets.globes.instanceMatrix.needsUpdate = sets.glows.instanceMatrix.needsUpdate = true;
     rushLive.trails = tn / 2; rushLive.globes = gn;
     // Jingle Bell Pulse: a golden ring that grows to the pulse radius
@@ -562,16 +533,7 @@ function PowerUps({ room }: { room: TrialRoom }) {
       if (ev.n <= feedSeen.current) continue;
       feedSeen.current = ev.n;
       if (ev.kind === 'use' && ev.item === 'pulse') { const pose = kartPoses.get(ev.id); if (pose) pulses.current.push({ x: pose.x, y: pose.y + 0.5, z: pose.z, t: 0 }); }
-      if (ev.kind === 'santa' || ev.kind === 'shield') { const pose = kartPoses.get(ev.id); if (pose) bursts.current.push({ x: pose.x, y: pose.y + 1.1, z: pose.z, t: 0 }); }
     }
-    bursts.current = bursts.current.filter((b) => (b.t += dt) < 0.6).slice(-6);
-    let bn = 0;
-    for (const b of bursts.current) for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2, rr = 0.4 + b.t * 6, k = 1 - b.t / 0.6;
-      m.compose(v.set(b.x + Math.cos(a) * rr, b.y + Math.sin(b.t * 5) * 0.8 + (i % 2) * 0.3, b.z + Math.sin(a) * rr), q.setFromEuler(e.set(t * 6, a, 0)), s.set(k, k, k));
-      sets.bursts.setMatrixAt(bn++, m);
-    }
-    sets.bursts.count = bn; sets.bursts.instanceMatrix.needsUpdate = true;
     // two rings a beat apart, like a sound wave from the bell
     pulses.current = pulses.current.filter((p) => (p.t += dt) < 0.75).slice(-4);
     let rn = 0;
@@ -606,6 +568,8 @@ export function RushLive({ room }: { room: TrialRoom }) {
       <Conveyors />
       <Santa room={room} />
       <PowerUps room={room} />
+      <RushFx room={room} />
+      <RushIce room={room} />
     </group>
   );
 }

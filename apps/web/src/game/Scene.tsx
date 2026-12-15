@@ -21,8 +21,10 @@ import { scheduleFor, signalView } from './roundClock.ts';
 import { RushController, kartCanMove, rushHud } from '../stages/rush/RushController.tsx';
 import { kartPoses, localKart } from '../stages/rush/rushClient.ts';
 import { rushLive } from '../stages/rush/RushLive.tsx';
+import { rushFx } from '../stages/rush/RushFx.tsx';
+import { rushIce } from '../stages/rush/RushIce.tsx';
 import { dressingStats } from '../stages/rush/RushDressing.tsx';
-import { KartFleet, driveKartContestant, forgetKart, fleetStatus, fleetFrame } from '../stages/rush/KartFleet.tsx';
+import { KartFleet, driveKartContestant, forgetKart, fleetStatus, fleetFrame, kartIce } from '../stages/rush/KartFleet.tsx';
 
 /** The room is racing karts (Stage 03 · Christmas Rush, decision 060). */
 export function isRush(room: TrialRoom): boolean { return activeStage(room).def.rules === 'kart_race'; }
@@ -116,10 +118,14 @@ function Contestant({ id, room, local, predictor }: { id: string; room: TrialRoo
     if (isRush(room)) {
       if (marker.current) marker.current.visible = false;
       lodDist.set(id, driveKartContestant({ id, room, local, group: g, inst, dt: Math.min(dt, 0.1), camera, colorway: p.colorway }));
-      ice.update(dt, false, Infinity);
+      // thin ice: the Stage 01 ice block, stretched round the kart and its driver
+      const ki = kartIce(id);
+      ice.root.scale.set(1.75, 0.8, 2.3); ice.root.position.y = -0.15;
+      ice.update(dt, ki.frozen, ki.left);
       return;
     }
     if (inst && inst.root.position.y !== 0) inst.root.position.set(0, 0, 0); // back from a kart stage
+    if (ice.root.scale.x !== 1) { ice.root.scale.set(1, 1, 1); ice.root.position.y = 0; }
     if (g.rotation.x !== 0 || g.rotation.z !== 0) { g.rotation.x = 0; g.rotation.z = 0; g.position.y = 0; }
     const hunter = !!room.round.hunt?.hunters.includes(id);
     if (marker.current) marker.current.visible = hunter && room.round.phase !== 'lobby' && p.status !== 'captured';
@@ -769,7 +775,7 @@ export function Scene({ room, onStageError }: { room: TrialRoom; onStageError: (
       contestants: () => (window as unknown as { __cnContestants?: () => unknown }).__cnContestants?.() ?? null,
       // In Christmas Rush the local kart is the player; elsewhere the walking predictor.
       self: () => (stage.def.rules === 'kart_race' ? { x: localKart.k.x, z: localKart.k.z, h: localKart.k.h, vx: localKart.k.vx, vz: localKart.k.vz, s: localKart.s, lat: localKart.lat } : predictor.current?.state),
-      rush: () => (stage.def.rules === 'kart_race' ? { hud: { ...rushHud }, fleet: { ...fleetStatus, frame: fleetFrame(), poses: [...kartPoses].map(([id, p]) => ({ id, frame: p.frame, visible: p.visible, x: p.x, z: p.z })) }, kart: { ...localKart.k }, s: localKart.s, falling: localKart.fallT > 0, pub: room.round.rush ? JSON.parse(JSON.stringify(room.round.rush)) : null, live: { ...rushLive }, dressing: { ...dressingStats } } : null),
+      rush: () => (stage.def.rules === 'kart_race' ? { hud: { ...rushHud }, fleet: { ...fleetStatus, frame: fleetFrame(), poses: [...kartPoses].map(([id, p]) => ({ id, frame: p.frame, visible: p.visible, x: p.x, z: p.z })) }, kart: { ...localKart.k }, s: localKart.s, falling: localKart.fallT > 0, pub: room.round.rush ? JSON.parse(JSON.stringify(room.round.rush)) : null, live: { ...rushLive }, fx: { ...rushFx }, ice: { ...rushIce, levels: [...rushIce.levels] }, dressing: { ...dressingStats } } : null),
       round: () => ({ ...room.round }),
       results: () => room.results,
       resultsMeta: () => room.resultsMeta,
