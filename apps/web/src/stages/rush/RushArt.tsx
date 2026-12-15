@@ -310,14 +310,18 @@ export function RushMatte() {
             if (c.a < 0.02) discard;
             vec3 col = c.rgb * mix(vec3(0.95, 0.95, 1.0), vec3(0.3, 0.32, 0.55), uNight); // afternoon light, then a bright moonlit night
             col = mix(col, uTint, uMix * (1.0 - 0.4 * uNight));
-            col += texture2D(lights, vUv).rgb * (0.25 + 1.3 * uNight);
+            // owner 15 Dec 2026 ("looks too much of a cutout"): the upper part of the painting is farther and higher,
+            // so it takes a little more of the air colour (aerial perspective), and the night lights are crisper and
+            // less blown out than before (they glowed into big blobs under the bloom)
+            col = mix(col, uTint, smoothstep(0.25, 0.85, vUv.y) * 0.18 * (1.0 - 0.5 * uNight));
+            col += texture2D(lights, vUv).rgb * (0.18 + 0.95 * uNight);
             gl_FragColor = vec4(col, c.a);
             #include <colorspace_fragment>
           }`,
       });
       const radius = radii[id];
       const curtain = id === 'MP05_Candyland';
-      const mesh = new THREE.Mesh(curtain ? hullCurtain(cx, cz, 70, L.height, L.bottom, 8192, 9.5) : cylinder(radius, L.height, L.bottom, L.repeat), mat);
+      const mesh = new THREE.Mesh(curtain ? hullCurtain(cx, cz, 95, L.height, L.bottom, 8192, 9.5) : cylinder(radius, L.height, L.bottom, L.repeat), mat);
       if (!curtain) mesh.position.set(cx, 0, cz);
       mesh.name = id;
       mesh.renderOrder = -9 + order++;
@@ -327,15 +331,17 @@ export function RushMatte() {
     rushArtStatus.matte = 2;
     // decision 066: the same painting in the infield, facing out; it writes depth so roadside props across the loop
     // are hidden behind it like real buildings
-    const inner = innerCurtain(55, 64, -4, 8192, 9.5);
+    const inner = innerCurtain(72, 64, -4, 8192, 9.5);
     const outer = g.getObjectByName('MP05_Candyland') as THREE.Mesh | undefined;
     if (inner && outer) {
       const m = (outer.material as THREE.ShaderMaterial).clone();
-      m.transparent = false; m.depthWrite = true; m.side = THREE.DoubleSide;
+      // blended like the outer one (its soft misty top edge needs alpha) but still writing depth, drawn after it
+      m.transparent = true; m.depthWrite = true; m.side = THREE.DoubleSide;
       m.uniforms.map.value = (outer.material as THREE.ShaderMaterial).uniforms.map.value;
       m.uniforms.lights.value = (outer.material as THREE.ShaderMaterial).uniforms.lights.value;
       const mesh = new THREE.Mesh(inner, m);
       mesh.name = 'MP05_Candyland_Infield';
+      mesh.renderOrder = -6;
       g.add(mesh);
     }
     return g;

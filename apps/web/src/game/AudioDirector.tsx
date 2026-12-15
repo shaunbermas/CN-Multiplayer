@@ -3,8 +3,9 @@
 import { useEffect } from 'react';
 import type { TrialRoom } from '../net.ts';
 import { signalView } from './roundClock.ts';
-import { AGAWAN_STAGE_ID, resolveStageId } from '@cn-trials/shared';
+import { AGAWAN_STAGE_ID, RUSH_STAGE_ID, resolveStageId } from '@cn-trials/shared';
 import { agawanMusicState, restartAgawanPhrase, setAgawanMood, startAgawanMusic, stopAgawanMusic } from '../stages/agawan/agawanMusic.ts';
+import { rushMusic, rushMusicState, stopRushMusic } from '../stages/rush/rushMusic.ts';
 import { audioState, bindAudioUnlock, setHeartbeat, sfx, startAmbience, startHeartbeat, startScan, stopAmbience, stopHeartbeat, stopScan, toggleMute } from './audio.ts';
 
 export function AudioDirector({ room }: { room: TrialRoom }) {
@@ -12,6 +13,7 @@ export function AudioDirector({ room }: { room: TrialRoom }) {
     bindAudioUnlock();
     (window as unknown as { __cnAudio?: () => unknown }).__cnAudio = audioState;
     (window as unknown as { __cnAgawanMusic?: () => unknown }).__cnAgawanMusic = agawanMusicState;
+    (window as unknown as { __cnRushMusic?: () => unknown }).__cnRushMusic = rushMusicState;
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.tagName === 'INPUT' || e.repeat) return;
       if (e.code === 'KeyM') toggleMute();
@@ -30,8 +32,11 @@ export function AudioDirector({ room }: { room: TrialRoom }) {
       // Christmas Rush has its own festive ambience and kart sounds (stages/rush/rushAudio.ts): no night drone there.
       // Agawan Base has its own theme (stages/agawan/agawanMusic.ts, owner 15 Dec 2026): no night drone there either.
       const agawanStage = resolveStageId(r.stage || room.stage) === AGAWAN_STAGE_ID;
-      if (r.rush || agawanStage) stopAmbience();
+      if (r.rush || r.stage === RUSH_STAGE_ID || agawanStage) stopAmbience();
       else startAmbience(); // no-op until sound is allowed and unmuted, or once running
+      // Jingle Rush music (owner 15 Dec 2026: music that matches the stage's theme): all through the stage.
+      if (r.stage === RUSH_STAGE_ID) rushMusic(r.phase === 'active' ? (room.remaining() <= 30 ? 'final' : 'race') : r.phase === 'results' ? 'results' : 'lobby');
+      else stopRushMusic();
       if (agawanStage) {
         startAgawanMusic(); // no-op until sound is allowed and unmuted, or once running
         const me = room.agawan;
@@ -121,6 +126,7 @@ export function AudioDirector({ room }: { room: TrialRoom }) {
       stopHeartbeat();
       stopAmbience();
       stopAgawanMusic();
+      stopRushMusic();
     };
   }, [room]);
   return null;
