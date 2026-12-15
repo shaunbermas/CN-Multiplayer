@@ -44,59 +44,59 @@
   },
   "drive": {
     "roomCorrections": 0,
-    "s0": 52.445687133392546,
-    "s": 114.33768409597496,
-    "boostLeftAtPress": 0.8666666666666661,
+    "s0": 52.8961185223593,
+    "s": 115.39787456279875,
+    "boostLeftAtPress": 0.8333333333333328,
     "boostReadyAfter": false,
-    "boostAfterS": 1.799,
-    "boostCdAtPress": 7.666666666666668,
+    "boostAfterS": 1.883,
+    "boostCdAtPress": 7.633333333333335,
     "cpHost": 0,
     "cpSeenByGuest": 0,
     "guestSeesHostAt": {
-      "x": 10.063,
-      "z": -115.215
+      "x": 10.833,
+      "z": -115.953
     },
     "hostAt": {
-      "x": 10.062573975031084,
-      "z": -115.21503861553772
+      "x": 10.832965076257898,
+      "z": -115.9525840901084
     }
   },
   "phase02": {
     "phase": "active",
     "live": {
-      "boxes": 6,
+      "boxes": 7,
       "santa": "idle",
       "santaVisible": true,
       "warnLane": "",
       "decoys": 0,
-      "frost": 0,
+      "frost": 12,
       "shields": 0,
       "trails": 0,
       "globes": 0,
       "obstacles": 15,
-      "obstaclesOut": 7
+      "obstaclesOut": 9
     },
     "dressing": {
       "shapes": 6160,
       "built": true,
       "triangles": 125520
     },
-    "boxes": 6,
+    "boxes": 7,
     "santa": {
       "st": "idle",
       "z": 0,
       "lane": 0,
       "s": 1241.3,
-      "at": -26.5
+      "at": -37.37
     },
     "inv": {
-      "b10": "decoy",
-      "b12": "decoy"
+      "b12": "shield",
+      "b18": "decoy"
     }
   },
   "render": {
-    "calls": 76,
-    "triangles": 378614,
+    "calls": 74,
+    "triangles": 458650,
     "programs": 66,
     "textures": 55,
     "geometries": 70,
@@ -104,7 +104,7 @@
     "warmup": {
       "key": "STAGE_03_CHRISTMAS_RUSH:medium:30",
       "programs": 66,
-      "ms": 465
+      "ms": 540
     }
   },
   "phase03": {
@@ -125,9 +125,9 @@
       "rows": 30,
       "first": [
         "1",
-        "Emberbot",
-        "1:25.80",
-        "5",
+        "Marblebot",
+        "1:24.80",
+        "4",
         "0",
         "+30"
       ],
@@ -139,7 +139,7 @@
         "0",
         "+1"
       ],
-      "winner": "Race winnerEmberFinished in 1:25.801st",
+      "winner": "Race winnerMarbleFinished in 1:24.801st",
       "heads": [
         "",
         "Driver",
@@ -149,7 +149,7 @@
         "Points"
       ]
     },
-    "unfinished": 25
+    "unfinished": 26
   },
   "pageErrors": [],
   "errors": []
