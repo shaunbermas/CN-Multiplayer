@@ -35,37 +35,56 @@ function shade(g: THREE.BufferGeometry, hex: string): THREE.BufferGeometry {
   return g;
 }
 
-/** The master kart (front = -Z, like the contestants). 1.5 m wide, 2.3 m long, 0.75 m to the top of the wheel. */
+function cyl(rt: number, rb: number, h: number, seg: number, x: number, y: number, z: number, axis: 'x' | 'y' | 'z' = 'y', sx = 1, sz = 1): THREE.BufferGeometry {
+  const g = new THREE.CylinderGeometry(rt, rb, h, seg);
+  if (sx !== 1 || sz !== 1) g.scale(sx, 1, sz);
+  if (axis === 'x') g.rotateZ(Math.PI / 2); else if (axis === 'z') g.rotateX(Math.PI / 2);
+  return g.translate(x, y, z);
+}
+
+/**
+ * The master kart (front = -Z, like the contestants). 1.5 m wide, 2.3 m long, 0.75 m to the top of the wheel.
+ * Phase 03 polish: a rounded nose and bumper, a sloped cowl in front of the driver, rounded side pods clear of the
+ * wheels, fenders over the front wheels, a spoiler with end plates and a rounded engine cover; still one shared
+ * geometry for all 30 karts and the same five colour parts (owner brief: no independent vehicle models).
+ */
 export function buildKartParts(): Record<Part, THREE.BufferGeometry> {
   const nonIndexed = (gs: THREE.BufferGeometry[]) => mergeGeometries(gs.map((g) => (g.index ? g.toNonIndexed() : g)))!;
   const body = nonIndexed([
-    box(1.06, 0.26, 1.9, 0, 0.3, 0.05),            // tub
-    box(0.8, 0.2, 0.62, 0, 0.36, -0.95, 0.18),     // nose cone
-    box(0.9, 0.34, 0.45, 0, 0.5, 0.92),            // engine cover behind the seat
+    box(1.0, 0.28, 1.7, 0, 0.32, 0.1),               // tub
+    box(0.86, 0.22, 0.5, 0, 0.36, -0.95, 0.16),      // nose, sloping down to the bumper
+    cyl(0.22, 0.22, 0.86, 12, 0, 0.3, -1.18, 'x', 1, 1), // rounded nose tip
+    box(0.78, 0.2, 0.36, 0, 0.53, -0.42, -0.35),     // cowl / dashboard in front of the driver
+    cyl(0.26, 0.26, 0.9, 12, 0, 0.5, 0.92, 'x', 1, 1.15), // rounded engine cover behind the seat
   ]);
   const accent = nonIndexed([
-    box(1.42, 0.14, 0.24, 0, 0.24, -1.2),          // front bumper
-    box(0.28, 0.22, 1.05, 0.66, 0.3, 0.12),        // side pods
-    box(0.28, 0.22, 1.05, -0.66, 0.3, 0.12),
-    box(1.3, 0.08, 0.32, 0, 0.72, 1.22),           // rear spoiler wing (low, so the driver reads from the chase camera)
-    box(0.08, 0.2, 0.14, 0.45, 0.6, 1.2), box(0.08, 0.2, 0.14, -0.45, 0.6, 1.2),
+    cyl(0.1, 0.1, 1.44, 10, 0, 0.22, -1.36, 'x'),    // front bumper (round tube)
+    cyl(0.14, 0.14, 0.9, 10, 0.66, 0.3, 0.06, 'z', 1.1, 1), // rounded side pods (clear of the wheels)
+    cyl(0.14, 0.14, 0.9, 10, -0.66, 0.3, 0.06, 'z', 1.1, 1),
+    box(0.3, 0.05, 0.62, 0.68, 0.62, -0.78, 0.25),   // fenders over the front wheels
+    box(0.3, 0.05, 0.62, -0.68, 0.62, -0.78, 0.25),
+    box(1.36, 0.07, 0.34, 0, 0.78, 1.24),            // rear spoiler wing (low, so the driver reads from the chase camera)
+    box(0.06, 0.3, 0.4, 0.68, 0.7, 1.24), box(0.06, 0.3, 0.4, -0.68, 0.7, 1.24), // end plates
   ]);
   const detail = nonIndexed([
-    box(0.36, 0.02, 0.5, 0, 0.47, -0.92, 0.18),    // nose stripe
-    box(0.5, 0.26, 0.04, 0, 0.42, -1.33),          // number plate
-    box(0.62, 0.05, 0.05, 0, 0.82, 0.55),          // seat piping
+    box(0.3, 0.02, 0.52, 0, 0.475, -0.94, 0.16),     // nose stripe
+    box(0.46, 0.24, 0.04, 0, 0.4, -1.42),            // number plate
+    box(0.62, 0.05, 0.05, 0, 0.82, 0.55),            // seat piping
+    box(0.04, 0.06, 0.8, 0.8, 0.34, 0.06), box(0.04, 0.06, 0.8, -0.8, 0.34, 0.06), // pod stripes
+    box(1.38, 0.03, 0.06, 0, 0.82, 1.08),            // spoiler lip
   ]);
-  const wheel = new THREE.CylinderGeometry(0.06, 0.06, 0.6, 8).rotateX(Math.PI / 2).translate(0, 0.66, -0.55);
   const neutral = nonIndexed([
-    shade(box(0.62, 0.12, 0.6, 0, 0.42, 0.28), '#2a2b30'),                   // seat base
-    shade(box(0.62, 0.55, 0.12, 0, 0.66, 0.6, -0.2), '#2a2b30'),             // seat back
-    shade(new THREE.CylinderGeometry(0.035, 0.035, 0.5, 6).rotateX(-0.95).translate(0, 0.58, -0.36), '#9aa0a8'), // column
-    shade(new THREE.TorusGeometry(0.17, 0.03, 6, 14).rotateX(-0.6).translate(0, 0.74, -0.52), '#1e1f22'), // wheel rim
-    shade(wheel, '#1e1f22'),
+    shade(box(1.12, 0.06, 2.0, 0, 0.17, 0.05), '#24252a'),                   // floor pan
+    shade(box(0.62, 0.12, 0.6, 0, 0.44, 0.28), '#2a2b30'),                   // seat base
+    shade(box(0.62, 0.55, 0.12, 0, 0.68, 0.6, -0.2), '#2a2b30'),             // seat back
+    shade(new THREE.CylinderGeometry(0.035, 0.035, 0.5, 6).rotateX(-0.95).translate(0, 0.6, -0.36), '#9aa0a8'), // column
+    shade(new THREE.TorusGeometry(0.17, 0.03, 6, 14).rotateX(-0.6).translate(0, 0.76, -0.52), '#1e1f22'), // wheel rim
     shade(box(1.4, 0.06, 0.08, 0, 0.26, -0.78), '#7d838b'),                  // front axle
     shade(box(1.5, 0.06, 0.08, 0, 0.3, 0.86), '#7d838b'),                    // rear axle
-    shade(new THREE.CylinderGeometry(0.07, 0.09, 0.3, 8).rotateX(Math.PI / 2).translate(0.22, 0.5, 1.22), '#8e949b'), // exhausts
-    shade(new THREE.CylinderGeometry(0.07, 0.09, 0.3, 8).rotateX(Math.PI / 2).translate(-0.22, 0.5, 1.22), '#8e949b'),
+    shade(cyl(0.07, 0.09, 0.3, 8, 0.22, 0.5, 1.34, 'z'), '#8e949b'),         // exhausts
+    shade(cyl(0.07, 0.09, 0.3, 8, -0.22, 0.5, 1.34, 'z'), '#8e949b'),
+    shade(cyl(0.07, 0.07, 0.04, 10, 0.3, 0.34, -1.31, 'z'), '#fff3bf'),     // headlights
+    shade(cyl(0.07, 0.07, 0.04, 10, -0.3, 0.34, -1.31, 'z'), '#fff3bf'),
   ]);
   return { body, accent, detail, neutral };
 }
@@ -99,8 +118,11 @@ export function KartFleet({ room }: { room: TrialRoom }) {
     const detail = tint(parts.detail, 'RUSH_KART_DETAIL', 0.4);
     const neutral = new THREE.InstancedMesh(parts.neutral, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.3 }), MAX);
     neutral.name = 'RUSH_KART_NEUTRAL'; neutral.frustumCulled = false; neutral.count = 0;
-    const wg = new THREE.CylinderGeometry(1, 1, 1, 14).rotateZ(Math.PI / 2);
-    const wheels = new THREE.InstancedMesh(wg, new THREE.MeshStandardMaterial({ color: '#202126', roughness: 0.9 }), MAX * 4);
+    // chunky tyres with a bright hub (one shared wheel: a dark tread and side walls, a silver hub cap each side)
+    const tyre = shade(new THREE.CylinderGeometry(1, 1, 1, 16).toNonIndexed(), '#202126');
+    const hubs = [0.52, -0.52].map((y) => shade(new THREE.CylinderGeometry(0.5, 0.55, 0.06, 12).translate(0, y, 0).toNonIndexed(), '#c9ccd1'));
+    const wg = mergeGeometries([tyre, ...hubs])!.rotateZ(Math.PI / 2);
+    const wheels = new THREE.InstancedMesh(wg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.1 }), MAX * 4);
     wheels.name = 'RUSH_KART_WHEELS'; wheels.frustumCulled = false; wheels.count = 0;
     return { body, accent, detail, neutral, wheels };
   }, []);
@@ -144,7 +166,9 @@ export function KartFleet({ room }: { room: TrialRoom }) {
 }
 
 /** Per-kart presentation state kept between frames (heading smoothing, falls, wobbles). */
-const live = new Map<string, { yaw: number; fallAt: number; wobbleUntil: number; spin: number; steer: number; lastX: number; lastZ: number; feedN: number }>();
+const live = new Map<string, { yaw: number; fallAt: number; wobbleUntil: number; spin: number; steer: number; lastX: number; lastZ: number; feedN: number; finishAt: number; rewindAt: number }>();
+/** The finish celebration: a hop with a full turn of the kart (seconds), then the driver keeps cheering a while. */
+const CELEBRATE_S = 1.1, CHEER_S = 6;
 
 /**
  * A contestant in Christmas Rush: sit them in their kart and work out the kart's pose. Called from the contestant's
@@ -156,13 +180,15 @@ export function driveKartContestant(args: {
   const { id, room, local, group: g, inst, dt, camera } = args;
   const p = room.players.get(id)!;
   let st = live.get(id);
-  if (!st) { st = { yaw: p.yaw, fallAt: -1, wobbleUntil: 0, spin: 0, steer: 0, lastX: p.x, lastZ: p.z, feedN: 0 }; live.set(id, st); }
+  if (!st) { st = { yaw: p.yaw, fallAt: -1, wobbleUntil: 0, spin: 0, steer: 0, lastX: p.x, lastZ: p.z, feedN: 0, finishAt: -1e9, rewindAt: -1e9 }; live.set(id, st); }
   const now = performance.now() / 1000;
   // bumps on this kart (from the room's feed): a wobble
   for (let k = room.rushFeed.length - 1; k >= 0; k--) {
     const e = room.rushFeed[k];
     if (e.n <= st.feedN) break;
     if ((e.kind === 'bump' || e.kind === 'hit') && e.id === id) st.wobbleUntil = now + 0.8;
+    if (e.kind === 'finish' && e.id === id) st.finishAt = now - Math.max(0, Date.now() - e.at) / 1000;
+    if (e.kind === 'rewind' && e.id === id) st.rewindAt = now;
   }
   if (room.rushFeed.length) st.feedN = room.rushFeed[room.rushFeed.length - 1].n;
   let x: number, z: number, yaw: number, steer: number;
@@ -188,6 +214,11 @@ export function driveKartContestant(args: {
   const knocked = !!room.round.rush?.spin?.includes(id) || (local && lk.spinFx > 0);
   if (knocked) yaw += now * 14 % (Math.PI * 2);
   const floatY = room.round.rush?.fx?.[id]?.includes('F') ? 0.75 + Math.sin(now * 5) * 0.12 : 0;
+  // finish celebration: a hop and one full turn, eased
+  const ct = now - st.finishAt;
+  const celebrating = ct >= 0 && ct < CELEBRATE_S;
+  const hop = celebrating ? 4 * 0.9 * (ct / CELEBRATE_S) * (1 - ct / CELEBRATE_S) : 0;
+  if (celebrating) { const u = ct / CELEBRATE_S; yaw += (u * u * (3 - 2 * u)) * Math.PI * 2; }
   if (falling && st.fallAt < 0) st.fallAt = now;
   if (!falling) st.fallAt = -1;
   const ft = st.fallAt >= 0 ? (local ? lk.fallT : now - st.fallAt) : 0;
@@ -201,15 +232,19 @@ export function driveKartContestant(args: {
   const roll = wob + steer * Math.min(1, speed / RUSH.kart.maxSpeed) * -0.05 + (falling ? Math.min(1.2, ft * 2.2) * (ground.lat > 0 ? 1 : -1) : 0);
   const ghost = !!room.round.rush?.ghost.includes(id);
   const blink = ghost && Math.floor(now * 9) % 2 === 0;
-  g.position.set(x, ground.y - drop + floatY + (knocked ? 0.4 : 0), z);
+  g.position.set(x, ground.y - drop + floatY + hop + (knocked ? 0.4 : 0), z);
   g.rotation.set(ground.pitch, yaw, roll, 'YXZ');
   g.visible = !blink && p.status !== 'waiting' && !(window as unknown as { __cnHidePlayers?: boolean }).__cnHidePlayers;
   const pose: KartPose = kartPoses.get(id) ?? { x, y: 0, z, yaw, pitch: 0, roll: 0, speed: 0, steer: 0, spin: 0, visible: true, colorway: args.colorway, ghost, frame: 0 };
-  Object.assign(pose, { x, y: ground.y - drop + floatY + (knocked ? 0.4 : 0), z, yaw, pitch: ground.pitch, roll, speed, steer, spin: st.spin, visible: g.visible, colorway: args.colorway, ghost, frame: fleetFrame() });
+  Object.assign(pose, { x, y: ground.y - drop + floatY + hop + (knocked ? 0.4 : 0), z, yaw, pitch: ground.pitch, roll, speed, steer, spin: st.spin, visible: g.visible, colorway: args.colorway, ghost, frame: fleetFrame() });
   kartPoses.set(id, pose);
   if (inst) {
     inst.root.position.set(0, SEAT.y, SEAT.z);
-    inst.update(dt, { speed: 0, status: p.status === 'captured' || p.status === 'spotted' ? 'active' : p.status, greenActive: false, down: 0, seated: true, steer });
+    // the race winner cheers on through the results; everyone else for a few seconds after their finish
+    const winner = room.round.rush?.fin[0] === id && room.round.phase === 'results';
+    inst.update(dt, { speed: 0, status: p.status === 'captured' || p.status === 'spotted' ? 'active' : p.status, greenActive: false, down: 0, seated: true, steer,
+      jolt: Math.max(0, Math.min(1, (st.wobbleUntil - now) / 0.8)) + (knocked ? 1 : 0), recover: Math.max(0, 1 - (now - st.rewindAt) / 1.2),
+      cheer: winner || (p.status === 'finished' && now - st.finishAt < CHEER_S) });
     inst.material.color.setRGB(1, 1, 1);
   }
   return camera.position.distanceTo(g.position);

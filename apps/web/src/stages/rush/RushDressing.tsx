@@ -17,7 +17,7 @@ import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { rng, sampleAt, type TrackSample } from '@cn-trials/shared';
 import { useQuality } from '../../game/quality.ts';
-import { Kit, candyPost, kitGlow, kitLit } from './rushKit.ts';
+import { Kit, candyPost, kitGlow, kitLit, peppermint } from './rushKit.ts';
 import { rushObstacles, rushTrack as track } from './rushClient.ts';
 
 const BULBS = ['#ff4d4d', '#ffd43b', '#51cf66', '#4dabf7', '#ff922b', '#f783ac'];
@@ -65,7 +65,14 @@ function banner(text: string, bg: string, fg: string): THREE.Mesh {
 function candyArch(k: Kit, gl: Kit, s: number, h: number, extra = 1.2): number {
   const p = sampleAt(track, s);
   const w = p.half + extra;
-  for (const side of [1, -1]) candyPost(k, p.x + p.lx * side * w, p.y, p.z + p.lz * side * w, h, 0.45, '#e8364a', '#fff8f0', 10);
+  for (const side of [1, -1]) {
+    const x = p.x + p.lx * side * w, z = p.z + p.lz * side * w;
+    candyPost(k, x, p.y, z, h, 0.45, '#e8364a', '#fff8f0', 10);
+    k.add('ball', '#e8364a', x, p.y + h + 0.1, z, 0.55, 0.55, 0.55);
+    k.add('cone', '#2b8a3e', x, p.y + 0.6, z, 0.9, 1.2, 0.9); // a wreath-green base
+    k.add('ring', '#2b8a3e', x - p.tx * 0.5, p.y + h * 0.55, z - p.tz * 0.5, 0.7, 0.7, 0.9, p.yaw); // a wreath on each post
+    gl.add('ball', '#ff4d4d', x - p.tx * 0.55, p.y + h * 0.55 - 0.7, z - p.tz * 0.55, 0.14, 0.14, 0.14);
+  }
   // the top: a row of striped blocks across the road, bulbs under it
   const n = Math.ceil((w * 2) / 1.1);
   for (let i = 0; i < n; i++) {
@@ -73,6 +80,8 @@ function candyArch(k: Kit, gl: Kit, s: number, h: number, extra = 1.2): number {
     const lift = Math.sin(((i + 0.5) / n) * Math.PI) * 1.4;
     k.add('box', i % 2 ? '#e8364a' : '#fff8f0', p.x + p.lx * o, p.y + h + lift, p.z + p.lz * o, 1.15, 0.7, 0.7, p.yaw + Math.PI / 2);
     gl.add('gem', BULBS[i % BULBS.length], p.x + p.lx * o, p.y + h + lift - 0.5, p.z + p.lz * o, 0.16, 0.2, 0.16);
+    // golden jingle bells hanging under every other block
+    if (i % 2 === 0) { k.add('box', '#5c3a1e', p.x + p.lx * o, p.y + h + lift - 0.7, p.z + p.lz * o, 0.03, 0.5, 0.03); k.add('cone', '#f2c94c', p.x + p.lx * o, p.y + h + lift - 1.05, p.z + p.lz * o, 0.22, 0.3, 0.22); }
   }
   return h;
 }
@@ -80,10 +89,77 @@ function candyArch(k: Kit, gl: Kit, s: number, h: number, extra = 1.2): number {
 function house(k: Kit, gl: Kit, x: number, z: number, yaw: number, w: number, d: number, h: number, body: string, roof: string, r: () => number, icing = false) {
   k.add('box', body, x, h / 2, z, w, h, d, yaw);
   k.add('cone4', roof, x, h + h * 0.35, z, Math.max(w, d) * 0.78, h * 0.7, Math.max(w, d) * 0.78, yaw + Math.PI / 4);
-  if (icing) { k.add('box', '#fff8f0', x, h + 0.08, z, w + 0.2, 0.18, d + 0.2, yaw); for (let i = 0; i < 4; i++) k.local('ball', BULBS[(i + 1) % BULBS.length], x, h + 0.3, z, yaw, -w / 2 + (i + 0.5) * (w / 4), 0, -d / 2 - 0.05, 0.22, 0.22, 0.22); }
+  // snow on the roof and a chimney
+  k.add('cone4', '#fbfdff', x, h + h * 0.62, z, Math.max(w, d) * 0.36, h * 0.22, Math.max(w, d) * 0.36, yaw + Math.PI / 4);
+  k.local('box', icing ? '#8a4b2a' : '#9c3b30', x, h + h * 0.35, z, yaw, w * 0.25, 0, d * 0.15, 0.6, h * 0.6, 0.6);
+  if (icing) {
+    // gingerbread facade: piped icing along the eaves (scallops), round the corners, gumdrops on the ridge, a candy
+    // cane door frame, a peppermint over the door and frosted, glowing windows with icing crosses
+    k.add('box', '#fff8f0', x, h + 0.06, z, w + 0.25, 0.16, d + 0.25, yaw);
+    const nS = Math.max(4, Math.round(w / 0.55));
+    for (let i = 0; i < nS; i++) k.local('ball', '#fff8f0', x, h - 0.08, z, yaw, -w / 2 + (i + 0.5) * (w / nS), 0, -d / 2 - 0.06, 0.2, 0.16, 0.1);
+    for (const cx of [-w / 2, w / 2]) k.local('box', '#fff8f0', x, h / 2, z, yaw, cx, 0, -d / 2, 0.14, h, 0.14);
+    for (let i = 0; i < 3; i++) k.local('ball', BULBS[(i * 2 + 1) % BULBS.length], x, h + h * 0.62, z, yaw, -w * 0.25 + i * w * 0.25, 0, 0, 0.24, 0.2, 0.24);
+    candyPost(k, x + Math.cos(yaw) * -0.62 - Math.sin(yaw) * (-d / 2 - 0.08), 0, z - Math.sin(yaw) * -0.62 - Math.cos(yaw) * (-d / 2 - 0.08), 2.1, 0.09, '#e8364a', '#fff8f0', 6);
+    candyPost(k, x + Math.cos(yaw) * 0.62 - Math.sin(yaw) * (-d / 2 - 0.08), 0, z - Math.sin(yaw) * 0.62 - Math.cos(yaw) * (-d / 2 - 0.08), 2.1, 0.09, '#e8364a', '#fff8f0', 6);
+    k.local(peppermint(), '', x, 2.45, z, yaw, 0, 0, -d / 2 - 0.08, 0.38, 0.06, 0.38, 0, Math.PI / 2, 0);
+  }
   // a door and lit windows (warm glow) on the side facing the road
   k.local('box', icing ? '#e8364a' : '#5c3a1e', x, 0.9, z, yaw, 0, 0, -d / 2 - 0.02, 0.9, 1.8, 0.08);
-  for (const sx of [-w * 0.3, w * 0.3]) gl.local('box', r() < 0.8 ? '#ffd8a8' : '#ffe066', x, h * 0.62, z, yaw, sx, 0, -d / 2 - 0.03, 0.7, 0.7, 0.05);
+  for (const sx of [-w * 0.3, w * 0.3]) {
+    gl.local('box', r() < 0.8 ? '#ffd8a8' : '#ffe066', x, h * 0.62, z, yaw, sx, 0, -d / 2 - 0.03, 0.7, 0.7, 0.05);
+    k.local('box', icing ? '#fff8f0' : '#f1f3f5', x, h * 0.62, z, yaw, sx, 0, -d / 2 - 0.06, 0.08, 0.78, 0.05);
+    k.local('box', icing ? '#fff8f0' : '#f1f3f5', x, h * 0.62, z, yaw, sx, 0, -d / 2 - 0.06, 0.78, 0.08, 0.05);
+    k.local('box', '#fbfdff', x, h * 0.62 - 0.42, z, yaw, sx, 0, -d / 2 - 0.12, 0.9, 0.1, 0.18); // snowy sill
+  }
+}
+
+/** A big tiered Christmas tree (plaza centrepiece): five snowy tiers, a gold garland spiral, baubles, a star. */
+function grandTree(k: Kit, gl: Kit, x: number, z: number, H: number, R: number, low: boolean, r: () => number) {
+  k.add('cyl', '#5c3a1e', x, 0.6, z, R * 0.12, 1.2, R * 0.12);
+  k.add('cyl', '#c92a2a', x, 0.12, z, R * 0.55, 0.24, R * 0.55); // tree skirt
+  k.add('cyl', '#fff8f0', x, 0.26, z, R * 0.57, 0.05, R * 0.57);
+  const tiers = 5;
+  for (let i = 0; i < tiers; i++) {
+    const u = i / tiers, y0 = 1 + u * (H - 2.2), th = (H - 1) / tiers * 1.45, rad = R * (1 - u * 0.78);
+    k.add('cone', i % 2 ? '#1f6b3a' : '#237a43', x, y0 + th / 2, z, rad, th, rad, i * 0.4);
+    k.add('cone', '#f3f8ff', x, y0 + th * 0.62, z, rad * 0.55, th * 0.08, rad * 0.55, i * 0.4); // snow on the boughs
+  }
+  // garland: a gold spiral of beads round the tree
+  const turns = 4, beads = low ? 60 : 120;
+  for (let i = 0; i < beads; i++) {
+    const u = i / beads, a = u * turns * Math.PI * 2, y = 1.3 + u * (H - 2.6), rad = R * (1 - (y - 1) / (H - 1) * 0.82) + 0.12;
+    gl.add('ball', i % 6 === 0 ? '#ffffff' : '#ffd43b', x + Math.cos(a) * rad, y, z + Math.sin(a) * rad, 0.12, 0.12, 0.12);
+  }
+  // baubles: glossy (lit) and glowing ones
+  for (let i = 0; i < (low ? 30 : 60); i++) {
+    const y = 1.4 + r() * (H - 3), rad = R * (1 - (y - 1) / (H - 1) * 0.8) + 0.05, a = r() * 6.28;
+    const kit = i % 3 === 0 ? gl : k;
+    kit.add('ball', BULBS[i % BULBS.length], x + Math.cos(a) * rad, y, z + Math.sin(a) * rad, 0.26, 0.26, 0.26);
+  }
+  gl.add('gem', '#ffe066', x, H + 0.5, z, 0.9, 1.2, 0.35);
+  gl.add('gem', '#fff3bf', x, H + 0.5, z, 0.5, 0.7, 0.4, Math.PI / 4);
+}
+
+/** A string of bulbs sagging between two points (festive lights over the road). */
+function garland(gl: Kit, k: Kit, a: [number, number, number], b: [number, number, number], sag: number, n: number, phase = 0) {
+  for (let i = 0; i <= n; i++) {
+    const u = i / n, y = a[1] + (b[1] - a[1]) * u - Math.sin(u * Math.PI) * sag;
+    const x = a[0] + (b[0] - a[0]) * u, z = a[2] + (b[2] - a[2]) * u;
+    gl.add('gem', BULBS[(i + phase) % BULBS.length], x, y - 0.18, z, 0.16, 0.22, 0.16);
+    if (i < n) {
+      const u2 = (i + 1) / n, y2 = a[1] + (b[1] - a[1]) * u2 - Math.sin(u2 * Math.PI) * sag;
+      const x2 = a[0] + (b[0] - a[0]) * u2, z2 = a[2] + (b[2] - a[2]) * u2;
+      const len = Math.hypot(x2 - x, y2 - y, z2 - z);
+      k.add('box', '#2b2f36', (x + x2) / 2, (y + y2) / 2, (z + z2) / 2, 0.03, 0.03, len, Math.atan2(x2 - x, z2 - z), -Math.atan2(y2 - y, Math.hypot(x2 - x, z2 - z)));
+    }
+  }
+}
+
+/** A giant lollipop: a striped stick and a peppermint swirl disc facing `yaw`. */
+function lollipop(k: Kit, x: number, z: number, h: number, rad: number, yaw: number) {
+  k.add('cyl', '#fff8f0', x, h / 2, z, 0.12, h, 0.12);
+  k.add(peppermint(), '', x, h + rad * 0.9, z, rad, 0.22, rad, yaw, Math.PI / 2, 0);
 }
 
 function gifts(k: Kit, x: number, y: number, z: number, n: number, r: () => number) {
@@ -97,7 +173,7 @@ function gifts(k: Kit, x: number, y: number, z: number, n: number, r: () => numb
 }
 
 function buildDressing(low: boolean): { lit: THREE.Mesh; glow: THREE.Mesh; banners: THREE.Mesh[]; shapes: number } {
-  const k = new Kit(), gl = new Kit();
+  const k = new Kit({ ao: true }), gl = new Kit();
   const r = rng(0xc4a57);
   const [pz, m, b, c, lk, pu, f] = track.sections.map((x) => x.from);
   const banners: THREE.Mesh[] = [];
@@ -121,6 +197,17 @@ function buildDressing(low: boolean): { lit: THREE.Mesh; glow: THREE.Mesh; banne
     k.add('cone', '#e8364a', x, p.y + 3.4, z, 0.3, 0.5, 0.3); // a bow on every lamp
   }
 
+  // ---- checkpoint arches (RushScene draws the posts and beam): a row of bulbs under the beam and a wreath on it
+  for (const g of track.checkpoints) {
+    if (g.index === 0 || g.index === track.checkpoints.length - 1) continue;
+    const p = sampleAt(track, g.s);
+    const n = Math.round(p.half * 2);
+    for (let i = 0; i <= n; i++) { const o = -p.half - 0.5 + (i / n) * (p.half * 2 + 1); gl.add('gem', BULBS[(i + g.index) % BULBS.length], p.x + p.lx * o, p.y + 3.75, p.z + p.lz * o, 0.14, 0.18, 0.14); }
+    k.add('ring', '#2b8a3e', p.x - p.tx * 0.3, p.y + 4.15, p.z - p.tz * 0.3, 0.75, 0.75, 1.4, p.yaw);
+    k.add('ball', '#c92a2a', p.x - p.tx * 0.35, p.y + 3.5, p.z - p.tz * 0.35, 0.22, 0.16, 0.12, p.yaw);
+    for (const side of [1, -1]) k.add('cone', '#2b8a3e', p.x + p.lx * side * (p.half + 0.6), p.y + 0.5, p.z + p.lz * side * (p.half + 0.6), 0.75, 1, 0.75);
+  }
+
   // ---- 1 · Jingle Bell Plaza
   candyArch(k, gl, track.startS + 1.5, 6.2, 1.6);
   {
@@ -131,13 +218,25 @@ function buildDressing(low: boolean): { lit: THREE.Mesh; glow: THREE.Mesh; banne
   }
   const tree = track.props.find((x) => x.id === 'PLAZA_TREE');
   if (tree) {
-    for (let i = 0; i < (low ? 40 : 70); i++) {
-      const h = 0.8 + r() * 9.2, rad = (1 - h / 11) * 2.2 * 1.6 + 0.15, a = r() * 6.28;
-      gl.add('ball', BULBS[i % BULBS.length], tree.x + Math.cos(a) * rad, h, tree.z + Math.sin(a) * rad, 0.2, 0.2, 0.2);
+    grandTree(k, gl, tree.x, tree.z, 12, tree.r * 1.6, low, r);
+    gifts(k, tree.x + 2.9, 0, tree.z, 5, r); gifts(k, tree.x - 2.9, 0, tree.z + 0.5, 5, r); gifts(k, tree.x, 0, tree.z - 2.9, 4, r);
+  }
+  {
+    // festive lights strung across the plaza over the grid, between candy poles on both sides
+    for (let i = 0; i < 4; i++) {
+      const p = sampleAt(track, track.startS - 8 - i * 14);
+      const a = [p.x + p.lx * (p.half + 1.2), p.y + 7.2, p.z + p.lz * (p.half + 1.2)] as [number, number, number];
+      const b2 = [p.x - p.lx * (p.half + 1.2), p.y + 7.2, p.z - p.lz * (p.half + 1.2)] as [number, number, number];
+      for (const q of [a, b2]) candyPost(k, q[0], p.y, q[2], 7.4, 0.16, '#e8364a', '#fff8f0', 10);
+      garland(gl, k, a, b2, 1.4, low ? 14 : 24, i);
     }
-    gl.add('gem', '#ffe066', tree.x, 11.4, tree.z, 0.7, 0.9, 0.25);
-    k.add('cyl', '#5c3a1e', tree.x, 0.4, tree.z, 0.5, 0.8, 0.5);
-    gifts(k, tree.x + 2.6, 0, tree.z, 4, r); gifts(k, tree.x - 2.6, 0, tree.z + 0.5, 4, r);
+    // giant lollipops and peppermint swirls round the plaza
+    for (let i = 0; i < 10; i++) {
+      const s0 = pz + 12 + i * ((m - pz - 24) / 10);
+      const p = sampleAt(track, s0), side = i % 2 ? 1 : -1, off = side * (p.half + 3.5 + (i % 3));
+      const x = p.x + p.lx * off, z = p.z + p.lz * off;
+      if (clearOfRoad(x, z, 2)) lollipop(k, x, z, 3.2 + (i % 3) * 0.8, 1.1 + (i % 2) * 0.3, p.yaw + Math.PI / 2);
+    }
   }
   // the village round the plaza: cottages with lit windows, set back from the road
   for (let s = pz + 10; s < m - 10; s += low ? 26 : 16) {
@@ -164,10 +263,12 @@ function buildDressing(low: boolean): { lit: THREE.Mesh; glow: THREE.Mesh; banne
         for (let i = 0; i < 6; i++) k.local('box', i % 2 ? '#e8364a' : '#fff8f0', sx, 2.4, sz, yaw, -1.25 + (i + 0.5) * (2.5 / 6), 0, 0.1, 2.5 / 6, 0.12, 1.7, 0, 0.25);
         for (const px of [-1.1, 1.1]) k.local('cyl', '#fff8f0', sx, 1.2, sz, yaw, px, 0, 0.6, 0.06, 2.4, 0.06);
         for (let i = 0; i < 3; i++) k.local('cyl', ['#f783ac', '#69db7c', '#74c0fc'][i], sx, 1.3, sz, yaw, -0.7 + i * 0.7, 0, -0.2, 0.22, 0.4, 0.22);
+        for (const lx of [-1.0, 1.0]) { k.local('cyl', '#fff8f0', sx, 1.55, sz, yaw, lx, 0, -0.35, 0.03, 0.9, 0.03); k.local(peppermint(), '', sx, 2.05, sz, yaw, lx, 0, -0.35, 0.22, 0.06, 0.22, 0, Math.PI / 2, 0); }
+        for (let i = 0; i < 5; i++) gl.local('ball', BULBS[(i + 2) % BULBS.length], sx, 2.0 - Math.sin(((i + 0.5) / 5) * Math.PI) * 0.18, sz, yaw, -1.0 + i * 0.5, 0, -0.85, 0.08, 0.08, 0.08);
         gl.local('gem', BULBS[Math.floor(r() * 6)], sx, 2.25, sz, yaw, 0, 0, -0.75, 0.12, 0.16, 0.12);
       }
       const hx = p.x + p.lx * side * far, hz = p.z + p.lz * side * far;
-      if (clearOfRoad(hx, hz, 5)) house(k, gl, hx, hz, p.yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2), 4.5 + r() * 2, 4 + r() * 2, 3.6 + r() * 1.5, ['#a0613a', '#b87445', '#c98c58'][Math.floor(r() * 3)], '#fff8f0', r, true);
+      if (clearOfRoad(hx, hz, 5)) house(k, gl, hx, hz, p.yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2), 4.5 + r() * 2, 4 + r() * 2, 3.6 + r() * 1.5, ['#a0613a', '#b87445', '#c98c58'][Math.floor(r() * 3)], ['#6b3a1f', '#7a4424', '#d6336c'][Math.floor(r() * 3)], r, true);
     }
     if (Math.floor(s / 12) % 3 === 0) {
       // a big peppermint sign on a post
@@ -175,8 +276,7 @@ function buildDressing(low: boolean): { lit: THREE.Mesh; glow: THREE.Mesh; banne
       const x = p.x + p.lx * off, z = p.z + p.lz * off;
       if (clearOfRoad(x, z, 1.2)) {
         candyPost(k, x, 0, z, 3, 0.12, '#e8364a', '#fff8f0', 6);
-        k.add('cyl', '#fff8f0', x, 3.6, z, 0.85, 0.14, 0.85, p.yaw, Math.PI / 2);
-        for (let i = 0; i < 4; i++) k.add('box', '#e8364a', x, 3.6, z, 1.62, 0.26, 0.18, p.yaw, 0, (i / 4) * Math.PI);
+        k.add(peppermint(), '', x, 3.7, z, 0.95, 0.18, 0.95, p.yaw, Math.PI / 2, 0);
       }
     }
   }
@@ -195,7 +295,34 @@ function buildDressing(low: boolean): { lit: THREE.Mesh; glow: THREE.Mesh; banne
       k.add('dome', '#f8fbff', x, sz * 0.55, z, sz * 0.7, sz * 0.22, sz * 0.7);
     }
   }
+  {
+    // the canyon: snowy cliff walls either side, falling away under the deck, and pines on the rims
+    for (let s = b + 10; s < c - 6; s += low ? 10 : 6) {
+      const p = sampleAt(track, s);
+      for (const side of [1, -1]) {
+        const off = side * (p.half + 26 + r() * 6);
+        const x = p.x + p.lx * off, z = p.z + p.lz * off;
+        if (!clearOfRoad(x, z, 14)) continue;
+        const hgt = 7 + r() * 5;
+        k.add('rock', ['#7d8fa6', '#8ea0b6', '#6f8199'][Math.floor(r() * 3)], x, hgt * 0.4, z, 6 + r() * 3, hgt, 6 + r() * 3, r() * 6);
+        k.add('dome', '#f5f9ff', x, hgt * 0.82, z, 5.2, 1.6, 5.2, r() * 6);
+        if (r() < 0.5) k.add('cone', '#1f6b3a', x + p.lx * side * 3, hgt + 1.6, z + p.lz * side * 3, 1.3, 4, 1.3);
+      }
+      // candy lamp posts on the deck's barriers, every 24 m
+      if (Math.floor(s / 6) % 4 === 0 && p.edge !== 'open') for (const side of [1, -1]) {
+        const x = p.x + p.lx * side * (p.half + 0.2), z = p.z + p.lz * side * (p.half + 0.2);
+        candyPost(k, x, p.y + 0.9, z, 2.4, 0.09, '#e8364a', '#fff8f0', 6);
+        gl.add('ball', '#ffe8b0', x, p.y + 3.45, z, 0.22, 0.22, 0.22);
+      }
+    }
+  }
   for (const g of track.gaps) {
+    // a glowing amber lip on both sides of each gap, so the hole reads from a distance
+    for (const s0 of [g.s0, g.s1]) {
+      const lat0 = Math.max(g.lat0, -6), lat1 = Math.min(g.lat1, 6);
+      const p = P(s0, (lat0 + lat1) / 2);
+      gl.add('box', '#ffa94d', p.px, p.y + 0.06, p.pz, Math.max(0.5, lat1 - lat0), 0.06, 0.18, p.yaw);
+    }
     // black and yellow chevrons on the deck before each gap, and a dark hole edge
     for (let i = 1; i <= 3; i++) {
       const s = g.s0 - i * 1.6;
@@ -216,6 +343,8 @@ function buildDressing(low: boolean): { lit: THREE.Mesh; glow: THREE.Mesh; banne
   for (let s = C.from - 30; s < C.to + 4; s += 2) {
     const p = sampleAt(track, s);
     for (const side of [1, -1]) k.add('box', '#c0c4ca', p.x + p.lx * side * 1.6, p.y + 0.12, p.z + p.lz * side * 1.6, 0.18, 0.16, 2.05, p.yaw);
+    // running lights along both sides of the coaster (the ride reads as a ribbon of light)
+    if (s >= C.from && Math.floor(s / 2) % 2 === 0) for (const side of [1, -1]) gl.add('ball', BULBS[(Math.floor(s / 4) + (side > 0 ? 0 : 3)) % BULBS.length], p.x + p.lx * side * (p.half + 0.15), p.y + 0.95, p.z + p.lz * side * (p.half + 0.15), 0.13, 0.13, 0.13);
     if (s >= C.from) k.add('box', '#5c3a1e', p.x, p.y + 0.05, p.z, 4, 0.08, 0.35, p.yaw);
     const part = C.parts.find((x) => s >= x.from && s < x.to);
     if (part?.key === 'lift') k.add('box', '#343a40', p.x, p.y + 0.1, p.z, 0.4, 0.1, 1.6, p.yaw);
@@ -227,10 +356,24 @@ function buildDressing(low: boolean): { lit: THREE.Mesh; glow: THREE.Mesh; banne
         k.local('box', Math.floor(s / 2) % 2 ? '#2b8a3e' : '#fff8f0', p.x, p.y, p.z, p.yaw, Math.cos(a) * rad, Math.sin(a) * rad, 0, (Math.PI * rad) / n + 0.15, 0.4, 2.1, 0, 0, a + Math.PI / 2);
       }
       if (Math.floor(s / 2) % 3 === 0) gl.add('gem', BULBS[Math.floor(s / 6) % 6], p.x, p.y + rad - 0.4, p.z, 0.25, 0.3, 0.25);
+      // a ring of light every 8 m inside the tunnel
+      if (Math.floor(s / 2) % 4 === 0) for (let i = 1; i < 10; i++) { const a = (i / 10) * Math.PI; gl.local('ball', i % 2 ? '#ffd43b' : '#fff3bf', p.x, p.y, p.z, p.yaw, Math.cos(a) * (rad - 0.35), Math.sin(a) * (rad - 0.35), 0, 0.1, 0.1, 0.1); }
     }
     if (p.y > 2 && Math.floor(s / 2) % 4 === 0) {
       // braced steel supports under the raised rails
       for (const side of [1, -1]) k.add('box', '#c92a2a', p.x + p.lx * side * (p.half - 0.6), p.y / 2, p.z + p.lz * side * (p.half - 0.6), 0.12, Math.hypot(p.y, p.half * 2), 0.12, p.yaw + Math.PI / 2, 0, side * Math.atan2(p.half * 2 - 1.2, p.y));
+    }
+  }
+  {
+    // the drop: glowing down-arrows on posts either side at the top, so the plunge is read before it comes
+    const drop = C.parts.find((x) => x.key === 'drop');
+    if (drop) for (const s0 of [drop.from - 8, drop.from - 2]) {
+      const p = sampleAt(track, s0);
+      for (const side of [1, -1]) {
+        const x = p.x + p.lx * side * (p.half + 1), z = p.z + p.lz * side * (p.half + 1);
+        k.add('cyl', '#2b2f36', x, p.y + 1.6, z, 0.07, 3.2, 0.07);
+        gl.add('cone4', '#ffd43b', x, p.y + 3.1, z, 0.45, 0.6, 0.1, p.yaw + Math.PI / 4, Math.PI);
+      }
     }
   }
   {
@@ -247,6 +390,14 @@ function buildDressing(low: boolean): { lit: THREE.Mesh; glow: THREE.Mesh; banne
   // ---- 5 · Frozen Lake: snowbanks (the snowmen pop out of them), cracks on the ice, mounds and crystals, reeds
   for (const o of rushObstacles) if (o.kind === 'snowman') { k.add('dome', '#f8fbff', o.x, o.y - 0.2, o.z, 1.9, 0.9, 1.9); }
   for (const z of track.ice) {
+    // soft snow lips along the patch edges (the ice reads as a sunken, polished sheet)
+    for (let s = z.s0; s < z.s1; s += 1.6) for (const lat of [z.lat0, z.lat1]) {
+      const p = P(s, lat);
+      if (Math.abs(lat) > p.half - 0.8) continue;
+      k.add('dome', '#f8fbff', p.px, p.y + 0.02, p.pz, 0.55, 0.16, 0.95, p.yaw);
+    }
+    // frost sparkles on the ice
+    if (!low) for (let i = 0; i < 10; i++) { const p = P(z.s0 + r() * (z.s1 - z.s0), z.lat0 + r() * (z.lat1 - z.lat0)); gl.add('gem', '#e7f5ff', p.px, p.y + 0.06, p.pz, 0.06, 0.02, 0.06, r() * 3); }
     for (let i = 0; i < (low ? 4 : 8); i++) {
       const s = z.s0 + r() * (z.s1 - z.s0), lat = z.lat0 + r() * (z.lat1 - z.lat0);
       const p = P(s, lat);
@@ -313,11 +464,55 @@ function buildDressing(low: boolean): { lit: THREE.Mesh; glow: THREE.Mesh; banne
       gl.add('cone4', '#ffd43b', q.px, p.y + 0.06, q.pz, 0.8, 0.02, 0.6, p.yaw + Math.PI / 4);
     }
   }
-  candyArch(k, gl, track.finishS, 7.4, 1.6);
+  {
+    // colourful machinery along the hall: striped pipes over the road, big toy gears on the walls, pistons and
+    // stacked toy blocks; candy-coloured, so the last section reads as a toy workshop, not an industrial plant
+    const pipeCols = ['#f59f00', '#1c7ed6', '#2f9e44', '#e8364a'];
+    for (let i = 0; i < 5; i++) {
+      const p = sampleAt(track, f + 20 + i * 38);
+      if (p.s > track.finishS - 26) break;
+      const col = pipeCols[i % 4];
+      k.add('cyl', col, p.x, 7.2, p.z, 0.45, p.half * 2 + 4.4, 0.45, p.yaw, 0, Math.PI / 2); // across the road
+      for (const side of [1, -1]) {
+        k.add('cyl', '#c0c4ca', p.x + p.lx * side * (p.half + 1.6), 7.2, p.z + p.lz * side * (p.half + 1.6), 0.6, 0.5, 0.6, p.yaw, Math.PI / 2, 0);
+        gl.add('ball', i % 2 ? '#69db7c' : '#ff6b6b', p.x + p.lx * side * (p.half + 1.4), 6.4, p.z + p.lz * side * (p.half + 1.4), 0.16, 0.16, 0.16);
+      }
+    }
+    for (let i = 0; i < 6; i++) {
+      const p = sampleAt(track, f + 14 + i * 30);
+      if (p.s > track.finishS - 20) break;
+      const side = i % 2 ? 1 : -1, x = p.x + p.lx * side * (p.half + 1.6), z = p.z + p.lz * side * (p.half + 1.6);
+      const col = ['#ffd43b', '#4dabf7', '#ff922b', '#51cf66', '#cc5de8', '#ff6b6b'][i];
+      // a big gear (a ring and eight teeth) on the wall, facing the road
+      k.local('cyl', col, x, 4.6, z, p.yaw, 0, 0, 0, 1.6, 0.25, 1.6, 0, 0, Math.PI / 2);
+      for (let tt = 0; tt < 8; tt++) { const a = (tt / 8) * Math.PI * 2; k.local('box', col, x, 4.6, z, p.yaw, 0, Math.sin(a) * 1.75, Math.cos(a) * 1.75, 0.3, 0.45, 0.45, 0, a); }
+      k.local('cyl', '#868e96', x, 4.6, z, p.yaw, 0, 0, 0, 0.45, 0.35, 0.45, 0, 0, Math.PI / 2);
+      // toy blocks stacked at the wall foot
+      for (let bI = 0; bI < 3; bI++) k.add('box', ['#e8364a', '#4dabf7', '#ffd43b'][(bI + i) % 3], x - p.lx * side * 1.2 + p.tx * (bI - 1) * 0.9, 0.4 + (bI === 1 ? 0.8 : 0), z - p.lz * side * 1.2 + p.tz * (bI - 1) * 0.9, 0.8, 0.8, 0.8, r());
+    }
+  }
+  // the finish: a giant wrapped present gateway (two gift-box towers, a ribbon across, a big bow), checkered banner
   {
     const p = sampleAt(track, track.finishS);
+    const w = p.half + 2.2, H = 8.4;
+    for (const side of [1, -1]) {
+      const x = p.x + p.lx * side * w, z = p.z + p.lz * side * w;
+      const col = side > 0 ? '#c92a2a' : '#2b8a3e';
+      k.add('box', col, x, H / 2, z, 2.6, H, 2.6, p.yaw);
+      k.add('box', '#ffd43b', x, H / 2, z, 0.5, H + 0.05, 2.65, p.yaw); // ribbon round the tower
+      k.add('box', '#ffd43b', x, H / 2, z, 2.65, H + 0.05, 0.5, p.yaw);
+      for (let i = 0; i < 6; i++) gl.add('ball', BULBS[(i + (side > 0 ? 0 : 3)) % 6], x - p.tx * 1.35, 1 + i * 1.3, z - p.tz * 1.35, 0.14, 0.14, 0.14);
+    }
+    // the ribbon over the road and the bow
+    k.add('box', '#ffd43b', p.x, H + 0.4, p.z, (w + 1.3) * 2, 0.8, 0.9, p.yaw + Math.PI / 2);
+    for (const side of [1, -1]) k.add('ball', '#ffd43b', p.x + p.lx * side * 1.2, H + 1.6, p.z + p.lz * side * 1.2, 1.4, 0.9, 0.45, p.yaw + side * 0.5);
+    k.add('ball', '#f59f00', p.x, H + 1.3, p.z, 0.6, 0.6, 0.6);
+    for (const side of [1, -1]) k.add('box', '#ffd43b', p.x + p.lx * side * 0.7, H - 0.6, p.z + p.lz * side * 0.7, 0.5, 2.0, 0.12, p.yaw, 0, side * 0.35);
+    // chasing bulbs along the ribbon
+    const n = 22;
+    for (let i = 0; i <= n; i++) { const o = -w - 1 + (i / n) * (w + 1) * 2; gl.add('gem', i % 2 ? '#fff3bf' : '#ffd43b', p.x + p.lx * o - p.tx * 0.5, H - 0.05, p.z + p.lz * o - p.tz * 0.5, 0.15, 0.2, 0.15); }
     const bn = banner('FINISH', '#1b1b1f', '#fff8f0');
-    bn.scale.set(p.half * 1.4, p.half * 1.4, 1); bn.position.set(p.x, p.y + 7.4 + 3, p.z); bn.rotation.y = p.yaw;
+    bn.scale.set(p.half * 1.3, p.half * 1.3, 1); bn.position.set(p.x, H - 1.6, p.z); bn.rotation.y = p.yaw;
     banners.push(bn);
   }
   // the factory building at the end of the road, beside the plaza
@@ -334,7 +529,7 @@ function buildDressing(low: boolean): { lit: THREE.Mesh; glow: THREE.Mesh; banne
 }
 
 /** Stats for tests and the performance notes. */
-export const dressingStats = { shapes: 0, built: false };
+export const dressingStats = { shapes: 0, built: false, triangles: 0 };
 
 export function RushDressing() {
   const quality = useQuality();
@@ -342,6 +537,7 @@ export function RushDressing() {
   const d = useMemo(() => buildDressing(low), [low]);
   useEffect(() => {
     dressingStats.shapes = d.shapes; dressingStats.built = true;
+    dressingStats.triangles = Math.round((d.lit.geometry.attributes.position.count + d.glow.geometry.attributes.position.count) / 3);
     return () => {
       for (const m of [d.lit, d.glow, ...d.banners]) { m.geometry.dispose(); const mt = m.material as THREE.MeshBasicMaterial; mt.map?.dispose(); mt.dispose(); }
     };

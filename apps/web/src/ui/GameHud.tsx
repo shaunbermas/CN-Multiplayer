@@ -18,7 +18,7 @@ import { settings, updateSettings } from './settings.ts';
 import { IconBars, IconCheck, IconFlag, IconGear, IconHome, IconMouse, IconPause, IconPin, IconPlay, IconRestart, IconRestartCcw, IconUsers, IconVolume, IconVolumeOff, IconX } from './icons.tsx';
 import { setMuted } from '../game/audio.ts';
 import { HuntBriefingRole, HuntPanel, HuntRoleChip, HuntTop, captureText } from './HuntHud.tsx';
-import { RushClock, RushItemBox, RushNotices, RushPanel, RushProgress, RushTop, rushFeedLines } from './RushHud.tsx';
+import { RushClock, RushItemBox, RushNotices, RushPanel, RushProgress, RushResultsBoard, RushTop, rushFeedLines } from './RushHud.tsx';
 import { AgawanPanel, AgawanResultsBoard, AgawanTeamChip, AgawanTeamStatus, AgawanTop, TeamChampionshipBoard, teamName } from './AgawanHud.tsx';
 import { TeamLobby, teamsVisible } from './TeamLobby.tsx';
 import { WinnerCeremony } from './WinnerCeremony.tsx';
@@ -493,11 +493,13 @@ function StageResults({ room, onLeave }: { room: TrialRoom; onLeave: () => void 
       </div>
     </footer>
   );
+  // Christmas Rush (Phase 03): the race's own board (winner, times, gifts, rewinds) opens by default.
+  const rushRows = room.results.some((p) => p.checkpoints !== undefined);
   const thisStage = room.results.length > 0 && (
-    <details className="last-stage" data-testid="last-stage">
+    <details className="last-stage" data-testid="last-stage" open={rushRows || undefined}>
       <summary className="eyebrow">Stage {doneNo} results</summary>
       <AgawanResultsBoard room={room} />
-      <StageBoard room={room} />
+      {rushRows ? <RushResultsBoard room={room} /> : <StageBoard room={room} />}
     </details>
   );
   return <WinnerCeremony room={room} standings={st} total={m.total} after={{ label: `Stage ${doneNo}`, played: m.stage }}
@@ -561,11 +563,13 @@ function FinalResults({ room, onLeave }: { room: TrialRoom; onLeave: () => void 
       </div>
     </footer>
   );
+  // Christmas Rush is the last stage of a full match: its race board (winner, times, gifts, rewinds) opens by default.
+  const rushRows = room.results.some((p) => p.checkpoints !== undefined);
   const lastStage = room.results.length > 0 && (
-    <details className="last-stage" open={m.total <= 1} data-testid="last-stage">
+    <details className="last-stage" open={m.total <= 1 || rushRows || undefined} data-testid="last-stage">
       <summary className="eyebrow">Stage {stageNoAt(m.total, m.stage)} results</summary>
       <AgawanResultsBoard room={room} />
-      <StageBoard room={room} />
+      {rushRows ? <RushResultsBoard room={room} /> : <StageBoard room={room} />}
     </details>
   );
   // Decision 050 (owner, 27 Nov 2026): every completed match ends on the ranking ceremony (podium, confetti, list).

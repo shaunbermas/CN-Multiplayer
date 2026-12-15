@@ -434,3 +434,11 @@ export function playFanfare(): void {
   tone(65.41, 1.76, 1.6, { type: 'sine', gain: 0.3, attack: 0.01 });
   noise(1.7, 2.2, { type: 'highpass', freq: 5000, gain: 0.12, attack: 0.25 });
 }
+
+/** Building blocks for a stage's own sound set (Christmas Rush, rushAudio.ts): the engine when it may play, its buses
+ *  and the shared noise, plus the note, noise and thump helpers above. Null while sound is locked or muted. */
+export function audioCore(): { c: AudioContext; bus: (b: Bus) => GainNode; noise: AudioBuffer } | null {
+  const c = ready();
+  return c && noiseBuf ? { c, bus: (b: Bus) => buses[b]!, noise: noiseBuf } : null;
+}
+export { tone as synthTone, noise as synthNoise, impact as synthImpact };

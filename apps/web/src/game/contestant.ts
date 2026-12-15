@@ -229,6 +229,11 @@ export interface ContestantDrive {
   /** Christmas Rush (decision 060): seated in the kart, hands on the wheel. `steer` -1..1 turns the arms and head. */
   seated?: boolean;
   steer?: number;
+  /** Seated reactions (Phase 03, presentation only): `jolt` 0..1 a bump or hit just landed (body and head shake),
+   *  `recover` 0..1 just back from a rewind (a shake of the head), `cheer` arms up after finishing. */
+  jolt?: number;
+  recover?: number;
+  cheer?: boolean;
 }
 
 /**
@@ -425,7 +430,7 @@ export class ContestantInstance {
     runA?.setEffectiveWeight(run * lw);
     this.mixer.update(dt);
     const model = this.root.children[0];
-    if (d.seated) { this.applySeat(model, d.steer ?? 0); return; }
+    if (d.seated) { this.applySeat(model, d.steer ?? 0, d); return; }
     // Feel layer (decision 034 C): a springy waddle on top of the clips. It sways side to side with each
     // step, bounces a little with squash and stretch, leans into speeding up, rocks back and wobbles when
     // stopping, and leans into turns. Presentation only: the server position and the rules are unchanged.
@@ -461,23 +466,36 @@ export class ContestantInstance {
   private headBone: THREE.Object3D | null = null;
 
   /** The seated driving pose on top of whatever the clips set this frame (Idle when seated). */
-  private applySeat(model: THREE.Object3D, steer: number): void {
+  private applySeat(model: THREE.Object3D, steer: number, d: ContestantDrive): void {
     if (!this.seatBones) {
       this.seatBones = Object.entries(SEAT_POSE).map(([name, e]) => ({ bone: model.getObjectByName(name)!, e })).filter((b) => b.bone);
       this.headBone = model.getObjectByName('CNT_Head') ?? null;
     }
+    const t = performance.now() / 1000;
+    const cheer = this.cheerW += ((d.cheer ? 1 : 0) - this.cheerW) * 0.12;
+    const jolt = d.jolt ?? 0, rec = d.recover ?? 0;
     for (const { bone, e } of this.seatBones) {
-      // arms follow the wheel: one reaches further up as the other comes down
-      const arm = bone.name.startsWith('CNT_UpperArm') ? (bone.name.endsWith('_L') ? 1 : -1) * steer * 0.35 : 0;
-      seatQ.setFromEuler(seatE.set(e[0] + arm, e[1], e[2]));
+      const upper = bone.name.startsWith('CNT_UpperArm'), fore = bone.name.startsWith('CNT_Forearm');
+      const left = bone.name.endsWith('_L') ? 1 : -1;
+      // arms follow the wheel: one reaches further up as the other comes down; cheering lifts both overhead and waves
+      const arm = upper ? left * steer * 0.35 * (1 - cheer) : 0;
+      const lift = upper ? -1.9 * cheer : fore ? -0.5 * cheer : 0;
+      const wave = upper ? Math.sin(t * 9 + left) * 0.25 * cheer : 0;
+      seatQ.setFromEuler(seatE.set(e[0] + arm + lift, e[1], e[2] + left * (0.35 * cheer + wave)));
       bone.quaternion.multiply(seatQ);
     }
-    if (this.headBone) this.headBone.quaternion.multiply(seatQ.setFromEuler(seatE.set(0, -steer * 0.3, 0)));
-    model.quaternion.setFromAxisAngle(AXIS_Y, Math.PI);
+    // head: looks into the turn; shakes on a jolt; a dizzy shake after a rewind
+    if (this.headBone) this.headBone.quaternion.multiply(seatQ.setFromEuler(seatE.set(
+      jolt * Math.sin(t * 31) * 0.18 - 0.15 * cheer, -steer * 0.3 * (1 - cheer) + rec * Math.sin(t * 16) * 0.45, jolt * Math.sin(t * 23) * 0.15)));
+    // the body leans into the turn and rocks with a jolt (a turn of the whole model in its seat: no deformation)
+    qA.setFromAxisAngle(AXIS_Z, -steer * 0.07 * (1 - cheer) + jolt * Math.sin(t * 27) * 0.1);
+    qC.setFromAxisAngle(AXIS_Y, Math.PI);
+    model.quaternion.copy(qC).multiply(qA);
     model.scale.set(1, 1, 1);
-    model.position.y = 0;
+    model.position.y = cheer * Math.abs(Math.sin(t * 6)) * 0.06;
     this.feel.weight = 0;
   }
+  private cheerW = 0;
 
   dispose(): void {
     this.mixer.stopAllAction();

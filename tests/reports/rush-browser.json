@@ -39,26 +39,26 @@
   },
   "fleetRacing": {
     "maxKarts": 30,
-    "minKarts": 23,
+    "minKarts": 24,
     "players": 30
   },
   "drive": {
     "roomCorrections": 0,
-    "s0": 52.34685221982866,
-    "s": 110.63963505223532,
-    "boostLeftAtPress": 1.0333333333333328,
+    "s0": 52.23360672342414,
+    "s": 110.3980904180114,
+    "boostLeftAtPress": 0.9999999999999994,
     "boostReadyAfter": false,
-    "boostAfterS": 1.642,
-    "boostCdAtPress": 7.833333333333334,
+    "boostAfterS": 1.706,
+    "boostCdAtPress": 7.800000000000001,
     "cpHost": 0,
     "cpSeenByGuest": 0,
     "guestSeesHostAt": {
-      "x": 7.338,
-      "z": -112.674
+      "x": 7.166,
+      "z": -112.503
     },
     "hostAt": {
-      "x": 7.3382544319997045,
-      "z": -112.67355396129842
+      "x": 7.1660607546734765,
+      "z": -112.50272748621892
     }
   },
   "phase02": {
@@ -68,14 +68,17 @@
       "santaVisible": true,
       "warnLane": "",
       "decoys": 0,
-      "frost": 8,
+      "frost": 12,
       "shields": 0,
+      "trails": 0,
+      "globes": 0,
       "obstacles": 15,
-      "obstaclesOut": 9
+      "obstaclesOut": 7
     },
     "dressing": {
-      "shapes": 4282,
-      "built": true
+      "shapes": 7478,
+      "built": true,
+      "triangles": 145146
     },
     "boxes": 8,
     "santa": {
@@ -83,24 +86,68 @@
       "z": 0,
       "lane": 0,
       "s": 1241.3,
-      "at": -26.37
+      "at": -30.17
     },
     "inv": {
-      "b10": "float"
+      "b10": "shield"
     }
   },
   "render": {
-    "calls": 61,
-    "triangles": 292902,
-    "programs": 42,
-    "textures": 37,
-    "geometries": 55,
+    "calls": 59,
+    "triangles": 337114,
+    "programs": 54,
+    "textures": 39,
+    "geometries": 59,
     "dpr": 1,
     "warmup": {
       "key": "STAGE_03_CHRISTMAS_RUSH:medium:30",
-      "programs": 42,
-      "ms": 190
+      "programs": 54,
+      "ms": 193
     }
+  },
+  "phase03": {
+    "audio": {
+      "ambience": true,
+      "engine": true
+    },
+    "audioEngine": {
+      "state": "running",
+      "muted": false,
+      "volume": 0.7,
+      "ambience": false,
+      "scanning": false,
+      "heartbeat": false
+    },
+    "final30": true,
+    "board": {
+      "rows": 30,
+      "first": [
+        "1",
+        "Zephyrbot",
+        "70% · checkpoint 19",
+        "2",
+        "0",
+        "+30"
+      ],
+      "last": [
+        "30",
+        "Host",
+        "3% · checkpoint 0",
+        "0",
+        "0",
+        "+1"
+      ],
+      "winner": "Leader when time ran outZephyr70% · checkpoint 191st",
+      "heads": [
+        "",
+        "Driver",
+        "Time / progress",
+        "Gifts",
+        "Rewinds",
+        "Points"
+      ]
+    },
+    "unfinished": 30
   },
   "pageErrors": [],
   "errors": []

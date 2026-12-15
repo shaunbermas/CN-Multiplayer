@@ -231,7 +231,7 @@ Laid out as the reference pack's HUD sheet, in the same frosted style as the oth
 | Where | What |
 |-------|------|
 | Top left | `STAGE 03 / 03 · CHRISTMAS RUSH` chip, points |
-| Top centre | Race clock (red in the last 15 s) |
+| Top centre | Race clock (amber with a "Final 30 seconds!" notice at 30 s, red with ticks in the last 10 s) |
 | Top right | Position (3rd / 30) and checkpoints |
 | Bottom left | Speed and the Space boost dial with its cooldown |
 | Bottom centre | Progress strip coloured by section, every kart's dot, the section name |
@@ -257,6 +257,50 @@ lights beyond the sky fill and two directional lights (every bulb and lamp is an
 and integrated-GPU frame rates are still to be measured on the hardware (Phase 03 full multiplayer test); the cloud
 renders with SwiftShader, which says nothing about frame rate.
 
+## Phase 03: final polish, audio, UI and performance (decision 062)
+
+Gameplay is unchanged: the controller, colours, checkpoints, rewind, Santa rules, power-up rules, hazards, timer
+and ranking are the Phase 02 code. The only shared change is data: `results()` also reports `gifts` (power-ups
+collected) and `rewinds` for the results board.
+
+- **Environment**: grand plaza tree (5 snowy tiers, gold garland, baubles, star), bulb garlands over the grid,
+  lollipops; gingerbread houses with icing scallops, gumdrops, candy-cane doors and peppermint discs; market racing
+  line; snowy canyon walls, candy lamps and glowing gap lips on the bridge; running lights, tunnel rings and drop
+  arrows on the coaster; snow lips and frost sparkles on the lake; tyre tracks in Santa's lanes; striped pipes,
+  wall gears and toy blocks in the factory; a gift-box finish gateway. A ring of snowy mountains far outside the
+  fog. Canvas-made road, snow and cracked-ice detail textures. Contact shading baked into vertex colours (no
+  lights added). Small balls use a 20-triangle bead.
+- **Kart**: one shared geometry for all 30 (sloped nose, cowl, bumper, side pods, fenders, spoiler with end
+  plates, headlights, tyres with silver hubs), still 5 draw calls for the fleet.
+- **Driver** (existing contestant model, bone rotations only): lean into steering, head jolt on bumps and hits,
+  dizzy recovery after a rewind, arms up for 6 s after finishing; the kart hops and spins once at the finish; the
+  winner keeps cheering on the results.
+- **Santa**: sleigh with gold trim, runners and a toy sack; Santa waves, then points during the warning; reindeer
+  gallop faster on the charge; the sleigh swoops and shakes before it charges; a star burst on a hit or a shield.
+- **Hazards**: elves and snowmen spring out with squash and stretch; each warns with a sound within 45 m.
+- **Power-up effects** (instanced, short): Turbo peppermint streaks, Float glow globe, Shield bubble, Decoy
+  translucent kart, Frost icy patches, Pulse two rings.
+- **Audio** (synthesised, no files): wind plus a layer per area (village bells, market murmur, coaster clatter,
+  lake shimmer, factory hum); engine pitch and filter follow speed and throttle, road and ice noise; Santa bells
+  and hooves by distance; boost, brake, bump, fall, rewind, checkpoint, gift pickup (golden chime), each power-up,
+  expiry, Santa warning and hit, hazard warnings, final 30 seconds, last-10-seconds ticks, finish fanfare. Rate
+  limited so 30 karts do not flood the mix. Stage 01's ambience and heartbeat stay off in this stage.
+- **HUD**: the clock turns amber at 30 s and red at 10 s with a "Final 30 seconds!" notice; the rest is Phase 02.
+- **Results**: winner card (kart colour, name, finish time or "Leader when time ran out") and a board with rank,
+  driver, time or progress, gifts, rewinds and points. Unfinished drivers rank by checkpoints, then progress.
+  Match scoring is unchanged (placement points, decision 055).
+
+| Measured (cloud, SwiftShader, 30 karts) | High | Medium | Low | Budget (Medium) |
+|---|---|---|---|---|
+| Draw calls | 56 | 62 | 58 | 200 |
+| Triangles | 315k | 336k | 265k | 600k |
+| Shader programs | 71 | 54 | 54 | |
+| Programs compiled during play | 0 | 0 | 0 | 0 |
+
+Network, measured separately (`npm run test:rush`, 2 drivers + 28 bots): room tick 0.63 ms average, 1 ms p95, 4 ms
+max; snapshot 2.9 KB at 20 Hz; in `npm run test:e2e:rush` the guest sees the host's kart at the same position the host
+reports, with 0 room corrections. Real Intel Mac and 30-real-player tests are still to be done.
+
 ## Tests
 
 - `npm test`: `packages/shared/test/rush.test.ts`, 38 tests: course, controller, boost, walls and falls, checkpoints,
@@ -275,4 +319,6 @@ renders with SwiftShader, which says nothing about frame rate.
   real players.
 - `npm run test:e2e:rush`: two browsers + 28 bots: menu card, 30 coloured karts, HUD parts and their places, driving,
   Space boost and its cooldown, F with nothing held, sync, the dressing, obstacles, Santa and the gift boxes drawn
+- `npm run test:e2e:rush` (Phase 03): audio loops running, the final-30 notice, the results board (one row per
+  player, winner card, gifts/rewinds/points), unfinished order by checkpoints then progress
 - `tsx tests/e2e/menu-art.mjs STG03`: the main menu background (the start grid)

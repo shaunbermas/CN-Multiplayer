@@ -7,83 +7,85 @@
     },
     "D": {
       "reportedS": 392,
-      "roomS": 130,
+      "roomS": 129,
       "cp": 1,
       "hostCpBefore": 0,
       "hostAt": [
-        18.622,
-        -116.923
+        18.288,
+        -116.425
       ]
     },
     "C": {
       "fellAtS": 549,
-      "rewoundToS": 487,
+      "rewoundToS": 485,
       "lagS": 1.13,
       "fallback": false
     },
     "B": {
       "checkpoints": 28,
-      "finishTime": 88.133,
-      "place": 2,
-      "reportsSent": 2660
+      "finishTime": 87.933,
+      "place": 3,
+      "reportsSent": 2654
     },
     "E": {
-      "bumps": 162,
-      "falls": 2,
-      "rewinds": 3
+      "bumps": 174,
+      "falls": 1,
+      "rewinds": 1
     },
     "G": {
-      "santaWarns": 4,
-      "santaHits": 1,
+      "santaWarns": 5,
+      "santaHits": 0,
       "maxBoxes": 8,
-      "hostPickups": 2,
-      "hostUses": 2,
-      "uses": 22,
+      "hostPickups": 3,
+      "hostUses": 3,
+      "uses": 20,
       "usesByItem": {
-        "turbo": 9,
+        "turbo": 3,
         "float": 2,
         "shield": 3,
-        "decoy": 1,
-        "frost": 6,
-        "pulse": 1
+        "decoy": 4,
+        "frost": 3,
+        "pulse": 5
       },
-      "hazardHits": 69,
-      "shieldBlocks": 0,
-      "coasterRideS": 6.73
+      "hazardHits": 87,
+      "shieldBlocks": 1,
+      "coasterRideS": 6.76
     },
     "F": {
       "rows": 30,
       "finished": 30,
-      "raceWallS": 98.1,
+      "raceWallS": 97.6,
       "top3": [
         [
-          "Gizmo",
-          86.467,
+          "Clover",
+          86.2,
           30
         ],
         [
-          "Host",
-          88.133,
+          "Quill",
+          87.833,
           29
         ],
         [
-          "Orbit",
-          89.4,
+          "Host",
+          87.933,
           28
         ]
       ],
       "second": {
         "id": "p2",
-        "place": 22,
+        "place": 30,
         "status": "finished",
-        "finishTime": 92.633,
+        "finishTime": 97.5,
         "progress": 1,
         "qualified": false,
         "checkpoints": 28,
         "falls": 1,
         "bumps": 6,
+        "gifts": 1,
+        "rewinds": 1,
         "name": "Second",
-        "points": 9,
+        "points": 1,
         "first": false
       }
     }
@@ -102,19 +104,19 @@
       "final": true,
       "champion": false
     },
-    "knockdowns": 162,
+    "knockdowns": 174,
     "snapshot": {
-      "count": 2000,
-      "avgBytes": 2937
+      "count": 1988,
+      "avgBytes": 2893
     },
-    "ticks": 3080,
+    "ticks": 3061,
     "tickMs": {
-      "avg": 0.559,
+      "avg": 0.626,
       "p95": 1,
-      "max": 6
+      "max": 4
     },
     "inputs": {
-      "accepted": 5420,
+      "accepted": 5562,
       "dropped": 0
     }
   },

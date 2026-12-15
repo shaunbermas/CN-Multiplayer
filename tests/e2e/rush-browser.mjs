@@ -63,7 +63,7 @@ try {
   }
 
   const room = `rush-e2e-${Date.now() % 100000}`;
-  const q = `autojoin=1&quality=medium&room=${room}&startStage=STAGE_03_CHRISTMAS_RUSH&testSeed=11&testRound=120&testBriefing=1`;
+  const q = `autojoin=1&quality=medium&room=${room}&startStage=STAGE_03_CHRISTMAS_RUSH&testSeed=11&testRound=60&testBriefing=1`;
   const host = await open('host');
   await host.goto(`http://127.0.0.1:${PORT}/?name=Host&${q}`);
   await until(host, () => window.__cn?.round().stage === 'STAGE_03_CHRISTMAS_RUSH' && window.__cn.assets().environment === 'ready' && window.__cn.contestants()?.ready, 90_000, 'host ready');
@@ -100,6 +100,8 @@ try {
   // Start the race
   await host.click('[data-testid=start]');
   await until(host, () => window.__cn.round().phase === 'active', 30_000, 'race active');
+  // Phase 03: catch the final-30-seconds notice whenever it shows (the swiftshader runner draws slowly)
+  await host.evaluate(() => { window.__final30 = false; new MutationObserver(() => { if (document.querySelector('[data-testid=rush-final30]')) window.__final30 = true; }).observe(document.body, { subtree: true, childList: true }); });
   await host.waitForSelector('[data-testid=rush-clock]', { timeout: 5000 }).catch(() => {});
   await sleep(500);
   const hud = await host.evaluate(() => ({
@@ -179,8 +181,34 @@ try {
     check(!/[TFSR]/.test(fx), `F with nothing held started an effect (${fx})`);
   }
   await host.keyboard.up('KeyW'); await guest.keyboard.up('KeyW');
-
   report.render = await host.evaluate(() => window.__cn.renderInfo());
+
+  // Phase 03: festive sound loops run, the final 30 s notice shows, and the race ends on the results board
+  report.phase03 = { audio: await host.evaluate(() => window.__cnRushAudio?.() ?? null), audioEngine: await host.evaluate(() => window.__cnAudio?.() ?? null) };
+  if (report.phase03.audioEngine?.state === 'running') check(report.phase03.audio?.ambience && report.phase03.audio?.engine, `Christmas Rush sound loops not running: ${JSON.stringify(report.phase03.audio)}`);
+  check(!report.phase03.audioEngine?.ambience, 'the Stage 01 night drone plays in Christmas Rush');
+  await until(host, () => window.__cn.round().phase !== 'active', 120_000, 'race end (timer)');
+  report.phase03.final30 = await host.evaluate(() => window.__final30);
+  check(report.phase03.final30, 'the final 30 seconds notice never showed');
+  await until(host, () => document.querySelectorAll('[data-testid=rush-row]').length > 0, 30_000, 'race results board');
+  const board = await host.evaluate(() => {
+    const rows = [...document.querySelectorAll('[data-testid=rush-row]')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent.trim()));
+    const res = window.__cn.results?.() ?? null;
+    return { rows: rows.length, first: rows[0], last: rows[rows.length - 1], winner: document.querySelector('[data-testid=rush-winner]')?.textContent ?? '', heads: [...document.querySelectorAll('.rush-board th')].map((th) => th.textContent), res };
+  });
+  report.phase03.board = { rows: board.rows, first: board.first, last: board.last, winner: board.winner, heads: board.heads };
+  const players = await host.evaluate(() => window.__cn.players().filter((p) => p.status !== 'waiting').length);
+  check(board.rows === players, `results board lists ${board.rows} of ${players} drivers`);
+  check(board.winner.length > 0 && board.first?.[0] === '1', 'no winner card / first row');
+  check(['Gifts', 'Rewinds', 'Points'].every((h) => board.heads.includes(h)), `results board columns: ${board.heads}`);
+  // unfinished drivers are ranked by checkpoints, then distance (the room's order, shown as is)
+  if (Array.isArray(board.res)) {
+    const un = board.res.filter((r) => r.status !== 'finished');
+    const sorted = un.every((r, i) => i === 0 || (un[i - 1].checkpoints > r.checkpoints) || (un[i - 1].checkpoints === r.checkpoints && un[i - 1].progress >= r.progress));
+    report.phase03.unfinished = un.length;
+    check(sorted, 'unfinished drivers are not ranked by checkpoints, then progress');
+  }
+  await host.screenshot({ path: `${shots}/stage03-results.png` });
   report.pageErrors = pageErrors;
   check(pageErrors.length === 0, `page errors: ${pageErrors.slice(0, 5).join(' | ')}`);
 } catch (e) {

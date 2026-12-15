@@ -10,11 +10,13 @@ const BASE = {
   cyl6: () => new THREE.CylinderGeometry(1, 1, 1, 6),
   cone: () => new THREE.ConeGeometry(1, 1, 8),
   cone4: () => new THREE.ConeGeometry(1, 1, 4),
-  ball: () => new THREE.SphereGeometry(1, 10, 8),
-  dome: () => new THREE.SphereGeometry(1, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2),
+  ball: () => new THREE.SphereGeometry(1, 8, 6),
+  dome: () => new THREE.SphereGeometry(1, 9, 3, 0, Math.PI * 2, 0, Math.PI / 2),
   gem: () => new THREE.OctahedronGeometry(1, 0),
   rock: () => new THREE.DodecahedronGeometry(1, 0),
-  ring: () => new THREE.TorusGeometry(1, 0.12, 6, 18),
+  ring: () => new THREE.TorusGeometry(1, 0.12, 5, 14),
+  /** Small round things (bulbs, beads, baubles under 0.35 m) use this 20-triangle ball instead of a 160-triangle sphere. */
+  bead: () => new THREE.IcosahedronGeometry(1, 0),
 } as const;
 export type Shape = keyof typeof BASE;
 
@@ -28,22 +30,76 @@ function base(s: Shape): THREE.BufferGeometry {
 const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler(), tmpV = new THREE.Vector3(), tmpS = new THREE.Vector3();
 const tmpC = new THREE.Color();
 
+/** Peppermint candy disc (radius 1, thickness 1 along Y): alternating red and white sectors on both faces and a
+ *  white rim. Its own vertex colours (Kit.add keeps them when the colour is ''). */
+function peppermintGeo(): THREE.BufferGeometry {
+  const pos: number[] = [], col: number[] = [];
+  const red = new THREE.Color('#e8364a'), white = new THREE.Color('#fff8f0');
+  const n = 16;
+  for (let i = 0; i < n; i++) {
+    const a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2;
+    const c = Math.floor(i / 2) % 2 ? red : white;
+    const x0 = Math.cos(a0), z0 = Math.sin(a0), x1 = Math.cos(a1), z1 = Math.sin(a1);
+    for (const y of [0.5, -0.5]) {
+      const tri = y > 0 ? [[0, y, 0], [x1, y, z1], [x0, y, z0]] : [[0, y, 0], [x0, y, z0], [x1, y, z1]];
+      for (const v of tri) { pos.push(v[0], v[1], v[2]); col.push(c.r, c.g, c.b); }
+    }
+    for (const v of [[x0, 0.5, z0], [x1, 0.5, z1], [x1, -0.5, z1], [x0, 0.5, z0], [x1, -0.5, z1], [x0, -0.5, z0]]) { pos.push(v[0], v[1], v[2]); col.push(white.r, white.g, white.b); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
+let pepper: THREE.BufferGeometry | null = null;
+export const peppermint = () => (pepper ??= peppermintGeo());
+
+/**
+ * Baked contact shading (Phase 03, "baked or simple lighting"): a shape that stands on something gets darker toward
+ * its foot, like soft ambient occlusion, so props sit on the snow instead of floating. Computed once when the kit is
+ * built; nothing per frame, no shadow maps.
+ */
+function bakeContact(g: THREE.BufferGeometry, col: Float32Array): void {
+  const pos = g.attributes.position;
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < pos.count; i++) { const y = pos.getY(i); if (y < lo) lo = y; if (y > hi) hi = y; }
+  const h = hi - lo;
+  if (h < 0.5) return;
+  const span = Math.min(2.2, h * 0.6);
+  for (let i = 0; i < pos.count; i++) {
+    const u = Math.min(1, (pos.getY(i) - lo) / span);
+    const f = 0.6 + 0.4 * u * u * (3 - 2 * u);
+    col[i * 3] *= f; col[i * 3 + 1] *= f; col[i * 3 + 2] *= f * 1.04 + (1 - f) * 0.12; // a cool tint in the shade
+  }
+}
+
 export class Kit {
   private parts: THREE.BufferGeometry[] = [];
   /** Shapes so far (for tests and the performance notes). */
   count = 0;
+  /** Bake contact shading into the vertex colours (lit kits; never the glowing ones). */
+  constructor(private readonly opts: { ao?: boolean } = {}) {}
 
   /** Add a shape: position, scale, rotation (radians: yaw about Y, then pitch about X, then roll about Z). */
   add(shape: Shape | THREE.BufferGeometry, color: string, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1, ry = 0, rx = 0, rz = 0): this {
-    const src = typeof shape === 'string' ? base(shape) : shape;
-    const g = src.clone();
+    // small balls are beads (a fraction of the triangles; at that size nobody sees the facets)
+    const small = shape === 'ball' && Math.max(sx, sy, sz) < 0.35;
+    const src = typeof shape === 'string' ? base(small ? 'bead' : shape) : shape;
+    const g = src.index ? src.toNonIndexed() : src.clone();
+    if (g.attributes.uv) g.deleteAttribute('uv');
     tmpE.set(rx, ry, rz, 'YXZ');
     tmpM.compose(tmpV.set(x, y, z), tmpQ.setFromEuler(tmpE), tmpS.set(sx, sy, sz));
     g.applyMatrix4(tmpM);
-    tmpC.set(color);
     const n = g.attributes.position.count;
-    const col = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { col[i * 3] = tmpC.r; col[i * 3 + 1] = tmpC.g; col[i * 3 + 2] = tmpC.b; }
+    let col: Float32Array;
+    if (!color && src.attributes.color) col = new Float32Array(g.attributes.color.array as Float32Array); // the shape's own colours
+    else {
+      tmpC.set(color || '#ffffff');
+      col = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { col[i * 3] = tmpC.r; col[i * 3 + 1] = tmpC.g; col[i * 3 + 2] = tmpC.b; }
+    }
+    if (this.opts.ao) bakeContact(g, col);
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     this.parts.push(g);
     this.count++;
@@ -51,7 +107,7 @@ export class Kit {
   }
 
   /** A shape placed in a local frame (origin ox, oz, facing yaw): `along` is forward (-Z at yaw 0), `side` is right. */
-  local(shape: Shape, color: string, ox: number, oy: number, oz: number, yaw: number, side: number, up: number, along: number, sx = 1, sy = 1, sz = 1, ry = 0, rx = 0, rz = 0): this {
+  local(shape: Shape | THREE.BufferGeometry, color: string, ox: number, oy: number, oz: number, yaw: number, side: number, up: number, along: number, sx = 1, sy = 1, sz = 1, ry = 0, rx = 0, rz = 0): this {
     const c = Math.cos(yaw), s = Math.sin(yaw);
     const x = ox + side * c - along * s, z = oz - side * s - along * c;
     return this.add(shape, color, x, oy + up, z, sx, sy, sz, yaw + ry, rx, rz);

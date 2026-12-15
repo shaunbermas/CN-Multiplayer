@@ -8,7 +8,7 @@
 //   bottom right   the power-up held (F)
 //   centre         Santa's warning, checkpoint, fall, rewind and power-up notices
 // Driven by the room's public race state (round.rush), the race feed and your own kart (rushHud).
-import { RUSH, RUSH_ITEM_NAMES, sectionAt, type RushItem } from '@cn-trials/shared';
+import { colorwayById, RUSH, RUSH_ITEM_NAMES, sectionAt, type RushItem } from '@cn-trials/shared';
 import type { TrialRoom } from '../net.ts';
 import { rushHud } from '../stages/rush/RushController.tsx';
 import { localKart, rushTrack } from '../stages/rush/rushClient.ts';
@@ -34,10 +34,13 @@ export function RushClock({ room }: { room: TrialRoom }) {
   const r = room.round;
   if (!r.rush || r.phase !== 'active') return null;
   const left = room.remaining();
+  // Final 30 seconds (Phase 03): the clock turns red and a notice drops in under it for a moment
+  const notice = left <= 30 && left > 27 && rushHud.final30At > 0 && performance.now() - rushHud.final30At < 3000;
   return (
-    <div className={`rush-clock${left <= 15 ? ' late' : ''}`} data-testid="rush-clock">
-      <small>Race</small>
+    <div className={`rush-clock${left <= 30 ? ' late' : ''}${left <= 10 ? ' last' : ''}`} data-testid="rush-clock">
+      <small>{left <= 30 ? 'Final seconds' : 'Race'}</small>
       <b className="num" data-testid="timer">{fmt(left)}</b>
+      {notice && <span className="rush-final30" data-testid="rush-final30">Final 30 seconds!</span>}
     </div>
   );
 }
@@ -166,4 +169,48 @@ export function rushFeedLines(room: TrialRoom): { key: string; text: string; cls
     const text = e.kind === 'fall' ? `${name} fell off the course` : e.kind === 'santa' ? `Santa caught ${name}` : `${name} finished ${ordinal((e as { place: number }).place)}`;
     return { key: `${e.kind}${e.n}`, cls: e.kind === 'finish' ? 'finished' : 'collision', text };
   });
+}
+
+const fmtTime = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
+
+/**
+ * Race results (Phase 03, owner brief section 10): the winner's card (kart colour, nickname, finish time) and the full
+ * leaderboard: rank, nickname, finish time or progress (unfinished karts are ranked by checkpoints, then distance,
+ * by the room), gift boxes collected, rewinds and the placement points this stage gave (decision 055 scoring,
+ * unchanged). Rows arrive in the room's final order.
+ */
+export function RushResultsBoard({ room }: { room: TrialRoom }) {
+  const rows = room.results;
+  if (!rows.length || !rows.some((r) => r.checkpoints !== undefined)) return null;
+  const w = rows[0];
+  const kart = (id: string) => `#${colorwayById(room.players.get(id)?.colorway)?.coatSecondary ?? 'c92a2a'}`;
+  const result = (r: (typeof rows)[number]) => r.status === 'finished' ? fmtTime(r.finishTime) : `${Math.round(r.progress * 100)}% · checkpoint ${r.checkpoints ?? 0}`;
+  return (
+    <div className="rush-results" data-testid="rush-results">
+      <div className={`rush-winner${w.id === room.id ? ' me' : ''}`} data-testid="rush-winner">
+        <span className="rush-winner-kart" style={{ background: kart(w.id) }} aria-hidden="true"><i /></span>
+        <span className="rush-winner-txt">
+          <small>{w.status === 'finished' ? 'Race winner' : 'Leader when time ran out'}</small>
+          <b>{w.name}{w.id === room.id && <em> (you)</em>}</b>
+          <span className="num">{w.status === 'finished' ? `Finished in ${fmtTime(w.finishTime)}` : result(w)}</span>
+        </span>
+        <span className="rush-winner-place">1<sup>st</sup></span>
+      </div>
+      <table className="board rush-board" data-testid="rush-board">
+        <thead><tr><th /><th>Driver</th><th>Time / progress</th><th className="r">Gifts</th><th className="r">Rewinds</th><th className="r">Points</th></tr></thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id} className={r.id === room.id ? 'me' : ''} data-testid="rush-row">
+              <td className="place">{r.place}</td>
+              <td className="name"><i className="rush-dotc" style={{ background: kart(r.id) }} />{r.name}{r.bot && <span className="tag bot">bot</span>}</td>
+              <td className="num">{result(r)}</td>
+              <td className="r num">{r.gifts ?? 0}</td>
+              <td className="r num">{r.rewinds ?? 0}</td>
+              <td className={`r gain${r.points ? '' : ' zero'}`}>+{r.points}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }

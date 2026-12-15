@@ -23,8 +23,10 @@ export function AudioDirector({ room }: { room: TrialRoom }) {
     let released = false, pulseN = -1, wasHidden = false;
     let agSeen = room.agawanFeed.length ? room.agawanFeed[room.agawanFeed.length - 1].at : 0, motifAt = 0;
     const tick = () => {
-      startAmbience(); // no-op until sound is allowed and unmuted, or once running
       const r = room.round;
+      // Christmas Rush has its own festive ambience and kart sounds (stages/rush/rushAudio.ts): no night drone there.
+      if (r.rush) stopAmbience();
+      else startAmbience(); // no-op until sound is allowed and unmuted, or once running
       // Countdown 3, 2, 1, then GO when the round starts.
       if (r.phase === 'countdown') {
         const n = Math.max(1, Math.ceil(room.remaining()));
@@ -67,7 +69,7 @@ export function AudioDirector({ room }: { room: TrialRoom }) {
         if (h?.pulse && h.pulse.n !== pulseN) { sfx.pulse(h.pulse.strength); pulseN = h.pulse.n; }
         const hidden = !!h?.hide;
         if (hidden !== wasHidden) { sfx.hide(); wasHidden = hidden; }
-      } else if (r.phase === 'active') {
+      } else if (r.phase === 'active' && !r.rush) {
         // Heartbeat (decision 037): races on green while you are still in it, pounds on red; calm once you are out.
         startHeartbeat();
         const me = room.self;

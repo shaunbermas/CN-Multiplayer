@@ -764,7 +764,12 @@ label.check { display: flex !important; align-items: center; gap: 8px; font: 500
 .rush-clock { display: grid; justify-items: center; gap: 2px; background: var(--glass); border: 1px solid var(--glass-line); border-bottom: 3px solid #d6336c; border-radius: 7px; padding: 8px 18px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
 .rush-clock small { font: 700 calc(11px * var(--hud-scale))/1 var(--display); letter-spacing: 0.22em; text-transform: uppercase; color: var(--muted); }
 .rush-clock b { font: 800 calc(40px * var(--hud-scale))/1 var(--display); }
+.rush-clock { position: relative; }
+.rush-clock.late { border-bottom-color: var(--hold); }
 .rush-clock.late b { color: var(--hold); }
+.rush-clock.last b { animation: rush-tick 1s steps(1) infinite; }
+@keyframes rush-tick { 0% { transform: scale(1.08); } 30% { transform: scale(1); } }
+.rush-final30 { position: absolute; top: calc(100% + 10px); left: 50%; transform: translateX(-50%); white-space: nowrap; background: var(--hold); color: #fff; font: 800 calc(16px * var(--hud-scale))/1 var(--display); letter-spacing: 0.14em; text-transform: uppercase; padding: 8px 14px; border-radius: 6px; animation: pop 0.3s ease-out; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); }
 .rush-place { display: grid; justify-items: end; gap: 3px; background: var(--glass); border: 1px solid var(--glass-line); border-bottom: 3px solid #f3c623; border-radius: 7px; padding: 8px 18px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
 .rush-place small { font: 700 calc(11px * var(--hud-scale))/1 var(--display); letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); }
 .rush-item { position: fixed; right: 26px; bottom: calc(106px * var(--hud-scale)); display: flex; gap: 10px; align-items: center; background: var(--glass); border: 1px solid var(--glass-line); border-bottom: 3px solid #3a3f44; border-radius: 7px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); padding: 8px 14px; }
@@ -808,3 +813,18 @@ label.check { display: flex !important; align-items: center; gap: 8px; font: 500
 .rush-cp-flash { position: fixed; top: 24%; left: 50%; transform: translateX(-50%); font: 800 calc(26px * var(--hud-scale))/1 var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: #8ce99a; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6); animation: pop 0.25s ease-out; }
 .rush-rewind-fx { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 40%, rgba(77, 171, 247, 0.45) 100%); animation: rush-rewind 1.2s ease-out forwards; }
 @keyframes rush-rewind { 0% { opacity: 1; filter: hue-rotate(0deg); } 100% { opacity: 0; } }
+
+/* Christmas Rush results (Phase 03): the winner's card and the race board, in the ceremony's frosted card */
+.rush-results { display: grid; gap: 12px; margin-top: 8px; }
+.rush-winner { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 8px; background: linear-gradient(90deg, rgba(201, 163, 91, 0.22), rgba(201, 163, 91, 0.04)); border: 1px solid rgba(201, 163, 91, 0.45); }
+.rush-winner.me { box-shadow: 0 0 0 2px var(--brass) inset; }
+.rush-winner-kart { width: 54px; height: 34px; border-radius: 8px 8px 5px 5px; position: relative; box-shadow: inset 0 -6px 0 rgba(0, 0, 0, 0.25); flex: none; }
+.rush-winner-kart i { position: absolute; left: 50%; top: -12px; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%; background: rgba(255, 255, 255, 0.85); }
+.rush-winner-txt { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.rush-winner-txt small { font: 700 11px/1 var(--display); letter-spacing: 0.2em; text-transform: uppercase; color: var(--brass); }
+.rush-winner-txt b { font: 800 24px/1.05 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rush-winner-txt b em { font-style: normal; color: var(--muted); font-size: 0.7em; }
+.rush-winner-txt .num { color: var(--muted); font: 600 14px/1.2 var(--display); letter-spacing: 0.04em; }
+.rush-winner-place { font: 800 40px/1 var(--display); color: var(--brass); }
+.rush-winner-place sup { font-size: 0.4em; }
+.rush-board .rush-dotc { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; vertical-align: 0; }

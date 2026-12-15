@@ -11,12 +11,12 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { RUSH, obstacleAt, sampleAt, type Obstacle } from '@cn-trials/shared';
 import type { TrialRoom } from '../../net.ts';
-import { sfx } from '../../game/audio.ts';
+import { rushSound } from './rushAudio.ts';
 import { Kit, candyPost, kitGlow, kitLit } from './rushKit.ts';
 import { kartPoses, localKart, rushObstacles, rushRaceT, rushTrack as track } from './rushClient.ts';
 
 /** For tests: what is on the course right now. */
-export const rushLive = { boxes: 0, santa: 'idle', santaVisible: false, warnLane: '', decoys: 0, frost: 0, shields: 0, obstacles: 0, obstaclesOut: 0 };
+export const rushLive = { boxes: 0, santa: 'idle', santaVisible: false, warnLane: '', decoys: 0, frost: 0, shields: 0, trails: 0, globes: 0, obstacles: 0, obstaclesOut: 0 };
 
 /** Build one obstacle's model (local frame: origin at its base, facing down the course = -Z, right = +X). */
 function obstacleModel(o: Obstacle): { root: THREE.Group; part: THREE.Object3D; mat: THREE.Material[] } {
@@ -121,6 +121,17 @@ function obstacleModel(o: Obstacle): { root: THREE.Group; part: THREE.Object3D; 
   return { root, part, mat: [lit, glow] };
 }
 
+/** A pop-out spring per obstacle: when `out` turns on, a damped bounce (y overshoots and settles) for squash and stretch. */
+const springs = new Map<string, { out: boolean; at: number }>();
+function springOut(id: string, out: boolean, t: number): { y: number } {
+  let s = springs.get(id);
+  if (!s) { s = { out, at: -10 }; springs.set(id, s); }
+  if (out && !s.out) s.at = t;
+  s.out = out;
+  const u = t - s.at;
+  return { y: out && u >= 0 && u < 1.2 ? Math.exp(-u * 5) * Math.sin(u * 20) : 0 };
+}
+
 function Obstacles({ room }: { room: TrialRoom }) {
   const models = useMemo(() => rushObstacles.map((o) => ({ o, ...obstacleModel(o) })), []);
   useEffect(() => () => { for (const m of models) { m.root.traverse((x) => { const me = x as THREE.Mesh; if (me.isMesh) { me.geometry.dispose(); (me.material as THREE.Material).dispose(); } }); for (const mm of m.mat) mm.dispose(); } }, [models]);
@@ -139,8 +150,22 @@ function Obstacles({ room }: { room: TrialRoom }) {
         }
         case 'cart': part.position.x = -n.a; break; // lat is to the left, the model's +X is to the right
         case 'cane': part.rotation.z = Math.asin(Math.max(-1, Math.min(1, -(n.a * o.size) / 6.4))); break; // tip to the left = model -X
-        case 'elf': part.visible = n.out || n.warn; part.position.y = n.out ? 0.9 : -1.6 + Math.sin(t * 40) * 0.05; break; // the hat peeks out first
-        case 'snowman': part.position.y = -3.1 + n.a * 3.1 + (n.warn ? 0.3 + Math.sin(t * 30) * 0.08 : 0); break;
+        case 'elf': {
+          // the hat peeks out first, then the elf springs up on its coil and bounces to a stop (squash and stretch)
+          const u = springOut(o.id, n.out, t);
+          part.visible = n.out || n.warn;
+          part.position.y = n.out ? 0.9 + u.y * 0.55 : -1.6 + Math.sin(t * 40) * 0.05;
+          part.scale.set(1 / Math.sqrt(1 + u.y * 0.35), 1 + u.y * 0.35, 1 / Math.sqrt(1 + u.y * 0.35));
+          part.rotation.z = n.out ? Math.sin(t * 7) * 0.12 : 0;
+          break;
+        }
+        case 'snowman': {
+          const u = springOut(o.id, n.a > 0.95, t);
+          part.position.y = -3.1 + n.a * 3.1 + (n.warn ? 0.3 + Math.sin(t * 30) * 0.08 : 0);
+          part.scale.set(1 - u.y * 0.15, 1 + u.y * 0.22, 1 - u.y * 0.15);
+          part.rotation.z = n.a > 0.95 ? Math.sin(t * 5 + o.s) * 0.07 : 0;
+          break;
+        }
         case 'soldier': {
           const c = n.circles[0]; // the root sits in the lane; the soldier marches from the roadside to it
           const latNow = (c.x - o.x) * o.lx + (c.z - o.z) * o.lz;
@@ -158,7 +183,7 @@ function Obstacles({ room }: { room: TrialRoom }) {
       }
       // a warning sound once per cycle when your kart is close (drum for soldiers, a creak for gifts)
       const seen = warnSeen.current.get(o.id) ?? false;
-      if (n.warn && !seen && (o.kind === 'soldier' || o.kind === 'gift') && Math.abs(localKart.s - o.s) < 45) sfx.bell(o.kind === 'soldier' ? 196 : 330, 0, 0.05);
+      if (n.warn && !seen && (o.kind === 'soldier' || o.kind === 'gift' || o.kind === 'elf' || o.kind === 'snowman') && Math.abs(localKart.s - o.s) < 45) rushSound.hazard(o.kind);
       warnSeen.current.set(o.id, n.warn);
     }
     rushLive.obstacles = models.length;
@@ -199,35 +224,60 @@ function Conveyors() {
   return <primitive object={mesh} />;
 }
 
-/** Santa, his sleigh and two reindeer: one kit mesh (original design; the reindeer have brown noses). */
+/** Santa, his sleigh and two reindeer (original design; the reindeer have brown noses). Three kit meshes plus one
+ *  glow mesh: the sleigh with Santa, his waving arm, and the reindeer team (bobs at a gallop on its own). */
 function buildSanta(): THREE.Group {
-  const lit = kitLit();
-  const k = new Kit();
-  // sleigh (front = -Z): red body with a curled gold front, gold runners
-  k.add('box', '#c92a2a', 0, 0.9, 0.3, 1.9, 0.9, 2.6); k.add('box', '#a61e1e', 0, 1.45, 1.35, 1.9, 0.9, 0.5);
-  k.add('box', '#ffd43b', 0, 1.38, 0.3, 1.95, 0.1, 2.65);
-  for (const sx of [-0.85, 0.85]) { k.add('box', '#ffd43b', sx, 0.25, 0.2, 0.12, 0.12, 3.2); k.add('ring', '#ffd43b', sx, 0.62, -1.45, 0.42, 0.42, 0.42, Math.PI / 2); }
-  // Santa: red coat, white trim and beard, black belt, red hat with a white bobble
-  k.add('cyl', '#d6336c', 0, 1.75, 0.45, 0.55, 0.95, 0.55); k.add('box', '#1b1b1f', 0, 1.6, 0.45, 1.14, 0.14, 1.14); k.add('box', '#ffd43b', 0, 1.6, -0.12, 0.22, 0.16, 0.04);
-  k.add('ball', '#f4c7a1', 0, 2.5, 0.45, 0.33, 0.33, 0.33); k.add('ball', '#fbfdff', 0, 2.32, 0.18, 0.36, 0.34, 0.22);
-  k.add('cone', '#d6336c', 0, 2.95, 0.5, 0.33, 0.55, 0.33, 0, 0.3); k.add('ball', '#fbfdff', 0, 3.2, 0.62, 0.11, 0.11, 0.11); k.add('cyl', '#fbfdff', 0, 2.72, 0.45, 0.36, 0.1, 0.36);
-  for (const sx of [-0.55, 0.55]) { k.add('cyl', '#d6336c', sx, 1.95, 0.15, 0.13, 0.65, 0.13, 0, 1.0); k.add('ball', '#fbfdff', sx, 1.75, -0.18, 0.13, 0.13, 0.13); }
-  k.add('ball', '#1b1b1f', -0.11, 2.56, 0.14, 0.04, 0.04, 0.04); k.add('ball', '#1b1b1f', 0.11, 2.56, 0.14, 0.04, 0.04, 0.04);
+  const lit = kitLit(), glow = kitGlow();
+  const k = new Kit(), gl = new Kit(), arm = new Kit(), deer = new Kit();
+  // sleigh (front = -Z): a deep red body with a raised back, gold trim and swirls, curled gold runners
+  k.add('box', '#b3202a', 0, 0.9, 0.3, 1.9, 0.9, 2.6); k.add('box', '#951a22', 0, 1.5, 1.3, 1.95, 1.0, 0.6);
+  k.add('box', '#ffd43b', 0, 1.38, 0.3, 1.98, 0.1, 2.68); k.add('box', '#ffd43b', 0, 2.02, 1.3, 2.0, 0.1, 0.66);
+  for (const sx of [-0.99, 0.99]) for (const z of [-0.5, 0.3, 1.1]) k.add('ring', '#ffd43b', sx, 0.95, z, 0.28, 0.28, 0.28, Math.PI / 2);
+  for (const sx of [-0.85, 0.85]) {
+    k.add('box', '#ffd43b', sx, 0.22, 0.2, 0.12, 0.1, 3.3);
+    k.add('ring', '#ffd43b', sx, 0.62, -1.5, 0.42, 0.42, 0.42, Math.PI / 2);
+    for (const z of [-0.6, 1.0]) k.add('box', '#ffd43b', sx, 0.45, z, 0.08, 0.45, 0.08);
+  }
+  // the toy sack behind Santa (green, tied with gold) with presents peeking out
+  k.add('ball', '#2b8a3e', 0, 1.95, 1.15, 0.75, 0.7, 0.55); k.add('cyl', '#ffd43b', 0, 2.55, 1.15, 0.22, 0.1, 0.22);
+  k.add('box', '#4dabf7', -0.3, 2.65, 1.1, 0.3, 0.3, 0.3, 0.4); k.add('box', '#e8364a', 0.28, 2.7, 1.2, 0.28, 0.28, 0.28, -0.3);
+  // Santa: red coat, white fur trim and beard, black belt with a gold buckle, red hat with a white bobble
+  k.add('cyl', '#d6336c', 0, 1.75, 0.35, 0.58, 0.95, 0.58); k.add('cyl', '#fbfdff', 0, 1.3, 0.35, 0.6, 0.1, 0.6);
+  k.add('box', '#1b1b1f', 0, 1.6, 0.35, 1.18, 0.14, 1.18); k.add('box', '#ffd43b', 0, 1.6, -0.24, 0.24, 0.18, 0.04);
+  k.add('ball', '#f4c7a1', 0, 2.5, 0.35, 0.33, 0.33, 0.33); k.add('ball', '#fbfdff', 0, 2.3, 0.1, 0.38, 0.36, 0.24);
+  k.add('ball', '#f08c8c', 0, 2.5, 0.02, 0.07, 0.06, 0.05); // rosy nose
+  k.add('cone', '#d6336c', 0, 2.95, 0.4, 0.34, 0.55, 0.34, 0, 0.3); k.add('ball', '#fbfdff', 0, 3.2, 0.52, 0.12, 0.12, 0.12); k.add('cyl', '#fbfdff', 0, 2.72, 0.35, 0.37, 0.1, 0.37);
+  k.add('cyl', '#d6336c', 0.55, 1.95, 0.05, 0.13, 0.65, 0.13, 0, 1.0); k.add('ball', '#fbfdff', 0.55, 1.75, -0.28, 0.13, 0.13, 0.13); // reins hand
+  k.add('ball', '#1b1b1f', -0.11, 2.56, 0.04, 0.04, 0.04, 0.04); k.add('ball', '#1b1b1f', 0.11, 2.56, 0.04, 0.04, 0.04, 0.04);
+  // the waving arm (pivot at the shoulder): Santa waves to the karts and points down his lane on a warning
+  arm.add('cyl', '#d6336c', 0, 0.32, 0, 0.13, 0.65, 0.13); arm.add('ball', '#fbfdff', 0, 0.68, 0, 0.15, 0.15, 0.15);
+  // a lantern on the front of the sleigh (glows)
+  gl.add('box', '#ffe8a3', 0, 1.6, -1.15, 0.22, 0.3, 0.22); gl.add('gem', '#ffd43b', -0.6, 1.5, -1.0, 0.1, 0.14, 0.1); gl.add('gem', '#ffd43b', 0.6, 1.5, -1.0, 0.1, 0.14, 0.1);
   // reins and two reindeer ahead of the sleigh
   for (const sx of [-0.7, 0.7]) {
     const z = -3.2;
-    k.add('box', '#9c6b3f', sx, 1.15, z, 0.6, 0.6, 1.5); // body
-    for (const [lx, lz] of [[-0.2, -0.55], [0.2, -0.55], [-0.2, 0.55], [0.2, 0.55]]) k.add('cyl', '#7a5230', sx + lx, 0.45, z + lz, 0.08, 0.9, 0.08);
-    k.add('box', '#9c6b3f', sx, 1.65, z - 0.85, 0.38, 0.38, 0.6, 0, -0.5); // head
-    k.add('ball', '#5c3a1e', sx, 1.55, z - 1.18, 0.1, 0.1, 0.1); // brown nose
-    k.add('box', '#c92a2a', sx, 1.35, z - 0.55, 0.62, 0.12, 0.12); k.add('ball', '#ffd43b', sx, 1.25, z - 0.6, 0.09, 0.09, 0.09); // collar and bell
-    for (const ax of [-0.15, 0.15]) { k.add('cyl', '#e3c9a0', sx + ax, 2.05, z - 0.8, 0.04, 0.5, 0.04, 0, 0, ax > 0 ? -0.4 : 0.4); k.add('cyl', '#e3c9a0', sx + ax * 1.8, 2.2, z - 0.85, 0.035, 0.3, 0.035, 0, 0.6, 0); }
-    k.add('box', '#5c3a1e', sx * 0.5, 1.2, -1.6, 0.04, 0.04, 2.0);
+    deer.add('box', '#9c6b3f', sx, 1.15, z, 0.62, 0.62, 1.5); deer.add('box', '#e3c9a0', sx, 0.95, z, 0.5, 0.2, 1.3); // body, pale belly
+    deer.add('ball', '#e3c9a0', sx, 1.35, z + 0.78, 0.18, 0.18, 0.12); // tail
+    for (const [lx, lz] of [[-0.2, -0.55], [0.2, -0.55], [-0.2, 0.55], [0.2, 0.55]]) { deer.add('cyl', '#7a5230', sx + lx, 0.5, z + lz, 0.08, 0.8, 0.08); deer.add('cyl', '#3b2314', sx + lx, 0.08, z + lz, 0.09, 0.14, 0.09); }
+    deer.add('box', '#9c6b3f', sx, 1.65, z - 0.85, 0.38, 0.38, 0.6, 0, -0.5); // head
+    deer.add('ball', '#5c3a1e', sx, 1.55, z - 1.18, 0.1, 0.1, 0.1); // brown nose
+    deer.add('ball', '#1b1b1f', sx - 0.15, 1.78, z - 0.95, 0.04, 0.04, 0.04); deer.add('ball', '#1b1b1f', sx + 0.15, 1.78, z - 0.95, 0.04, 0.04, 0.04);
+    deer.add('box', '#c92a2a', sx, 1.35, z - 0.55, 0.64, 0.14, 0.14); deer.add('ball', '#ffd43b', sx, 1.24, z - 0.62, 0.1, 0.1, 0.1); // collar and bell
+    for (const ax of [-0.15, 0.15]) { deer.add('cyl', '#e3c9a0', sx + ax, 2.05, z - 0.8, 0.04, 0.5, 0.04, 0, 0, ax > 0 ? -0.4 : 0.4); deer.add('cyl', '#e3c9a0', sx + ax * 1.8, 2.2, z - 0.85, 0.035, 0.3, 0.035, 0, 0.6, 0); }
+    deer.add('box', '#5c3a1e', sx * 0.5, 1.2, -1.6, 0.04, 0.04, 2.0); // reins
+    deer.add('box', '#c92a2a', sx, 1.48, z + 0.1, 0.66, 0.08, 0.5); // saddle cloth
   }
   const g = new THREE.Group();
   g.name = 'RUSH_SANTA';
-  const mesh = k.build('santa', lit);
-  g.add(mesh);
+  g.add(k.build('santa', lit));
+  g.add(gl.build('santa_glow', glow));
+  const armMesh = arm.build('santa_arm', lit);
+  armMesh.position.set(-0.55, 2.15, 0.35);
+  armMesh.name = 'SANTA_ARM';
+  g.add(armMesh);
+  const deerMesh = deer.build('santa_deer', lit);
+  deerMesh.name = 'SANTA_DEER';
+  g.add(deerMesh);
   return g;
 }
 
@@ -262,7 +312,6 @@ function Santa({ room }: { room: TrialRoom }) {
     for (const r of ribbons) r.geometry.dispose();
     (ribbons[0]?.material as THREE.Material | undefined)?.dispose();
   }, [santa, ribbons]);
-  const last = useRef('');
   useFrame((st) => {
     const sa = room.round.rush?.santa;
     const zones = track.santaZones;
@@ -273,27 +322,34 @@ function Santa({ room }: { room: TrialRoom }) {
     const p = sampleAt(track, sa.s);
     let y = p.y, yaw = p.yaw + Math.PI, tilt = 0; // facing back along the course, toward the karts
     const into = Math.max(0, rushRaceT(room) - sa.at);
+    const arm = santa.getObjectByName('SANTA_ARM')!, deer = santa.getObjectByName('SANTA_DEER')!;
+    let gallop = 4, wave = Math.sin(t * 5) * 0.5 - 2.2;
     if (sa.st === 'idle' || sa.st === 'rest' || room.round.phase !== 'active') {
       const h = sampleAt(track, z.s1 + 8);
       santa.position.set(h.x + Math.sin(t * 0.6) * 3, h.y + 9 + Math.sin(t * 1.3) * 0.6, h.z + Math.cos(t * 0.6) * 3);
-      santa.rotation.set(0, h.yaw + Math.PI + Math.sin(t * 0.6) * 0.4, 0);
+      santa.rotation.set(Math.sin(t * 1.3) * 0.05, h.yaw + Math.PI + Math.sin(t * 0.6) * 0.4, Math.sin(t * 0.6) * 0.08, 'YXZ');
     } else {
-      if (sa.st === 'warn') { y += Math.max(0, 6 * (1 - into / RUSH.santa.warnS)); tilt = 0.25; }
-      if (sa.st === 'return') { y += 2 + 5 * Math.min(1, into / RUSH.santa.returnS); yaw = p.yaw; }
+      // warning: Santa swoops down onto the lane, the sleigh rears and shakes, and he points down the lane
+      if (sa.st === 'warn') {
+        const u = Math.min(1, into / RUSH.santa.warnS);
+        y += Math.max(0, 6 * (1 - u));
+        tilt = -0.3 * Math.sin(u * Math.PI) + Math.sin(t * 40) * 0.04 * u;
+        wave = -1.6 + Math.sin(t * 14) * 0.15; gallop = 9;
+      }
+      if (sa.st === 'charge') { tilt = 0.12; wave = -1.4; gallop = 14; }
+      if (sa.st === 'return') { y += 2 + 5 * Math.min(1, into / RUSH.santa.returnS); yaw = p.yaw; tilt = -0.15; }
       santa.position.set(p.x + p.lx * lane, y + (sa.st === 'charge' ? Math.abs(Math.sin(t * 16)) * 0.15 : 0), p.z + p.lz * lane);
-      santa.rotation.set(tilt, yaw, 0, 'YXZ');
+      santa.rotation.set(tilt, yaw, sa.st === 'charge' ? Math.sin(t * 8) * 0.05 : 0, 'YXZ');
     }
+    arm.rotation.set(wave, 0, 0.3);
+    deer.position.y = Math.abs(Math.sin(t * gallop)) * 0.18;
+    deer.rotation.x = Math.sin(t * gallop) * 0.04;
     santa.visible = room.round.phase === 'active' || room.round.phase === 'lobby' || room.round.phase === 'countdown';
     const on = sa.st === 'warn' || sa.st === 'charge';
     const li = track.santaLanes.indexOf(lane);
     ribbons.forEach((r, i) => { r.visible = on && i === sa.z * track.santaLanes.length + li; });
     if (on) (ribbons[0].material as THREE.MeshBasicMaterial).opacity = sa.st === 'warn' ? (Math.floor(t * 8) % 2 ? 0.65 : 0.2) : 0.5;
-    // sleigh bells for karts near the zone
-    const key = `${sa.st}${sa.z}`;
-    if (key !== last.current) {
-      last.current = key;
-      if (sa.st === 'warn' && localKart.s > z.s0 - 80 && localKart.s < z.s1 + 10) { sfx.bell(1318.5, 0, 0.06); sfx.bell(1568, 0.12, 0.06); sfx.bell(1318.5, 0.24, 0.06); }
-    }
+    // (Santa's sounds play from the room's santaWarn event and the controller's mix: stages/rush/rushAudio.ts)
     rushLive.santa = sa.st;
     rushLive.santaVisible = santa.visible;
     rushLive.warnLane = on ? `${sa.z}:${lane}` : '';
@@ -304,7 +360,24 @@ function Santa({ room }: { room: TrialRoom }) {
   </>;
 }
 
-/** Gift boxes, decoys, Frost Trail patches, Bubble Shields and Pulse rings (instanced). */
+/** A tapered flat streak (2.2 m at length 1) striped red and white, its wide end at the origin, trailing to +Z. */
+function peppermintStreak(): THREE.BufferGeometry {
+  const pos: number[] = [], col: number[] = [];
+  const n = 6, L = 2.2;
+  const red = new THREE.Color('#ff3355'), white = new THREE.Color('#ffffff');
+  for (let i = 0; i < n; i++) {
+    const z0 = (i / n) * L, z1 = ((i + 1) / n) * L, w0 = 0.16 * (1 - i / n), w1 = 0.16 * (1 - (i + 1) / n);
+    const c = i % 2 ? white : red, fade0 = 1 - i / n, fade1 = 1 - (i + 1) / n;
+    const quad = [[-w0, z0, fade0], [w0, z0, fade0], [w1, z1, fade1], [-w0, z0, fade0], [w1, z1, fade1], [-w1, z1, fade1]];
+    for (const [x, z, f] of quad) { pos.push(x, 0, z); col.push(c.r * f, c.g * f, c.b * f); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return g;
+}
+
+/** Gift boxes, decoys, Frost Trail patches, Bubble Shields, Turbo trails, Float globes and Pulse rings (instanced). */
 function PowerUps({ room }: { room: TrialRoom }) {
   const sets = useMemo(() => {
     const box = new Kit().add('box', '#ffffff', 0, 0, 0, 1.1, 1.1, 1.1).geometry();
@@ -319,7 +392,15 @@ function PowerUps({ room }: { room: TrialRoom }) {
     return {
       boxes: mk(box, new THREE.MeshStandardMaterial({ roughness: 0.4, emissive: '#331100', emissiveIntensity: 0.4 }), RUSH.items.maxBoxes, 'RUSH_GIFT_BOXES'),
       ribbons: mk(ribbon, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), RUSH.items.maxBoxes, 'RUSH_GIFT_RIBBONS'),
-      decoys: mk(decoy.geometry(), kitLit(), 32, 'RUSH_DECOYS'),
+      // Gingerbread Decoy: a brief, see-through gingerbread double of a kart (owner brief: translucent duplicate)
+      decoys: mk(decoy.geometry(), Object.assign(kitLit(), { transparent: true, opacity: 0.62, depthWrite: false }), 32, 'RUSH_DECOYS'),
+      // Peppermint Turbo: two short red-and-white streaks from the rear wheels (additive, no particles)
+      trails: mk(peppermintStreak(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false }), 64, 'RUSH_TURBO_TRAILS'),
+      // Snowglobe Float: a faint glowing globe round the kart and a soft glow on the road under it
+      // impact feedback: a short burst of eight gold and white stars (Santa's hit, a popped shield)
+      bursts: mk(new Kit().add('gem', '#ffffff', 0, 0, 0, 0.22, 0.32, 0.22).geometry(), new THREE.MeshBasicMaterial({ color: '#ffe066', toneMapped: false }), 48, 'RUSH_IMPACT_BURSTS'),
+      globes: mk(new THREE.SphereGeometry(1.9, 16, 12), new THREE.MeshBasicMaterial({ color: '#a5d8ff', transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }), 32, 'RUSH_FLOAT_GLOBES'),
+      glows: mk(new THREE.CircleGeometry(1.6, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#74c0fc', transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }), 32, 'RUSH_FLOAT_GLOWS'),
       frost: mk(new THREE.CircleGeometry(RUSH.items.frost.patchR, 14).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#d0ebff', roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.8, depthWrite: false }), 320, 'RUSH_FROST'),
       shields: mk(new THREE.SphereGeometry(1.7, 16, 12), new THREE.MeshBasicMaterial({ color: '#63e6be', transparent: true, opacity: 0.25, depthWrite: false }), 32, 'RUSH_SHIELDS'),
       rings: mk(new THREE.TorusGeometry(1, 0.12, 6, 32).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd43b', transparent: true, opacity: 0.8, depthWrite: false, toneMapped: false }), 8, 'RUSH_PULSE_RINGS'),
@@ -327,6 +408,7 @@ function PowerUps({ room }: { room: TrialRoom }) {
   }, []);
   useEffect(() => () => { for (const im of Object.values(sets)) { im.geometry.dispose(); (im.material as THREE.Material).dispose(); } }, [sets]);
   const pulses = useRef<{ x: number; y: number; z: number; t: number }[]>([]);
+  const bursts = useRef<{ x: number; y: number; z: number; t: number }[]>([]);
   const feedSeen = useRef(0);
   const tmp = useMemo(() => ({ m: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(), v: new THREE.Vector3(), s: new THREE.Vector3(), c: new THREE.Color() }), []);
   useFrame((st, dt) => {
@@ -364,15 +446,57 @@ function PowerUps({ room }: { room: TrialRoom }) {
       sets.shields.setMatrixAt(n++, m);
     }
     sets.shields.count = n; sets.shields.instanceMatrix.needsUpdate = true;
+    // Peppermint Turbo trails (and your own Space boost), Snowglobe Float glow
+    let tn = 0, gn = 0;
+    for (const [id, pose] of kartPoses) {
+      if (!pose.visible || !room.players.has(id)) continue;
+      const fx = r?.fx?.[id] ?? '';
+      const turbo = fx.includes('T') || (id === room.id && localKart.boostFx > 0);
+      if (turbo && tn < 62) {
+        const len = 0.6 + Math.min(1.4, pose.speed / 14) + Math.sin(t * 30 + tn) * 0.08;
+        e.set(pose.pitch, pose.yaw, pose.roll, 'YXZ'); q.setFromEuler(e);
+        for (const side of [-0.55, 0.55]) {
+          v.set(side, 0.32, 1.25).applyQuaternion(q).add(s.set(pose.x, pose.y, pose.z));
+          m.compose(v, q, s.set(1, 1, len));
+          sets.trails.setMatrixAt(tn++, m);
+        }
+      }
+      if (fx.includes('F') && gn < 32) {
+        const k = 1 + Math.sin(t * 4 + gn) * 0.05;
+        m.compose(v.set(pose.x, pose.y + 0.8, pose.z), q.identity(), s.set(k, k, k)); sets.globes.setMatrixAt(gn, m);
+        const gy = groundY(pose.x, pose.z) + 0.06;
+        m.compose(v.set(pose.x, gy, pose.z), q.identity(), s.set(k, 1, k)); sets.glows.setMatrixAt(gn, m);
+        gn++;
+      }
+    }
+    sets.trails.count = tn; sets.trails.instanceMatrix.needsUpdate = true;
+    sets.globes.count = sets.glows.count = gn; sets.globes.instanceMatrix.needsUpdate = sets.glows.instanceMatrix.needsUpdate = true;
+    rushLive.trails = tn / 2; rushLive.globes = gn;
     // Jingle Bell Pulse: a golden ring that grows to the pulse radius
     for (const ev of room.rushFeed) {
       if (ev.n <= feedSeen.current) continue;
       feedSeen.current = ev.n;
       if (ev.kind === 'use' && ev.item === 'pulse') { const pose = kartPoses.get(ev.id); if (pose) pulses.current.push({ x: pose.x, y: pose.y + 0.5, z: pose.z, t: 0 }); }
+      if (ev.kind === 'santa' || ev.kind === 'shield') { const pose = kartPoses.get(ev.id); if (pose) bursts.current.push({ x: pose.x, y: pose.y + 1.1, z: pose.z, t: 0 }); }
     }
-    pulses.current = pulses.current.filter((p) => (p.t += dt) < 0.6).slice(-8);
-    pulses.current.forEach((p, i) => { const rr = 0.5 + (RUSH.items.pulse.radius - 0.5) * (p.t / 0.6); m.compose(v.set(p.x, p.y, p.z), q.identity(), s.set(rr, 1, rr)); sets.rings.setMatrixAt(i, m); });
-    sets.rings.count = pulses.current.length; sets.rings.instanceMatrix.needsUpdate = true;
+    bursts.current = bursts.current.filter((b) => (b.t += dt) < 0.6).slice(-6);
+    let bn = 0;
+    for (const b of bursts.current) for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2, rr = 0.4 + b.t * 6, k = 1 - b.t / 0.6;
+      m.compose(v.set(b.x + Math.cos(a) * rr, b.y + Math.sin(b.t * 5) * 0.8 + (i % 2) * 0.3, b.z + Math.sin(a) * rr), q.setFromEuler(e.set(t * 6, a, 0)), s.set(k, k, k));
+      sets.bursts.setMatrixAt(bn++, m);
+    }
+    sets.bursts.count = bn; sets.bursts.instanceMatrix.needsUpdate = true;
+    // two rings a beat apart, like a sound wave from the bell
+    pulses.current = pulses.current.filter((p) => (p.t += dt) < 0.75).slice(-4);
+    let rn = 0;
+    for (const p of pulses.current) for (const lag of [0, 0.15]) {
+      const u = (p.t - lag) / 0.6;
+      if (u < 0 || u > 1) continue;
+      const rr = 0.5 + (RUSH.items.pulse.radius - 0.5) * u;
+      m.compose(v.set(p.x, p.y + lag, p.z), q.identity(), s.set(rr, 1 + (1 - u) * 2, rr)); sets.rings.setMatrixAt(rn++, m);
+    }
+    sets.rings.count = rn; sets.rings.instanceMatrix.needsUpdate = true;
     rushLive.boxes = ids.length; rushLive.decoys = dec.length; rushLive.frost = fr.length; rushLive.shields = n;
   });
   return <>{Object.values(sets).map((im) => <primitive key={im.name} object={im} />)}</>;

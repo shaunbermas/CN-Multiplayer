@@ -8,6 +8,7 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RUSH, projectOnTrack, rng, sampleAt, type Prop } from '@cn-trials/shared';
 import type { TrialRoom } from '../../net.ts';
 import { useQuality } from '../../game/quality.ts';
@@ -30,22 +31,65 @@ const ROAD: string[] = ['#c9b8a3', '#b07a4e', '#f3eeee', '#8d97a3', '#e9f1f7', '
 const KERB_A = '#d8283b', KERB_B = '#fbf7f2';
 
 function disposeAll(...objs: (THREE.Mesh | THREE.InstancedMesh)[]) {
-  for (const o of objs) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); }
+  for (const o of objs) { o.geometry.dispose(); const m = o.material as THREE.MeshStandardMaterial; m.map?.dispose(); m.dispose(); }
+}
+
+/**
+ * Small tiling detail textures drawn on a canvas once (no downloads, a few KB of video memory): they multiply the
+ * vertex colours, so the road and the snow get grain, wear and sparkle without extra geometry or draw calls.
+ */
+function detailTexture(kind: 'road' | 'snow' | 'ice', size = 128): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d')!;
+  const img = g.createImageData(size, size);
+  const r = rng(kind === 'road' ? 11 : kind === 'snow' ? 23 : 37);
+  // value noise: a coarse grid, smoothly interpolated, plus fine grain
+  const G = 8, grid = Array.from({ length: (G + 1) * (G + 1) }, () => r());
+  const at = (gx: number, gy: number) => grid[(gy % G) * (G + 1) + (gx % G)];
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const fx = (x / size) * G, fy = (y / size) * G, ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy;
+    const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+    const n = (at(ix, iy) * (1 - sx) + at(ix + 1, iy) * sx) * (1 - sy) + (at(ix, iy + 1) * (1 - sx) + at(ix + 1, iy + 1) * sx) * sy;
+    let v: number;
+    if (kind === 'road') {
+      // grain and blotches, darker toward both edges of the road (u = across the road)
+      const u = x / size, edge = Math.min(u, 1 - u);
+      v = 0.84 + n * 0.1 + r() * 0.06 - Math.max(0, 0.12 - edge) * 1.2;
+    } else if (kind === 'snow') v = 0.9 + n * 0.08 + r() * 0.02 + (r() < 0.004 ? 0.1 : 0);
+    else {
+      // ice: pale streaks along the patch and the odd crack line
+      v = 0.86 + n * 0.1 + Math.sin(y * 0.35 + n * 6) * 0.03 + r() * 0.02;
+    }
+    const k = (y * size + x) * 4, b = Math.max(0, Math.min(255, Math.round(v * 255)));
+    img.data[k] = b; img.data[k + 1] = b; img.data[k + 2] = Math.min(255, b + (kind === 'road' ? 0 : 4)); img.data[k + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  if (kind === 'ice') {
+    g.strokeStyle = 'rgba(70,110,150,0.55)'; g.lineWidth = 1.2;
+    for (let i = 0; i < 7; i++) { g.beginPath(); let px = r() * size, py = r() * size; g.moveTo(px, py); for (let j = 0; j < 5; j++) { px += (r() - 0.5) * 40; py += (r() - 0.5) * 40; g.lineTo(px, py); } g.stroke(); }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
 }
 
 /** The road surface, red and white kerbs, peppermint stripes on the bridge, and skirts under raised road. */
 function Road() {
   const mesh = useMemo(() => {
-    const pos: number[] = [], col: number[] = [];
+    const pos: number[] = [], col: number[] = [], uv: number[] = [];
     const c = new THREE.Color();
     const quad = (a: number[], b: number[], cc: number[], d: number[], hex: string) => {
       c.set(hex);
-      for (const v of [a, b, cc, a, cc, d]) { pos.push(v[0], v[1], v[2]); col.push(c.r, c.g, c.b); }
+      for (const v of [a, b, cc, a, cc, d]) { pos.push(v[0], v[1], v[2]); col.push(c.r, c.g, c.b); uv.push(v[3] ?? 0.5, v[4] ?? 0); }
     };
     const S = track.samples;
     for (let i = 0; i < S.length - 1; i++) {
       const p = S[i], q = S[i + 1];
-      const at = (s: typeof p, off: number, dy = 0.02) => [s.x + s.lx * off, s.y + dy, s.z + s.lz * off];
+      // uv: across the road (0 at the right edge, 1 at the left) and along it (one texture repeat per 6 m)
+      const at = (s: typeof p, off: number, dy = 0.02) => [s.x + s.lx * off, s.y + dy, s.z + s.lz * off, 0.5 + off / (2 * s.half), s.s / 6];
       const kerb = 0.7;
       let base = ROAD[p.sec];
       if (p.sec === 2 && Math.floor(p.s / 3) % 2 === 0) base = '#e04a5a'; // peppermint stripes
@@ -58,6 +102,10 @@ function Road() {
       };
       // surface (between the kerbs)
       strip(-(p.half - kerb), p.half - kerb, base);
+      // Gingerbread Market: a dashed white racing line down the middle, so the line through the slalom reads
+      if (p.sec === 1 && Math.floor(p.s / 3) % 2 === 0) quad(at(p, 0.18, 0.03), at(p, -0.18, 0.03), at(q, -0.18, 0.03), at(q, 0.18, 0.03), '#fff3e0');
+      // the Reindeer Pursuit's snow road gets tyre tracks in each lane
+      if (p.sec === 5) for (const ln of track.santaLanes) for (const o of [-0.7, 0.7]) quad(at(p, ln + o + 0.18, 0.025), at(p, ln + o - 0.18, 0.025), at(q, ln + o - 0.18, 0.025), at(q, ln + o + 0.18, 0.025), '#cfd8e2');
       // conveyor belts: dark rubber
       for (const cv of track.conveyors) if ((p.s + q.s) / 2 >= cv.s0 && (p.s + q.s) / 2 <= cv.s1) quad(at(p, cv.lat1, 0.04), at(p, cv.lat0, 0.04), at(q, cv.lat0, 0.04), at(q, cv.lat1, 0.04), i % 2 ? '#2b2f36' : '#343a40');
       // kerbs: red and white blocks every 2 m
@@ -88,8 +136,9 @@ function Road() {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.computeVertexNormals();
-    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }));
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide, map: detailTexture('road') }));
     m.name = 'RUSH_ROAD';
     m.receiveShadow = true;
     return m;
@@ -101,17 +150,21 @@ function Road() {
 /** The Frozen Lake's marked ice patches: glossy blue over the snow-packed road (only these slide). */
 function Ice() {
   const mesh = useMemo(() => {
-    const pos: number[] = [];
+    const pos: number[] = [], uv: number[] = [];
     for (const z of track.ice) for (let s = z.s0; s < z.s1; s += 2) {
       const p = sampleAt(track, s), q = sampleAt(track, Math.min(z.s1, s + 2));
       const l0 = Math.max(z.lat0, -p.half + 0.7), l1 = Math.min(z.lat1, p.half - 0.7);
       const at = (a: typeof p, o: number) => [a.x + a.lx * o, a.y + 0.035, a.z + a.lz * o];
       pos.push(...at(p, l1), ...at(p, l0), ...at(q, l0), ...at(p, l1), ...at(q, l0), ...at(q, l1));
+      const u = (o: number) => o / 8, v0 = s / 8, v1 = (s + 2) / 8;
+      uv.push(u(l1), v0, u(l0), v0, u(l0), v1, u(l1), v0, u(l0), v1, u(l1), v1);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.computeVertexNormals();
-    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#9fd3f0', roughness: 0.06, metalness: 0.35, side: THREE.DoubleSide }));
+    // polished blue ice with streaks and cracks; a faint emissive keeps it bright and readable in the evening light
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#a8dcf5', roughness: 0.08, metalness: 0.3, emissive: '#2a5d80', emissiveIntensity: 0.35, side: THREE.DoubleSide, map: detailTexture('ice') }));
     m.name = 'RUSH_ICE_PATCHES';
     return m;
   }, []);
@@ -231,7 +284,7 @@ function Props() {
   const rocks = useInstances('RUSH_PROP_ROCKS', () => new THREE.DodecahedronGeometry(1, 0), () => new THREE.MeshStandardMaterial({ color: '#a9cbe0', roughness: 0.3, metalness: 0.1 }),
     byKind.rock.map((p) => ({ m: M(p.x, 0.6, p.z, p.r, p.r * 0.7, p.r) })));
   const trees = useInstances('RUSH_PROP_TREES', () => new THREE.ConeGeometry(1, 1, 10), () => new THREE.MeshStandardMaterial({ color: '#1f6b3a', roughness: 0.8 }),
-    byKind.tree.map((p) => ({ m: M(p.x, yAt(p) + (p.id === 'PLAZA_TREE' ? 5.5 : 3.2), p.z, p.r * 1.6, p.id === 'PLAZA_TREE' ? 11 : 6.4, p.r * 1.6) })));
+    byKind.tree.filter((p) => p.id !== 'PLAZA_TREE').map((p) => ({ m: M(p.x, yAt(p) + 3.2, p.z, p.r * 1.6, 6.4, p.r * 1.6) }))); // the plaza tree is RushDressing's grand tree
   return <>{[stalls, roofs, snow, rocks, trees].map((m) => <primitive key={m.name} object={m} />)}</>;
 }
 
@@ -275,11 +328,14 @@ function Ground() {
   const br = track.sections[2], lk = track.sections[4];
   const canyon = sampleAt(track, (br.from + br.to) / 2);
   const lake = sampleAt(track, (lk.from + lk.to) / 2);
+  const W = b.maxX - b.minX + 400, D = b.maxZ - b.minZ + 400;
+  const snow = useMemo(() => { const t = detailTexture('snow'); t.repeat.set(W / 9, D / 9); return t; }, [W, D]);
+  useEffect(() => () => snow.dispose(), [snow]);
   return (
     <group name="RUSH_GROUND">
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[(b.minX + b.maxX) / 2, -0.12, (b.minZ + b.maxZ) / 2]} receiveShadow>
-        <planeGeometry args={[b.maxX - b.minX + 400, b.maxZ - b.minZ + 400]} />
-        <meshStandardMaterial color="#d5dfeb" roughness={0.95} />
+        <planeGeometry args={[W, D]} />
+        <meshStandardMaterial color="#e3ebf5" roughness={0.95} map={snow} />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, canyon.yaw]} position={[canyon.x, -0.06, canyon.z]}>
         <planeGeometry args={[40, 250]} />
@@ -334,10 +390,50 @@ function Evening() {
   );
 }
 
+/**
+ * Snow-covered mountains all round the North Pole (one mesh, unlit vertex colours, outside the fog): dusky violet
+ * slopes and pink-lit snow caps against the evening sky. A backdrop only; no collisions.
+ */
+function Mountains() {
+  const mesh = useMemo(() => {
+    const b = track.bounds;
+    const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
+    const R = Math.max(b.maxX - b.minX, b.maxZ - b.minZ) / 2 + 380;
+    const r = rng(0x30447);
+    const parts: THREE.BufferGeometry[] = [];
+    // the foot fades into the haze (the fog colour), the slopes are dusky violet, the caps catch the pink sunset
+    const base = new THREE.Color('#56679a'), mid = new THREE.Color('#5d5a92'), cap = new THREE.Color('#f6dfe6'), c = new THREE.Color();
+    for (let i = 0; i < 46; i++) {
+      const a = (i / 46) * Math.PI * 2 + r() * 0.08, d = R + r() * 160;
+      const h = 45 + r() * 70, w = 60 + r() * 50;
+      const g = new THREE.ConeGeometry(w, h, 6 + Math.floor(r() * 3), 3).toNonIndexed();
+      g.rotateY(r() * 6);
+      g.translate(cx + Math.cos(a) * d, h / 2 - 8, cz + Math.sin(a) * d);
+      const pos = g.attributes.position, col: number[] = [];
+      for (let k = 0; k < pos.count; k++) {
+        const u = (pos.getY(k) + 8) / h;
+        if (u > 0.6) c.copy(cap); else c.copy(base).lerp(mid, Math.min(1, u / 0.6));
+        col.push(c.r, c.g, c.b);
+      }
+      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      g.deleteAttribute('uv'); g.deleteAttribute('normal');
+      parts.push(g);
+    }
+    const geo = mergeGeometries(parts)!;
+    for (const p of parts) p.dispose();
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }));
+    m.name = 'RUSH_MOUNTAINS';
+    return m;
+  }, []);
+  useEffect(() => () => disposeAll(mesh), [mesh]);
+  return <primitive object={mesh} />;
+}
+
 export function RushScene({ room }: { room: TrialRoom }) {
   return (
     <group name="STG03_CHRISTMAS_RUSH">
       <Evening />
+      <Mountains />
       <Ground />
       <Road />
       <Ice />

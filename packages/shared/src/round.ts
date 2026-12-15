@@ -156,6 +156,9 @@ export interface Placing {
   checkpoints?: number;
   falls?: number;
   bumps?: number;
+  /** Christmas Rush (Phase 03 results board): gift boxes collected and rewinds (falls and Santa hits). */
+  gifts?: number;
+  rewinds?: number;
 }
 
 /** Spec R3: qualifier target for a full tournament; 30 starters -> 22. Standup Quick has no target. */

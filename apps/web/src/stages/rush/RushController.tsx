@@ -10,11 +10,11 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { RUSH, SIM_DT, forwardSpeed, solidsNear, stepKart, type RushItem } from '@cn-trials/shared';
+import { RUSH, SIM_DT, forwardSpeed, sectionAt, solidsNear, stepKart, zoneAt, type RushItem } from '@cn-trials/shared';
 import type { TrialRoom } from '../../net.ts';
 import { attachInput, input } from '../../game/input.ts';
 import { hud } from '../../game/hudStore.ts';
-import { sfx } from '../../game/audio.ts';
+import { rushAudioState, rushMix, rushSound, stopRushAudio } from './rushAudio.ts';
 import { courseShare, groundAt, kartPoses, localKart, resetLocalKart, rushObstacles, rushRaceT, rushTrack } from './rushClient.ts';
 
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
@@ -33,6 +33,8 @@ export const rushHud = {
   fx: '',
   /** On the coaster ride / on ice right now. */
   ride: false,
+  /** When the final-30-seconds notice started (performance.now(), 0 = not yet). */
+  final30At: 0,
 };
 
 /** Can your kart drive right now? Lobby practice, or the race once GO has been given (not while falling). */
@@ -76,6 +78,7 @@ export function RushController({ room }: { room: TrialRoom }) {
   const look = useRef(new THREE.Vector3());
 
   const boostTap = useRef(false);
+  const snd = useRef({ braking: false, fx: '', left: Infinity });
   const itemTap = useRef(false);
   useEffect(() => attachInput(gl.domElement), [gl]);
   useEffect(() => {
@@ -91,7 +94,8 @@ export function RushController({ room }: { room: TrialRoom }) {
       if (e.code === 'KeyF' && !e.repeat) itemTap.current = true;
     };
     window.addEventListener('keydown', esc);
-    return () => { localKart.active = false; window.removeEventListener('keydown', esc); };
+    (window as unknown as { __cnRushAudio?: typeof rushAudioState }).__cnRushAudio = rushAudioState;
+    return () => { localKart.active = false; window.removeEventListener('keydown', esc); stopRushAudio(); };
   }, [room]);
 
   useFrame((_, dtRaw) => {
@@ -112,31 +116,33 @@ export function RushController({ room }: { room: TrialRoom }) {
     for (const e of room.rushFeed) {
       if (e.n <= feedSeen.current) continue;
       feedSeen.current = e.n;
-      if (e.kind === 'bump' && (e.id === room.id || e.by === room.id)) sfx.bump(true);
+      if (e.kind === 'bump' && (e.id === room.id || e.by === room.id)) rushSound.bump(true);
       if (e.kind === 'bump' && e.id === room.id) {
         const k = lk.k;
         k.bumpLeft = RUSH.bump.slowS;
         k.vx += Math.cos(k.h) * e.side * RUSH.bump.nudge; k.vz += -Math.sin(k.h) * e.side * RUSH.bump.nudge;
         lk.wobble = 0.8;
       }
-      if (e.kind === 'rewind' && e.id === room.id) { lk.rewindFx = 1.2; lk.spinFx = 0; }
+      if (e.kind === 'rewind' && e.id === room.id) { lk.rewindFx = 1.2; lk.spinFx = 0; rushSound.rewind(); }
       if (e.kind === 'hit' && e.id === room.id) {
         const k = lk.k, H = RUSH.hazards;
-        if (e.fx === 'bump') { k.bumpLeft = H.slowS; k.vx += e.nx * H.nudge; k.vz += e.nz * H.nudge; lk.wobble = 0.8; sfx.bump(true); }
-        else if (e.fx === 'wobble') { k.wobbleLeft = H.wobbleS; lk.wobble = H.wobbleS; sfx.bump(false); }
-        else { k.stunLeft = RUSH.items.pulse.stunS; lk.wobble = RUSH.items.pulse.stunS; sfx.bell(660, 0, 0.06); }
+        if (e.fx === 'bump') { k.bumpLeft = H.slowS; k.vx += e.nx * H.nudge; k.vz += e.nz * H.nudge; lk.wobble = 0.8; rushSound.bump(true); }
+        else if (e.fx === 'wobble') { k.wobbleLeft = H.wobbleS; lk.wobble = H.wobbleS; rushSound.wobble(); }
+        else { k.stunLeft = RUSH.items.pulse.stunS; lk.wobble = RUSH.items.pulse.stunS; rushSound.wobble(); }
       }
       if (e.kind === 'use' && e.id === room.id) {
         if (e.item === 'turbo') { lk.k.turboLeft = RUSH.items.turbo.durationS; lk.boostFx = RUSH.items.turbo.durationS; }
         if (e.item === 'float') lk.k.floatLeft = RUSH.items.floatS;
-        sfx.bell(e.item === 'pulse' ? 523 : 988, 0, 0.06);
       }
-      if (e.kind === 'item' && e.id === room.id) sfx.bell(1568, 0, 0.05);
-      if (e.kind === 'shield' && e.id === room.id) sfx.bell(1175, 0, 0.06);
-      if (e.kind === 'santa' && e.id === room.id) { lk.spinFx = RUSH.santa.knockS + 0.4; sfx.spottedOther(); }
-      if (e.kind === 'santaWarn') sfx.bell(1046.5, 0, 0.05);
-      if (e.kind === 'checkpoint' && e.id === room.id) sfx.bell(1318.5, 0, 0.05);
-      if (e.kind === 'finish' && e.id === room.id) sfx.finishMe();
+      if (e.kind === 'use') rushSound.use(e.item, e.id === room.id);
+      if (e.kind === 'item' && e.id === room.id) rushSound.gift();
+      if (e.kind === 'shield' && e.id === room.id) rushSound.shieldPop();
+      if (e.kind === 'santa' && e.id === room.id) { lk.spinFx = RUSH.santa.knockS + 0.4; rushSound.santaHit(); }
+      else if (e.kind === 'santa') rushSound.santaOther();
+      if (e.kind === 'santaWarn') { const z = rushTrack.santaZones[e.z]; rushSound.santaWarn(!!z && lk.s > z.s0 - RUSH.santa.triggerAheadM - 40 && lk.s < z.s1 + 10); }
+      if (e.kind === 'checkpoint' && e.id === room.id) rushSound.checkpoint();
+      if (e.kind === 'finish') { if (e.id === room.id) rushSound.finish(e.place); else rushSound.finishOther(); }
+      if (e.kind === 'fall' && e.id === room.id && lk.fallT < 0) rushSound.fall();
     }
     const mobile = kartCanMove(room);
     if (!mobile && lk.fallT < 0 && phase !== 'lobby' && phase !== 'active') {
@@ -160,15 +166,16 @@ export function RushController({ room }: { room: TrialRoom }) {
       if (go) boostTap.current = false;
       // F: ask the room to use the power-up held (it checks there is one; one report carries it)
       const useItem = go && itemTap.current && !!room.round.rush?.inv?.[room.id];
+      if (go && itemTap.current && !useItem) rushSound.empty();
       itemTap.current = false;
       if (go) {
         const env = { self: room.id, frost: room.round.rush?.frost, solids: solidsNear(rushObstacles, rushRaceT(room), lk.s || k.hint * 2) };
         const r = stepKart(k, inp, SIM_DT, rushTrack, env);
         rushHud.ride = r.ride;
-        if (r.boosted) { lk.boostFx = RUSH.boost.durationS; sfx.bell(880, 0, 0.04); }
+        if (r.boosted) { lk.boostFx = RUSH.boost.durationS; rushSound.boost(); }
         lk.s = r.s; lk.lat = r.lat;
         separate(room);
-        if (r.fell) { lk.fallT = 0; sfx.spottedOther(); }
+        if (r.fell) { lk.fallT = 0; rushSound.fall(); }
       } else if (lk.fallT < 0) { k.vx = 0; k.vz = 0; }
       seq.current++;
       room.send({ t: 'pos', seq: seq.current, x: r3(k.x), z: r3(k.z), vx: r3(k.vx), vz: r3(k.vz), yaw: Math.round(k.h * 1000) / 1000, tp: me.tp, ...(inp.boost || useItem ? { k: (inp.boost ? 2 : 0) | (useItem ? 4 : 0) } : {}) });
@@ -231,6 +238,31 @@ export function RushController({ room }: { room: TrialRoom }) {
     hud.status = me.status;
     hud.finishTime = me.finishTime;
     hud.down = 0;
+
+    // Sound (Phase 03): the loops follow your kart; power-ups running out, the final 30 s and the last ten seconds.
+    const fwd = forwardSpeed(k);
+    const sa = room.round.rush?.santa;
+    const sz = sa ? rushTrack.santaZones[sa.z] : undefined;
+    const santaLevel = sa && sz && (sa.st === 'warn' || sa.st === 'charge') ? Math.max(0, 1 - Math.abs(lk.s - sa.s) / 140) : 0;
+    const braking = input.forward < -0.2 && fwd > 6;
+    if (braking && !snd.current.braking && mobile) rushSound.brake();
+    snd.current.braking = braking;
+    rushMix({
+      on: (phase === 'active' || phase === 'lobby' || phase === 'countdown') && me.status !== 'waiting',
+      speed: fwd, throttle: mobile ? input.forward : 0, braking, boosting: k.boostLeft > 0 || k.turboLeft > 0,
+      sec: sectionAt(rushTrack, lk.s || rushTrack.startS).index, ride: rushHud.ride,
+      ice: !!zoneAt(rushTrack.ice, lk.s, lk.lat), santa: santaLevel,
+    });
+    const fxNow = rushHud.fx;
+    for (const ch of 'TFSR') if (snd.current.fx.includes(ch) && !fxNow.includes(ch) && !(ch === 'S' && room.rushFeed.some((e) => e.kind === 'shield' && e.id === room.id && Date.now() - e.at < 500))) rushSound.expire();
+    snd.current.fx = fxNow;
+    if (phase === 'active') {
+      const left = room.remaining();
+      if (left <= 30 && snd.current.left > 30 && room.round.elapsed > 5) { rushSound.final30(); rushHud.final30At = performance.now(); }
+      const sec = Math.ceil(left);
+      if (left <= 10 && left > 0 && sec !== Math.ceil(snd.current.left)) rushSound.tick();
+      snd.current.left = left;
+    } else snd.current.left = Infinity;
   }, -1);
   return null;
 }

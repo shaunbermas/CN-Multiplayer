@@ -487,7 +487,7 @@ export class RushEngine implements StageEngine {
     return rows.map(({ p, s }, i) => ({
       id: p.id, place: i + 1, status: finishedAt.has(p.id) ? 'finished' : 'active', finishTime: finishedAt.has(p.id) ? s.finishTime : -1,
       progress: r3(Math.max(0, Math.min(1, (s.s - this.track.startS) / span))), qualified: false,
-      checkpoints: Math.max(0, s.cp), falls: s.falls, bumps: s.bumps,
+      checkpoints: Math.max(0, s.cp), falls: s.falls, bumps: s.bumps, gifts: s.items, rewinds: s.rewinds,
     }));
   }
 
