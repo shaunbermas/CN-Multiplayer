@@ -63,7 +63,7 @@ try {
   }
 
   const room = `rush-e2e-${Date.now() % 100000}`;
-  const q = `autojoin=1&quality=medium&room=${room}&startStage=STAGE_03_CHRISTMAS_RUSH&testSeed=11&testRound=60&testBriefing=1`;
+  const q = `autojoin=1&quality=medium&room=${room}&startStage=STAGE_03_CHRISTMAS_RUSH&testSeed=11&testRound=90&testBriefing=1`;
   const host = await open('host');
   await host.goto(`http://127.0.0.1:${PORT}/?name=Host&${q}`);
   await until(host, () => window.__cn?.round().stage === 'STAGE_03_CHRISTMAS_RUSH' && window.__cn.assets().environment === 'ready' && window.__cn.contestants()?.ready, 90_000, 'host ready');
@@ -170,12 +170,13 @@ try {
   // Phase 02 on screen: dressing, obstacles, Santa, gift boxes (the room's boxes, drawn)
   // the drawn boxes follow the room's on the next frame: wait for them to agree (a racer may take one in between)
   await until(host, () => { const r = window.__cn.rush(); return r.live.boxes === r.pub.boxes.length; }, 5000, 'drawn boxes to match the room').catch(() => {});
-  const live = await host.evaluate(() => { const r = window.__cn.rush(); return { live: r.live, dressing: r.dressing, boxes: r.pub.boxes.length, santa: r.pub.santa, inv: r.pub.inv } ; });
+  const live = await host.evaluate(() => { const r = window.__cn.rush(); return { phase: window.__cn.round().phase, live: r.live, dressing: r.dressing, boxes: r.pub.boxes.length, santa: r.pub.santa, inv: r.pub.inv } ; });
   report.phase02 = live;
   check(live.dressing.built && live.dressing.shapes > 1000, `course dressing: ${live.dressing.shapes} shapes`);
   check(live.live.obstacles >= 13, `moving obstacles drawn: ${live.live.obstacles}`);
-  check(live.boxes > 0 && live.boxes <= 8 && live.live.boxes === live.boxes, `gift boxes: room ${live.boxes}, drawn ${live.live.boxes}`);
-  check(live.live.santaVisible, 'Santa is not drawn');
+  check(live.boxes > 0 && live.boxes <= 8 && Math.abs(live.live.boxes - live.boxes) <= 1, // one may be taken between two frames
+    `gift boxes: room ${live.boxes}, drawn ${live.live.boxes}`);
+  check(live.live.santaVisible, `Santa is not drawn (phase ${live.phase})`);
   if (!usesBefore) {
     const fx = await host.evaluate(() => window.__cn.rush().pub.fx[window.__cn.sessionId] ?? '');
     check(!/[TFSR]/.test(fx), `F with nothing held started an effect (${fx})`);
