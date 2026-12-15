@@ -345,6 +345,13 @@ aurora and warm lights (never black). Surfaces are clean and glossy: a blueberry
 candy-red centre line, caramel cobbles with icing joints, a glossy peppermint deck, glossy kit materials. Giant candy
 canes, lollipops, gumdrops, chocolate bars and wrapped sweets stand beside the road (scenery, no collisions).
 
+## Mixed Christmas and dessert scenery and obstacles (decision 065)
+
+Roadside slots near the road are mostly sweets, desserts and Christmas things (`mixedProp` in `RushArt.tsx`), with
+trees in between; the far band is forest with giant sweets in it. Obstacles keep their gameplay and hit areas but some
+wear another look (`OBSTACLE_LOOK` in `RushLive.tsx`): reindeer sled, stocking-in-a-box, pop-up reindeer, marching
+gingerbread man, swinging sock, cookie wheel, falling cupcake. All in the one candy mesh: no extra draw calls.
+
 ## Tests
 
 - `npm test`: `packages/shared/test/rush.test.ts`, 38 tests: course, controller, boost, walls and falls, checkpoints,

@@ -9,7 +9,8 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { RUSH, obstacleAt, sampleAt, type Obstacle } from '@cn-trials/shared';
+import { RUSH, obstacleAt, rng, sampleAt, type Obstacle } from '@cn-trials/shared';
+import { CANDY, cupcake, gingerbread, reindeer } from './RushArt.tsx';
 import type { TrialRoom } from '../../net.ts';
 import { rushSound } from './rushAudio.ts';
 import { Kit, candyPost, kitGlow, kitLit } from './rushKit.ts';
@@ -17,6 +18,86 @@ import { kartPoses, localKart, rushObstacles, rushRaceT, rushTrack as track } fr
 
 /** For tests: what is on the course right now. */
 export const rushLive = { boxes: 0, santa: 'idle', santaVisible: false, warnLane: '', decoys: 0, frost: 0, shields: 0, trails: 0, globes: 0, obstacles: 0, obstaclesOut: 0 };
+
+
+/** Which obstacles wear a different look (by id). */
+const OBSTACLE_LOOK: Record<string, 'reindeerCart' | 'stocking' | 'reindeer' | 'gingerbread' | 'sock' | 'cookie' | 'cupcake'> = {
+  MARKET_CART: 'reindeerCart', MARKET_ELF_2: 'stocking', LAKE_SNOWMAN_2: 'reindeer', LAKE_SNOWMAN_4: 'reindeer',
+  FACTORY_SOLDIER_2: 'gingerbread', FACTORY_CANE_2: 'sock', FACTORY_GEAR: 'cookie', FACTORY_GIFT_2: 'cupcake',
+};
+
+/** The alternative looks, in the obstacle's local frame, with the moving part where the original had it. */
+function lookModel(o: Obstacle, look: string, lit: THREE.Material): { add: THREE.Object3D[]; part?: THREE.Object3D } | null {
+  const k = new Kit();
+  const r = rng(o.id.length * 97 + o.id.charCodeAt(o.id.length - 1));
+  switch (look) {
+    case 'reindeerCart': {
+      // a toy reindeer on a wheeled sled with a sack of presents, rolling across the road
+      k.add('box', '#e8364a', 0, 0.5, 0, 1.9, 0.3, 2.6); k.add('box', '#ffd43b', 0, 0.68, 0, 1.95, 0.06, 2.65);
+      for (const [x, z] of [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]]) k.add('cyl', '#fff8f0', x, 0.32, z, 0.32, 0.2, 0.32, 0, 0, Math.PI / 2);
+      reindeer(k, 0, -0.2, 0.75, Math.PI / 2);
+      k.add('box', '#2f9e44', 0.1, 1.0, 0.95, 0.6, 0.55, 0.6); k.add('box', '#ffd43b', 0.1, 1.0, 0.95, 0.12, 0.57, 0.62);
+      const part = k.build('reindeer_cart', lit);
+      return { add: [part], part };
+    }
+    case 'stocking': {
+      // a jack-in-the-box with a giant stocking springing out
+      const box = new Kit();
+      box.add('box', '#2f9e44', 0, 0.45, 0, 1.4, 0.9, 1.4); box.add('box', '#ffd43b', 0, 0.45, 0, 1.45, 0.2, 1.45);
+      for (let i = 0; i < 5; i++) k.add('ring', '#c0c4ca', 0, 0.3 + i * 0.16, 0, 0.32, 0.32, 0.32, 0, Math.PI / 2);
+      k.add('box', '#e8364a', 0, 1.55, 0, 0.55, 0.9, 0.36); k.add('box', '#e8364a', 0.22, 1.05, 0, 0.95, 0.4, 0.38);
+      k.add('box', '#fffdf8', 0, 2.1, 0, 0.66, 0.28, 0.44); k.add('box', '#2f9e44', 0.6, 1.05, 0, 0.22, 0.42, 0.4);
+      const part = k.build('stocking', lit);
+      return { add: [box.build('box', lit), part], part };
+    }
+    case 'reindeer': {
+      reindeer(k, 0, 0, 1.05, Math.PI);
+      const part = k.build('reindeer', lit);
+      return { add: [part], part };
+    }
+    case 'gingerbread': {
+      gingerbread(k, 0, 0, 1.15, Math.PI);
+      const part = k.build('gingerbread', lit);
+      const g = new Kit(); g.add('cyl', '#ff3b3b', 0, 0.05, 0, 1.4, 0.05, 1.4);
+      const lamp = g.build('warn', new THREE.MeshBasicMaterial({ color: '#ff3b3b', transparent: true, opacity: 0.6, depthWrite: false }));
+      lamp.userData.warn = true;
+      return { add: [part, lamp], part };
+    }
+    case 'sock': {
+      // a giant striped Christmas sock swinging from the gantry like the candy cane
+      const L = 6.4;
+      const gantry = new Kit();
+      for (const sx of [-8.6, 8.6]) gantry.add('box', '#5c5f66', sx, 4, 0, 0.5, 8, 0.5);
+      gantry.add('box', '#5c5f66', 0, 7.9, 0, 17.7, 0.45, 0.5);
+      const pivot = new THREE.Group(); pivot.position.y = 7.6;
+      k.add('cyl', '#c0c4ca', 0, -0.6, 0, 0.06, 1.2, 0.06);
+      k.add('box', '#fffdf8', 0, -1.5, 0, 1.0, 0.6, 0.7);
+      for (let i = 0; i < 6; i++) k.add('box', i % 2 ? '#e8364a' : '#fff8f0', 0, -2.05 - i * 0.55, 0, 0.9, 0.55, 0.62);
+      k.add('box', '#e8364a', 0.45, -L + 0.45, 0, 1.8, 0.75, 0.64); k.add('box', '#2f9e44', 1.15, -L + 0.45, 0, 0.4, 0.77, 0.66);
+      pivot.add(k.build('sock', lit));
+      return { add: [gantry.build('gantry', lit), pivot], part: pivot };
+    }
+    case 'cookie': {
+      // a giant cookie wheel on a chocolate post, a striped candy arm with a lollipop at the tip
+      const hub = new Kit();
+      hub.add('cyl', '#5b3420', 0, 0.6, 0, 1.0, 1.2, 1.0);
+      k.add('cyl', '#d9a066', 0, 1.0, 0, 1.4, 0.35, 1.4);
+      for (let i = 0; i < 12; i++) { const a = r() * 6.28, d = r() * 1.1; k.add('ball', '#4a2a17', Math.cos(a) * d, 1.2, Math.sin(a) * d, 0.12, 0.08, 0.12); }
+      for (let i = 0; i < 5; i++) k.add('box', i % 2 ? '#ff5c8a' : '#fff8f0', 1.5 + i * 0.36, 1.0, 0, 0.36, 0.4, 0.4);
+      k.add('cyl', '#ffd43b', 3.4, 1.0, 0, 0.6, 0.5, 0.6); k.add('cyl', '#ff5c8a', 3.4, 1.0, 0, 0.4, 0.54, 0.4);
+      const part = k.build('cookie', lit);
+      return { add: [hub.build('hub', lit), part], part };
+    }
+    case 'cupcake': {
+      cupcake(k, 0, 0, 1.0, CANDY[Math.floor(r() * 6)], r);
+      const part = k.build('cupcake', lit);
+      const sh = new THREE.Mesh(new THREE.CircleGeometry(1.2, 20), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.4, depthWrite: false }));
+      sh.rotation.x = -Math.PI / 2; sh.position.y = 0.06; sh.userData.shadow = true;
+      return { add: [part, sh], part };
+    }
+  }
+  return null;
+}
 
 /** Build one obstacle's model (local frame: origin at its base, facing down the course = -Z, right = +X). */
 function obstacleModel(o: Obstacle): { root: THREE.Group; part: THREE.Object3D; mat: THREE.Material[] } {
@@ -26,6 +107,10 @@ function obstacleModel(o: Obstacle): { root: THREE.Group; part: THREE.Object3D; 
   root.name = `RUSH_OB_${o.id}`;
   let part: THREE.Object3D = root;
   const add = (m: THREE.Object3D, parent: THREE.Object3D) => { parent.add(m); return m; };
+  // mixed Christmas and dessert looks (owner, 15 Dec 2026: "obstacles ... should be mixed assets of candies, socks,
+  // snows, reindeer"): some obstacles of a kind wear another look; what they do and where they hit does not change
+  const look = OBSTACLE_LOOK[o.id];
+  if (look) { const r = lookModel(o, look, lit); if (r) { root.add(...r.add); part = r.part ?? root; root.position.set(o.x, o.y, o.z); root.rotation.y = o.yaw; return { root, part, mat: [lit, glow] }; } }
   switch (o.kind) {
     case 'peppermint': case 'gear': {
       // hub post on the road, a spinning bar (peppermint: red and white candy discs at both ends)

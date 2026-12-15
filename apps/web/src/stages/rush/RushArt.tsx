@@ -512,7 +512,7 @@ function kickerRamp(k: ArtBuild): void {
 // ------------------------------------------------------------------------------------------------ candyland props
 // (owner, 15 Dec 2026: "maybe also add some candy canes, any candies, chocolates, etc"): giant glossy sweets beside
 // the road, all merged into one mesh. Bright, clean colours; no collisions (scenery only, off the road).
-const CANDY = ['#ff5c8a', '#ffd43b', '#51cf66', '#4dabf7', '#b197fc', '#ff922b'];
+export const CANDY = ['#ff5c8a', '#ffd43b', '#51cf66', '#4dabf7', '#b197fc', '#ff922b'];
 
 function giantCane(k: Kit, x: number, z: number, h: number, yaw: number, rad: number): void {
   candyPost(k, x, 0, z, h, rad, '#e8364a', '#fff8f0', Math.round(h * 1.6));
@@ -547,6 +547,109 @@ function wrapped(k: Kit, x: number, z: number, s: number, yaw: number, c: string
   for (const side of [1, -1]) k.add('cone', c, x + Math.cos(yaw) * side * s * 1.45, s * 0.6, z - Math.sin(yaw) * side * s * 1.45, s * 0.5, s * 0.6, s * 0.5, yaw, 0, side * Math.PI / 2);
 }
 
+export function cupcake(k: Kit, x: number, z: number, s: number, c: string, r: () => number): void {
+  for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; k.add('box', i % 2 ? '#fff0f6' : '#ffd6e7', x + Math.cos(a) * s * 0.62, s * 0.45, z + Math.sin(a) * s * 0.62, s * 0.4, s * 0.9, s * 0.12, -a + Math.PI / 2); }
+  k.add('cyl', '#ffe3ec', x, s * 0.45, z, s * 0.62, s * 0.9, s * 0.62);
+  k.add('dome', c, x, s * 0.9, z, s * 0.78, s * 0.55, s * 0.78);
+  k.add('dome', c, x, s * 1.3, z, s * 0.5, s * 0.45, s * 0.5);
+  k.add('ball', '#e03131', x, s * 1.78, z, s * 0.16, s * 0.16, s * 0.16);
+  for (let i = 0; i < 10; i++) { const a = r() * 6.28, d = r() * s * 0.6; k.add('box', CANDY[i % 6], x + Math.cos(a) * d, s * 1.05 + (s * 0.6 - d) * 0.5, z + Math.sin(a) * d, s * 0.06, s * 0.06, s * 0.18, r() * 3); }
+}
+export function donut(k: Kit, x: number, z: number, s: number, yaw: number, icing: string): void {
+  // standing on its edge: a ring of dough beads, an icing ring on the front with sprinkles
+  const R = s, n = 16, cx = Math.cos(yaw), cz = -Math.sin(yaw), fx = Math.sin(yaw), fz = Math.cos(yaw);
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2, px = Math.cos(a) * R, py = Math.sin(a) * R + R * 1.45;
+    k.add('ball', '#d9a066', x + cx * px, py, z + cz * px, s * 0.48, s * 0.48, s * 0.48);
+    k.add('ball', icing, x + cx * px * 0.98 + fx * s * 0.16, py, z + cz * px * 0.98 + fz * s * 0.16, s * 0.4, s * 0.42, s * 0.36);
+    k.add('box', CANDY[i % 6], x + cx * px + fx * s * 0.52, py + s * 0.12, z + cz * px + fz * s * 0.52, s * 0.06, s * 0.18, s * 0.06, yaw, 0, i);
+  }
+}
+export function gingerbread(k: Kit, x: number, z: number, s: number, yaw: number): void {
+  const B = '#b8682e';
+  k.local('box', B, x, 0, z, yaw, 0, s * 1.05, 0, s * 0.95, s * 1.1, s * 0.3);
+  k.local('ball', B, x, 0, z, yaw, 0, s * 1.95, 0, s * 0.5, s * 0.5, s * 0.22);
+  for (const sd of [-1, 1]) {
+    k.local('box', B, x, 0, z, yaw, sd * s * 0.72, s * 1.3, 0, s * 0.75, s * 0.3, s * 0.28, 0, 0, sd * 0.35);
+    k.local('box', B, x, 0, z, yaw, sd * s * 0.3, s * 0.3, 0, s * 0.32, s * 0.75, s * 0.28, 0, 0, sd * 0.15);
+    k.local('ball', '#ffffff', x, 0, z, yaw, sd * s * 0.17, s * 2.02, -s * 0.2, s * 0.06, s * 0.06, s * 0.04);
+  }
+  for (let i = 0; i < 3; i++) k.local('ball', CANDY[i * 2], x, 0, z, yaw, 0, s * (0.75 + i * 0.25), -s * 0.17, s * 0.08, s * 0.08, s * 0.05);
+  k.local('box', '#ffffff', x, 0, z, yaw, 0, s * 1.82, -s * 0.21, s * 0.22, s * 0.04, s * 0.02);
+}
+function iceCream(k: Kit, x: number, z: number, s: number, r: () => number): void {
+  k.add('cone', '#e0a458', x, s * 0.75, z, s * 0.45, s * 1.5, s * 0.45, 0, Math.PI);
+  k.add('ball', CANDY[Math.floor(r() * 6)], x, s * 1.65, z, s * 0.5, s * 0.45, s * 0.5);
+  k.add('ball', ['#fff5e6', '#ffc9de', '#6b3d25'][Math.floor(r() * 3)], x, s * 2.15, z, s * 0.42, s * 0.4, s * 0.42);
+  k.add('ball', '#e03131', x, s * 2.6, z, s * 0.13, s * 0.13, s * 0.13);
+}
+export function stocking(k: Kit, x: number, z: number, s: number, yaw: number, c: string): void {
+  // a giant Christmas stocking hung on a candy post
+  candyPost(k, x, 0, z, s * 3.2, s * 0.09);
+  k.local('box', c, x, 0, z, yaw, 0, s * 2.05, s * 0.05, s * 0.62, s * 1.3, s * 0.4);
+  k.local('box', c, x, 0, z, yaw, s * 0.28, s * 1.25, s * 0.05, s * 1.1, s * 0.5, s * 0.42);
+  k.local('box', '#2f9e44', x, 0, z, yaw, s * 0.72, s * 1.25, s * 0.05, s * 0.26, s * 0.52, s * 0.44);
+  k.local('box', '#fffdf8', x, 0, z, yaw, 0, s * 2.78, s * 0.05, s * 0.74, s * 0.32, s * 0.5);
+  for (let i = 0; i < 3; i++) k.local('box', '#ffffff', x, 0, z, yaw, 0, s * (1.55 + i * 0.3), s * 0.05, s * 0.64, s * 0.06, s * 0.42);
+}
+function snowman(k: Kit, x: number, z: number, s: number, yaw: number): void {
+  k.add('ball', '#fbfdff', x, s * 0.75, z, s * 0.85, s * 0.8, s * 0.85);
+  k.add('ball', '#fbfdff', x, s * 1.75, z, s * 0.6, s * 0.58, s * 0.6);
+  k.add('ball', '#fbfdff', x, s * 2.5, z, s * 0.42, s * 0.42, s * 0.42);
+  k.local('cone', '#f08c00', x, 0, z, yaw, 0, s * 2.5, s * 0.5, s * 0.07, s * 0.35, s * 0.07, 0, Math.PI / 2);
+  k.add('box', '#e8364a', x, s * 2.08, z, s * 0.78, s * 0.16, s * 0.78, yaw);
+  k.add('cyl', '#1b1b1f', x, s * 3.0, z, s * 0.3, s * 0.45, s * 0.3); k.add('cyl', '#1b1b1f', x, s * 2.8, z, s * 0.45, s * 0.06, s * 0.45);
+  k.add('box', '#e8364a', x, s * 2.86, z, s * 0.62, s * 0.08, s * 0.62);
+}
+export function reindeer(k: Kit, x: number, z: number, s: number, yaw: number): void {
+  // a friendly brown reindeer (brown nose: the original Christmas Rush reindeer, decision 061)
+  const B = '#9a6a43', D = '#6e4a2c';
+  k.local('ball', B, x, 0, z, yaw, 0, s * 1.35, 0, s * 0.5, s * 0.45, s * 0.85);
+  for (const [sx, sz] of [[-0.25, -0.5], [0.25, -0.5], [-0.25, 0.5], [0.25, 0.5]]) k.local('cyl', D, x, 0, z, yaw, sx * s, s * 0.5, sz * s, s * 0.08, s * 1.0, s * 0.08);
+  k.local('cyl', B, x, 0, z, yaw, 0, s * 1.85, s * 0.62, s * 0.16, s * 0.7, s * 0.16, 0, -0.5);
+  k.local('ball', B, x, 0, z, yaw, 0, s * 2.25, s * 0.9, s * 0.26, s * 0.26, s * 0.36);
+  k.local('ball', '#5b3420', x, 0, z, yaw, 0, s * 2.2, s * 1.22, s * 0.09, s * 0.09, s * 0.09);
+  k.local('ball', '#fff8f0', x, 0, z, yaw, 0, s * 1.65, -s * 0.85, s * 0.14, s * 0.14, s * 0.14);
+  for (const sd of [-1, 1]) {
+    k.local('cyl', '#d9b98c', x, 0, z, yaw, sd * s * 0.16, s * 2.62, s * 0.82, s * 0.04, s * 0.5, s * 0.04, 0, 0, sd * -0.5);
+    k.local('cyl', '#d9b98c', x, 0, z, yaw, sd * s * 0.3, s * 2.8, s * 0.86, s * 0.035, s * 0.25, s * 0.035, 0, 0.6, sd * -1.1);
+    k.local('ball', '#1b1b1f', x, 0, z, yaw, sd * s * 0.12, s * 2.32, s * 1.08, s * 0.04, s * 0.04, s * 0.04);
+  }
+  k.local('box', '#e8364a', x, 0, z, yaw, 0, s * 1.88, s * 0.62, s * 0.4, s * 0.1, s * 0.4); // a red collar with a bell
+  k.local('ball', '#ffd43b', x, 0, z, yaw, 0, s * 1.75, s * 0.82, s * 0.08, s * 0.08, s * 0.08);
+}
+
+/** One roadside piece, mixed (owner, 15 Dec 2026: "Do not just use trees on the sides mix it in with different
+ *  assets"): sweets, desserts and Christmas things; `big` for the far band (things that read from a distance). */
+function mixedProp(k: ArtBuild, x: number, z: number, yaw: number, r: () => number, big: boolean): void {
+  const c = CANDY[Math.floor(r() * 6)];
+  const pick = Math.floor(r() * (big ? 6 : 12));
+  const kit = k.candy;
+  if (big) {
+    if (pick === 0) giantCane(kit, x, z, 6 + r() * 4, yaw, 0.45);
+    else if (pick === 1) lollipop(kit, x, z, 5 + r() * 3, yaw, r);
+    else if (pick === 2) giftPile(k, x, 0, z, 2.6 + r() * 1.2, r);
+    else if (pick === 3) reindeer(kit, x, z, 1.8 + r() * 0.6, yaw);
+    else if (pick === 4) donut(kit, x, z, 1.6 + r() * 0.6, yaw, c);
+    else cupcake(kit, x, z, 2 + r() * 0.8, c, r);
+    return;
+  }
+  switch (pick) {
+    case 0: giantCane(kit, x, z, 3.5 + r() * 2.5, yaw, 0.28); break;
+    case 1: lollipop(kit, x, z, 3 + r() * 1.8, yaw, r); break;
+    case 2: for (let j = 0; j < 3; j++) gumdrop(kit, x + (r() - 0.5) * 4, z + (r() - 0.5) * 4, 0.9 + r() * 0.8, CANDY[Math.floor(r() * 6)]); break;
+    case 3: chocolate(kit, x, z, 1.3 + r() * 0.6, yaw, r() < 0.5 ? 0 : 0.35); break;
+    case 4: for (let j = 0; j < 3; j++) wrapped(kit, x + (r() - 0.5) * 4.5, z + (r() - 0.5) * 4.5, 0.8 + r() * 0.4, r() * 6, CANDY[Math.floor(r() * 6)]); break;
+    case 5: giftPile(k, x, 0, z, 1.6 + r() * 0.8, r); break;
+    case 6: cupcake(kit, x, z, 1.1 + r() * 0.5, c, r); break;
+    case 7: donut(kit, x, z, 0.9 + r() * 0.4, yaw, c); break;
+    case 8: gingerbread(kit, x, z, 1.3 + r() * 0.5, yaw); break;
+    case 9: iceCream(kit, x, z, 1.1 + r() * 0.4, r); break;
+    case 10: stocking(kit, x, z, 1.1 + r() * 0.3, yaw, r() < 0.7 ? '#e8364a' : '#2f9e44'); break;
+    default: if (r() < 0.5) snowman(kit, x, z, 1 + r() * 0.3, yaw); else reindeer(kit, x, z, 1.2 + r() * 0.3, yaw); break;
+  }
+}
+
 let built: { key: string; b: ArtBuild } | null = null;
 function build(low: boolean): ArtBuild {
   const key = low ? 'low' : 'full';
@@ -566,12 +669,15 @@ function build(low: boolean): ArtBuild {
     if (p.sec === 2 && p.y > 2) continue; // the canyon walls stand there
     for (const side of [1, -1]) {
       if (r() < 0.35) continue;
-      const near = r() < 0.4;
+      const near = r() < 0.55;
       const off = side * (p.half + (near ? 3 + r() * 5 : 9 + r() * 22));
       const x = p.x + p.lx * off + (r() - 0.5) * 3, z = p.z + p.lz * off + (r() - 0.5) * 3;
       if (!clearOfRoad(x, z, 2.2)) continue;
+      // mixed roadside: near the road mostly sweets, desserts and Christmas things, further out a forest with
+      // the odd giant sweet standing in it
+      if (r() < (near ? 0.72 : 0.22)) { mixedProp(k, x, z, p.yaw + (r() - 0.5) * 1.2 + (side > 0 ? Math.PI : 0), r, !near); continue; }
       const h = 6 + r() * 7;
-      const deco = near && (p.sec === 0 || p.sec === 4 || p.sec === 5) && r() < 0.2;
+      const deco = near && (p.sec === 0 || p.sec === 4 || p.sec === 5) && r() < 0.35;
       const cell = CELLS[deco ? 'decorated' : sprite[Math.floor(r() * 3)]];
       trees.push(treeGeo(cell, x, -0.1, z, h, r() * Math.PI, 0.85 + r() * 0.2));
       if (deco) decorated.push({ x, y: 0, z, h });
@@ -673,7 +779,7 @@ function build(low: boolean): ArtBuild {
   {
     const rc = rng(0xca4d1);
     const cliffGap = track.gaps.find((g) => g.cliff);
-    for (let s = 10, i = 0; s < track.length - 10; s += low ? 18 : 9, i++) {
+    for (let s = 10, i = 0; s < track.length - 10; s += low ? 30 : 16, i++) {
       const p = sampleAt(track, s);
       if (p.sec === 1 || p.sec === 6) continue;
       if (cliffGap && s > cliffGap.s0 - 80 && s < cliffGap.s1 + 30) continue;
