@@ -135,7 +135,9 @@ export const RUSH = {
     /** Landing a jump with the kart turned more than this (rad, about 35 degrees) away from the road flips it. */
     landAngle: 0.6,
     /** Kart-to-kart hits: closing speed (m/s) from which the kart that was hit may flip, and the chance it does. */
-    bumpImpact: 13, bumpChance: 0.25,
+    bumpImpact: 13, bumpChance: 0.2,
+    /** No flips from kart hits in the first seconds of the race (the whole field leaves the grid together). */
+    bumpGraceS: 10,
     /** The roll plays for this long before the rewind (s). */
     flipS: 1.4,
   },

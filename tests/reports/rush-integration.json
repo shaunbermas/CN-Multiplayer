@@ -17,27 +17,31 @@
     },
     "C": {
       "fellAtS": 549,
-      "rewoundToS": 499,
+      "rewoundToS": 496,
       "lagS": 1.13,
       "fallback": false
     },
     "B": {
       "checkpoints": 28,
-      "finishTime": 87.933,
-      "place": 2,
-      "reportsSent": 2652
+      "finishTime": 90.767,
+      "place": 9,
+      "reportsSent": 2739
     },
     "E": {
-      "bumps": 137,
-      "falls": 17,
-      "flips": 9,
+      "bumps": 161,
+      "falls": 4,
+      "flips": 6,
       "flipsBy": {
-        "crash": 8,
+        "crash": 4,
         "landing": 0,
-        "bump": 1
+        "bump": 2
       },
-      "hostFlips": [],
-      "hostRewinds": [],
+      "hostFlips": [
+        "bump@22.267"
+      ],
+      "hostRewinds": [
+        23.667
+      ],
       "hostTrace": [
         57,
         83,
@@ -49,90 +53,91 @@
         347,
         393,
         433,
-        459,
-        498,
-        534,
-        574,
-        619,
-        664,
-        709,
-        753,
-        800,
-        859,
-        909,
-        955,
-        1000,
-        1044,
-        1089,
-        1135,
-        1181,
-        1223,
-        1268,
-        1313,
-        1357,
-        1403,
-        1449,
-        1494,
-        1538,
-        1583
+        411,
+        441,
+        482,
+        518,
+        559,
+        604,
+        649,
+        694,
+        739,
+        782,
+        841,
+        894,
+        940,
+        986,
+        1031,
+        1076,
+        1122,
+        1167,
+        1211,
+        1261,
+        1307,
+        1350,
+        1396,
+        1442,
+        1487,
+        1531,
+        1576
       ],
-      "rewinds": 27
+      "rewinds": 10
     },
     "G": {
-      "santaWarns": 6,
-      "santaHits": 1,
+      "santaWarns": 5,
+      "santaHits": 0,
       "maxBoxes": 8,
-      "hostPickups": 2,
-      "hostUses": 2,
-      "uses": 33,
+      "hostPickups": 1,
+      "hostUses": 1,
+      "uses": 25,
       "usesByItem": {
         "turbo": 6,
         "float": 3,
-        "shield": 4,
-        "decoy": 9,
-        "frost": 8,
-        "pulse": 3
+        "shield": 3,
+        "decoy": 2,
+        "frost": 5,
+        "pulse": 6
       },
-      "hazardHits": 89,
+      "hazardHits": 82,
       "shieldBlocks": 0,
-      "coasterRideS": 6.76
+      "coasterRideS": 6.74
     },
     "F": {
       "rows": 30,
       "finished": 30,
-      "raceWallS": 110.2,
+      "raceWallS": 99.4,
       "top3": [
         [
-          "Maple",
-          86.233,
+          "Juniper",
+          88.2,
           30
         ],
         [
-          "Host",
-          87.933,
+          "Comet",
+          88.633,
           29
         ],
         [
-          "Vesper",
-          90.533,
+          "Pebble",
+          89.667,
           28
         ]
       ],
       "second": {
         "id": "p2",
-        "place": 12,
+        "place": 30,
         "status": "finished",
-        "finishTime": 94.6,
+        "finishTime": 99.433,
         "progress": 1,
         "qualified": false,
         "checkpoints": 28,
         "falls": 1,
-        "bumps": 6,
+        "bumps": 11,
         "gifts": 1,
         "rewinds": 1,
         "flips": 0,
         "name": "Second",
-        "points": 19,
+        "points": 1,
         "first": false
       }
     }
@@ -174,6 +179,20 @@
       "inv": null
     },
     {
+      "id": 3,
+      "lat": -0.3,
+      "want": 4,
+      "there": false,
+      "inv": null
+    },
+    {
+      "id": 4,
+      "lat": -0.3,
+      "want": -4,
+      "there": false,
+      "inv": null
+    },
+    {
       "id": 5,
       "lat": -0.1,
       "want": 0,
@@ -189,65 +208,65 @@
     },
     {
       "id": 7,
-      "lat": 2,
+      "lat": 0,
       "want": 3,
       "there": false,
       "inv": null
     },
     {
       "id": 8,
-      "lat": 2,
+      "lat": 0,
       "want": -3,
       "there": false,
       "inv": null
     },
     {
       "id": 9,
-      "lat": -2.7,
+      "lat": -0.3,
       "want": -5,
       "there": false,
       "inv": null
     },
     {
       "id": 10,
-      "lat": 4.7,
+      "lat": -0.2,
       "want": 6,
       "there": false,
-      "inv": "shield"
+      "inv": null
     },
     {
       "id": 11,
-      "lat": -5.4,
+      "lat": -1.2,
       "want": 0,
-      "there": true,
+      "there": false,
       "inv": null
     },
     {
       "id": 12,
-      "lat": -1.3,
+      "lat": -0.5,
       "want": 5,
-      "there": true,
+      "there": false,
       "inv": null
     },
     {
       "id": 13,
-      "lat": -1.3,
+      "lat": -0.5,
       "want": -5,
       "there": false,
       "inv": null
     },
     {
       "id": 14,
-      "lat": -2.3,
+      "lat": -3.1,
       "want": 5,
-      "there": true,
+      "there": false,
       "inv": null
     },
     {
       "id": 15,
-      "lat": -3.7,
+      "lat": -3.6,
       "want": -6,
-      "there": true,
+      "there": false,
       "inv": null
     },
     {
@@ -259,9 +278,9 @@
     },
     {
       "id": 17,
-      "lat": 0,
+      "lat": -0.1,
       "want": 4,
-      "there": true,
+      "there": false,
       "inv": null
     }
   ],
@@ -279,19 +298,19 @@
       "final": true,
       "champion": false
     },
-    "knockdowns": 137,
+    "knockdowns": 161,
     "snapshot": {
-      "count": 2232,
-      "avgBytes": 3014
+      "count": 2027,
+      "avgBytes": 2935
     },
-    "ticks": 3439,
+    "ticks": 3118,
     "tickMs": {
-      "avg": 0.602,
+      "avg": 0.494,
       "p95": 1,
-      "max": 5
+      "max": 4
     },
     "inputs": {
-      "accepted": 5471,
+      "accepted": 5705,
       "dropped": 0
     }
   },

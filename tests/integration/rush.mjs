@@ -262,9 +262,13 @@ try {
   check(feed.filter((e) => e.kind === 'item').every((e) => e.id === host.id), 'host received another player\'s pickup');
   const hostUses = feed.filter((e) => e.kind === 'use' && e.id === host.id).length;
   const hostPicks = feed.filter((e) => e.kind === 'item' && e.id === host.id).length;
-  check(hostPicks > 0, 'the host never picked up a power-up');
-  check(hostUses > 0 && hostUses <= hostPicks, `host used ${hostUses} power-ups for ${hostPicks} pickups (F sent ${dHost.usedSent} times)`);
+  // the host drives through every box it can reach; leaders (or a rewind) may take them all first, so a pickup is only
+  // required when the host went through a box that was still there with nothing held
+  const chances = boxLog.filter((x) => x.there && !x.inv && Math.abs(x.lat - x.want) < RUSH.items.pickupR - 0.4).length;
+  check(hostPicks > 0 || chances === 0, `the host drove through ${chances} gift boxes without picking one up`);
+  if (hostPicks > 0) check(hostUses > 0 && hostUses <= hostPicks, `host used ${hostUses} power-ups for ${hostPicks} pickups (F sent ${dHost.usedSent} times)`);
   const uses = feed.filter((e) => e.kind === 'use');
+  check(uses.length > 0, 'nobody used a power-up');
   const hits = feed.filter((e) => e.kind === 'hit');
   check(hits.length > 0, 'no hazard or obstacle hits in a 30-kart race');
   check(!feed.some((e) => e.kind === 'fall' && hits.some((h) => h.id === e.id && Math.abs(h.roundT - e.roundT) < 0.05)), 'a hazard hit caused a fall');

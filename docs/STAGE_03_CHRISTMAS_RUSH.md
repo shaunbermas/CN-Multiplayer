@@ -324,7 +324,7 @@ Owner, 15 Dec 2026 11:17 AM Manila. What changed:
   the far lip has green landing lights. A CANYON JUMP sign and a "Cliff jump ahead" notice warn you. Falling in is a
   normal fall and 5-second rewind. The two small side gaps earlier on the bridge stay.
 - **Flips** (`RUSH.flip`): a near head-on crash at 11.5 m/s or more into a barrier or a layout prop, landing a jump turned
-  more than 35 degrees away from the road, or a hard kart hit (13 m/s closing speed, 25% chance, seeded) rolls the kart
+  more than 35 degrees away from the road, or a hard kart hit (13 m/s closing speed, 20% chance, seeded, never in the first 10 s off the grid) rolls the kart
   over for 1.4 s, then the usual rewind to where it was 5 seconds earlier. Hazards still never rewind (reference pack).
   Your browser reports its own flip (report flag 8); the room decides for bots and kart hits. Results count flips.
 - **Lobby.** The race panels (speed and boost, power-up, progress strip) show only once the race starts, so the

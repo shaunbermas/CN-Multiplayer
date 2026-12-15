@@ -449,6 +449,7 @@ export class RushEngine implements StageEngine {
    *  repeatable in tests). */
   private flipRoll(who: RushBody, now: number): boolean {
     if (this.phase !== 'active' || who.status !== 'active') return false;
+    if (now - this.phaseStart < RUSH.flip.bumpGraceS) return false; // never in the opening scramble off the grid
     const r = rng((this.seed ^ hash(who.id) ^ Math.floor(now * 30)) >>> 0)();
     if (r >= RUSH.flip.bumpChance) return false;
     this.flip(who, this.state.get(who.id)!, 'bump');
