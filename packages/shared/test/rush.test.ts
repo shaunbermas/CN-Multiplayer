@@ -768,73 +768,87 @@ describe('Canyon Cliff Jump and flips (owner, 15 Dec 2026)', () => {
   });
 });
 
-// ---------------------------------------------------------------- Owner, 15 Dec 2026 4:59 PM: thin ice breaks
-describe('Thin ice breaks under a crowd (owner, 15 Dec 2026)', () => {
+// ---------------------------------------------------------------- Owner, 15 Dec 2026: thin ice (4:59 PM and 7:03 PM)
+describe('Thin ice lets one kart across, then collapses behind it (owner, 15 Dec 2026)', () => {
   const T = RUSH.thinIce;
-  /** Hold these karts parked on patch 0 (a browser reporting the same spot every step). */
-  const park = (ps: RushBody[], z = track.ice[0]) => (p: RushBody) => {
-    const i = ps.indexOf(p);
-    const at = sampleAt(track, (z.s0 + z.s1) / 2 + i * 3), lat = (z.lat0 + z.lat1) / 2;
-    p.x = at.x + at.lx * lat; p.z = at.z + at.lz * lat; p.vx = 0; p.vz = 0;
-    return null;
-  };
-  function crowd(n: number) {
+  const z = track.ice[0], lat = (z.lat0 + z.lat1) / 2;
+  /** Karts driven down the middle of patch 0 at 15 m/s, `gap` metres apart (a browser reporting every step). */
+  function convoy(n: number, gap: number) {
     const ps = Array.from({ length: n }, (_, i) => body('k' + i, i));
     const r = race(ps);
-    const hold = park(ps);
-    // the karts have raced up to the lake: their last gate is the one before the patch
-    const gate = track.checkpoints.filter((g) => g.s < track.ice[0].s0).length - 1;
-    for (const p of ps) { const st = r.e.ensure(p); st.cp = gate; st.s = track.ice[0].s0; const m = sampleAt(track, track.ice[0].s0 + 5); st.kart.x = m.x; st.kart.z = m.z; st.kart.hint = projectOnTrack(track, m.x, m.z).i; }
-    const step = () => { for (const p of ps) { if (r.e.canMove(p)) { hold(p); r.e.afterMove(p); } } r.step(() => null); };
-    return { ps, r, step };
+    const gate = track.checkpoints.filter((g) => g.s < z.s0).length - 1;
+    const start = z.s0 - 6;
+    for (const [i, p] of ps.entries()) {
+      const st = r.e.ensure(p), m = sampleAt(track, start - i * gap);
+      st.cp = gate; st.s = m.s; st.kart.x = m.x; st.kart.z = m.z; st.kart.hint = projectOnTrack(track, m.x, m.z).i;
+      p.x = m.x + m.lx * lat; p.z = m.z + m.lz * lat;
+    }
+    let d = 0;
+    const evs: { kind: string; id?: string; t: number }[] = [];
+    const step = () => {
+      d += 15 * DT;
+      for (const [i, p] of ps.entries()) {
+        if (!r.e.canMove(p) || evs.some((e) => e.kind === 'sink' && e.id === p.id)) continue; // a thawed kart waits on the snow
+        const m = sampleAt(track, start - i * gap + d);
+        p.x = m.x + m.lx * lat; p.z = m.z + m.lz * lat; p.vx = 0; p.vz = 0;
+        r.e.afterMove(p);
+      }
+      r.step(() => null);
+      for (const e of r.e.drainEvents()) evs.push({ kind: e.kind, id: (e as { id?: string }).id, t: r.at() });
+    };
+    return { ps, r, step, evs };
   }
 
-  it('two karts on a patch never crack it', () => {
-    const { r, step } = crowd(2);
-    for (let i = 0; i < 30 * 6; i++) step();
-    expect(r.e.publicState().ice![0]).toBe(0);
-    expect(r.e.publicState().sunk).toEqual([]);
-  });
-
-  it('three karts crack it, it breaks, everyone on it sinks, floats frozen, then climbs out beside the hole', () => {
-    const { ps, r, step } = crowd(3);
-    let broke = -1;
-    const evs: string[] = [];
-    const t0 = r.at();
-    for (let i = 0; i < 30 * 4 && broke < 0; i++) {
-      step();
-      for (const e of r.e.drainEvents()) { evs.push(e.kind); if (e.kind === 'iceBreak') broke = r.at() - t0; }
+  it('the first kart cracks the ice as it crosses and gets across; the ice falls in behind it and swallows the followers', () => {
+    const { ps, r, step, evs } = convoy(3, 7);
+    let maxCrack = 0;
+    for (let i = 0; i < 30 * 6 && !evs.some((e) => e.kind === 'iceBreak'); i++) { step(); const v = r.e.publicState().ice![0]; if (v < 2) maxCrack = Math.max(maxCrack, v); }
+    expect(evs.find((e) => e.kind === 'iceCrack')?.id).toBe('k0');
+    expect(maxCrack).toBeGreaterThan(0.5);
+    expect(evs.some((e) => e.kind === 'iceBreak')).toBe(true);
+    for (let i = 0; i < Math.round(30 * (T.collapseS + 0.3)); i++) step();
+    const sinks = evs.filter((e) => e.kind === 'sink');
+    expect(sinks.map((e) => e.id)).not.toContain('k0'); // the first kart got across
+    expect(sinks.map((e) => e.id).sort()).toEqual(['k1', 'k2']); // nobody behind gets across
+    expect(r.e.publicState().ice![0]).toBeGreaterThanOrEqual(2.99);
+    // each floats frozen for sinkS + frozenS, then comes out beside the hole: no rewind
+    for (let i = 0; i < Math.round(30 * (T.sinkS + T.frozenS + 0.3)); i++) step();
+    const thaws = evs.filter((e) => e.kind === 'thaw');
+    expect(thaws.map((e) => e.id).sort()).toEqual(['k1', 'k2']);
+    for (const t of thaws) {
+      const sk = sinks.find((e) => e.id === t.id)!;
+      expect(t.t - sk.t).toBeGreaterThan(T.sinkS + T.frozenS - 0.1);
+      expect(t.t - sk.t).toBeLessThan(T.sinkS + T.frozenS + 0.2);
     }
-    expect(broke).toBeGreaterThan(T.crackS - 0.3);
-    expect(broke).toBeLessThan(T.crackS + 0.5);
-    expect(evs.filter((k) => k === 'sink')).toHaveLength(3);
-    expect(r.e.publicState().ice![0]).toBe(2);
-    expect(r.e.publicState().sunk!.sort()).toEqual(['k0', 'k1', 'k2']);
-    for (const p of ps) expect(r.e.canMove(p)).toBe(false);
-    // frozen for sinkS + frozenS, then out: on the road, outside the patch, no rewind
-    for (let i = 0; i < Math.round(30 * (T.sinkS + T.frozenS + 0.2)); i++) { r.step(() => null); for (const e of r.e.drainEvents()) evs.push(e.kind); }
-    expect(evs.filter((k) => k === 'thaw')).toHaveLength(3);
-    expect(evs).not.toContain('rewind');
-    const z = track.ice[0];
-    for (const p of ps) {
+    expect(evs.some((e) => e.kind === 'rewind')).toBe(false);
+    for (const p of ps.slice(1)) {
       expect(r.e.canMove(p)).toBe(true);
       const q = projectOnTrack(track, p.x, p.z);
       expect(q.lat < z.lat0 || q.lat > z.lat1).toBe(true);
       expect(Math.abs(q.lat)).toBeLessThan(sampleAt(track, q.s).half);
     }
-    // the hole is open water a while, then it freezes over
-    const sample = sampleAt(track, (z.s0 + z.s1) / 2), lat = (z.lat0 + z.lat1) / 2;
-    ps[0].x = sample.x + sample.lx * lat; ps[0].z = sample.z + sample.lz * lat; r.e.afterMove(ps[0]);
-    expect(r.e.publicState().sunk).toContain('k0'); // drove into open water
-    for (let i = 0; i < 30 * (T.openS + 0.5); i++) { r.step(() => null); for (const e of r.e.drainEvents()) evs.push(e.kind); }
-    expect(evs).toContain('iceFreeze');
-    expect(r.e.publicState().ice![0]).toBeLessThan(1);
+  });
+
+  it('open water swallows a kart that drives in, then freezes over for the next kart', () => {
+    const { r, step, evs } = convoy(1, 0);
+    for (let i = 0; i < 30 * 5 && !evs.some((e) => e.kind === 'iceBreak'); i++) step();
+    const late = body('late', 5);
+    r.e.ensure(late);
+    const st = r.e.ensure(late), m = sampleAt(track, z.s0 + 10);
+    st.cp = track.checkpoints.filter((g) => g.s < z.s0).length - 1; st.s = m.s; st.kart.x = m.x; st.kart.z = m.z; st.kart.hint = projectOnTrack(track, m.x, m.z).i;
+    for (let i = 0; i < 30 * (T.collapseS + 0.5); i++) step();
+    late.x = m.x + m.lx * lat; late.z = m.z + m.lz * lat; late.status = 'active';
+    r.e.afterMove(late);
+    expect(r.e.publicState().sunk).toContain('late');
+    for (let i = 0; i < 30 * (T.openS + 0.5); i++) step();
+    expect(evs.some((e) => e.kind === 'iceFreeze')).toBe(true);
+    expect(r.e.publicState().ice![0]).toBe(0);
   });
 
   it('bots keep off open water', () => {
     const ps = Array.from({ length: 6 }, (_, i) => body('b' + i, i, true));
     const r = race(ps, 120);
-    r.e.ice.forEach((z) => { z.openUntil = 1e9; });
+    r.e.ice.forEach((z) => { z.collapseAt = 1; z.openUntil = 1e9; });
     let sank = 0;
     for (let i = 0; i < 30 * 90; i++) { r.step(); for (const e of r.e.drainEvents()) if (e.kind === 'sink') sank++; }
     expect(sank).toBeLessThanOrEqual(1);

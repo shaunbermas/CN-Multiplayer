@@ -733,6 +733,11 @@ export function reindeer(k: Kit, x: number, z: number, s: number, yaw: number): 
 /** One roadside piece, mixed (owner, 15 Dec 2026: "Do not just use trees on the sides mix it in with different
  *  assets"): sweets, desserts and Christmas things; `big` for the far band (things that read from a distance). */
 function mixedProp(k: ArtBuild, x: number, z: number, yaw: number, r: () => number, big: boolean): void {
+  // decision 069 (owner 7:03 PM: "make it slanted so its playful"): every piece leans a little, its own way
+  const ax = (r() - 0.5) * 0.42, az = (r() - 0.5) * 0.42;
+  k.candy.leaning(x, 0, z, ax, az, () => mixedPiece(k, x, z, yaw, r, big));
+}
+function mixedPiece(k: ArtBuild, x: number, z: number, yaw: number, r: () => number, big: boolean): void {
   const c = CANDY[Math.floor(r() * 6)];
   const pick = Math.floor(r() * (big ? 6 : 12));
   const kit = k.candy;
@@ -774,12 +779,14 @@ function build(low: boolean): ArtBuild {
   const trees: THREE.BufferGeometry[] = [];
   const sprite = ['pine', 'spruce', 'fir'];
   const decorated: { x: number; y: number; z: number; h: number }[] = [];
-  for (let s = 4; s < track.length - 4; s += low ? 7 : 4.5) {
+  // decision 069 (owner 7:03 PM: "Use more png backgrounds to lessen the load ... use just any element of candies,
+  // etc. ... But lesser"): about half the old density; the painted candyland panorama carries the distance
+  for (let s = 4; s < track.length - 4; s += low ? 11 : 7.5) {
     const p = sampleAt(track, s);
     if (p.sec === 1 || p.sec === 6) continue;
     if (p.sec === 2 && p.y > 2) continue; // the canyon walls stand there
     for (const side of [1, -1]) {
-      if (r() < 0.35) continue;
+      if (r() < 0.45) continue;
       const near = r() < 0.55;
       const off = side * (p.half + (near ? 3 + r() * 5 : 9 + r() * 22));
       const x = p.x + p.lx * off + (r() - 0.5) * 3, z = p.z + p.lz * off + (r() - 0.5) * 3;
@@ -890,7 +897,7 @@ function build(low: boolean): ArtBuild {
   {
     const rc = rng(0xca4d1);
     const cliffGap = track.gaps.find((g) => g.cliff);
-    for (let s = 10, i = 0; s < track.length - 10; s += low ? 30 : 16, i++) {
+    for (let s = 10, i = 0; s < track.length - 10; s += low ? 56 : 36, i++) {
       const p = sampleAt(track, s);
       if (p.sec === 1 || p.sec === 6) continue;
       if (cliffGap && s > cliffGap.s0 - 80 && s < cliffGap.s1 + 30) continue;
@@ -899,11 +906,13 @@ function build(low: boolean): ArtBuild {
       const x = p.x + p.lx * off, z = p.z + p.lz * off;
       if (!clearOfRoad(x, z, 2)) continue;
       const kind = i % 5, yaw = rc() * Math.PI * 2;
+      k.candy.leaning(x, 0, z, (rc() - 0.5) * 0.45, (rc() - 0.5) * 0.45, () => {
       if (kind === 0) giantCane(k.candy, x, z, 3.5 + rc() * 2.5, yaw, 0.28);
       else if (kind === 1) lollipop(k.candy, x, z, 3.2 + rc() * 1.8, p.yaw + Math.PI / 2 + (rc() - 0.5) * 0.6, rc);
       else if (kind === 2) for (let j = 0; j < 3; j++) gumdrop(k.candy, x + (rc() - 0.5) * 4, z + (rc() - 0.5) * 4, 1 + rc() * 0.8, CANDY[Math.floor(rc() * 6)]);
       else if (kind === 3) chocolate(k.candy, x, z, 1.4 + rc() * 0.6, yaw, rc() < 0.5 ? 0 : 0.35);
       else for (let j = 0; j < 3; j++) wrapped(k.candy, x + (rc() - 0.5) * 4.5, z + (rc() - 0.5) * 4.5, 0.8 + rc() * 0.4, rc() * 6, CANDY[Math.floor(rc() * 6)]);
+      });
     }
   }
   kickerRamp(k);

@@ -29,7 +29,8 @@ export const rushHud = {
   s: 0,
   falling: false,
   flipping: false,
-  /** Thin ice on or just ahead of your kart: 1 = cracking under a crowd, 2 = broken open, 0 = fine. */
+  /** Thin ice: 1 = another kart is crossing the patch ahead (it falls in behind it), 2 = falling in / open water ahead,
+   *  3 = you are crossing it and it is falling in behind you, 0 = nothing. */
   iceAhead: 0,
   /** Power-up held (from the room), and the effects running on your kart. */
   item: null as RushItem | null,
@@ -230,6 +231,9 @@ export function RushController({ room }: { room: TrialRoom }) {
       const pose = lead ? kartPoses.get(lead.id) : undefined;
       if (lead && pose) { fx = pose.x; fz = pose.z; fh = pose.yaw; hud.spectating = lead.name; spectatingId = lead.id; }
     }
+    const follow = (window as unknown as { __cnFollow?: string }).__cnFollow; // test hook: chase another kart
+    const fp = follow ? kartPoses.get(follow) : undefined;
+    if (fp) { fx = fp.x; fz = fp.z; fh = fp.yaw; spectatingId = follow!; }
     const c = cam.current;
     const speed = Math.hypot(k.vx, k.vz);
     if (!c.init || Math.hypot(fx - c.x, fz - c.z) > 30) { c.yaw = fh; c.init = true; }
@@ -277,10 +281,11 @@ export function RushController({ room }: { room: TrialRoom }) {
       const lv = room.round.rush?.ice ?? [];
       let ia = 0;
       rushTrack.ice.forEach((z, i) => {
-        const v = lv[i] ?? 0;
-        if (lk.s < z.s0 - 45 || lk.s > z.s1) return;
-        if (v >= 2) ia = 2;
-        else if (v > 0.25 && lk.s >= z.s0 - 5 && lk.lat >= z.lat0 - 1 && lk.lat <= z.lat1 + 1) ia = Math.max(ia, 1);
+        const v = lv[i] ?? 0, len = z.s1 - z.s0;
+        if (!v || lk.s < z.s0 - 45 || lk.s > z.s1 || lk.lat < z.lat0 - 1 || lk.lat > z.lat1 + 1) return;
+        const fallen = v >= 2 ? z.s0 + len * Math.min(1, v - 2) : z.s0 + len * Math.max(0, v - RUSH.thinIce.trailM / len);
+        if (lk.s >= z.s0 && lk.s > fallen + 1 && v < 2) ia = 3; // you are the one crossing: the ice is falling in behind you
+        else if (lk.s < z.s0) ia = Math.max(ia, v >= 2 ? 2 : 1);
       });
       rushHud.iceAhead = phase === 'active' && lk.sinkT < 0 ? ia : 0;
     }

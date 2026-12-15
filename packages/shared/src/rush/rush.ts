@@ -91,7 +91,8 @@ export interface RushPublic {
   flip?: string[];
   /** Karts sunk through thin ice right now (they float frozen, then climb out beside the hole). */
   sunk?: string[];
-  /** Thin-ice patches (track.ice order): 0..1 how cracked, 2 = broken open (water). */
+  /** Thin-ice patches (track.ice order): 0 intact, 0..1 cracking under the first kart across, 2..3 collapsing
+   *  behind it (2 + how far the collapse has run; 3 = all open water). */
   ice?: number[];
   /** Gift-box spawn ids that hold a box now. */
   boxes: number[];
@@ -112,6 +113,8 @@ export type RushEvent =
   | { kind: 'flip'; id: string; why: 'crash' | 'landing' | 'bump' }
   | { kind: 'rewind'; id: string; fallback: boolean }
   /** A thin-ice patch broke open (everyone: the crash of ice, the splash), and froze over again. */
+  /** The first kart onto a patch: it cracks as that kart crosses. */
+  | { kind: 'iceCrack'; id: string; z: number }
   | { kind: 'iceBreak'; id: 'ICE'; z: number }
   | { kind: 'iceFreeze'; id: 'ICE'; z: number }
   /** A kart sank through the ice of patch z; then it thawed and climbed out beside the hole. */
@@ -134,6 +137,10 @@ export type RushEvent =
 
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/** One thin-ice patch: `crack` = the first kart's progress across (0..1), `front` = how much has fallen in behind it. */
+interface IceState { first: string; since: number; crack: number; front: number; front0: number; collapseAt: number; openUntil: number }
+const freshIce = (): IceState => ({ first: '', since: 0, crack: 0, front: 0, front0: 0, collapseAt: 0, openUntil: 0 });
 
 export class RushEngine implements StageEngine {
   readonly rules = 'kart_race' as const;
@@ -163,9 +170,9 @@ export class RushEngine implements StageEngine {
   frost: { x: number; z: number; o: string; until: number }[] = [];
   decoys: { x: number; z: number; yaw: number; s: number; lat: number; o: string; until: number }[] = [];
   santa: RushSanta & { prevS: number } = { st: 'idle', z: 0, lane: 0, s: 0, at: 0, prevS: 0 };
-  /** Thin-ice patches (track.ice order): how cracked (0..1), open water until (room time), quiet since. */
-  ice: { crack: number; openUntil: number; quietSince: number }[] = [];
-  private lastTick = 0;
+  /** Thin-ice patches (track.ice order): the kart crossing first (and since when), how far across it is (0..1), when
+   *  the collapse started (0 = intact), open water until (room time). */
+  ice: IceState[] = [];
 
   /** Layout props along the course (distance, lane offset, radius), for the bots' steering. */
   private readonly propsOnCourse: { s: number; lat: number; r: number }[];
@@ -213,7 +220,7 @@ export class RushEngine implements StageEngine {
     this.mode = opts.mode === 'tournament' ? 'tournament' : 'standup';
     this.lastResults = []; this.skipped.clear(); this.state.clear(); this.events = []; this.finishers = []; this.pairs.clear();
     this.frost = []; this.decoys = []; this.boxQueue = [];
-    this.ice = this.track.ice.map(() => ({ crack: 0, openUntil: 0, quietSince: 0 }));
+    this.ice = this.track.ice.map(freshIce);
     // Gift boxes: the most spread-out maxBoxes of the fixed spawns are filled at the start.
     const n = this.track.boxSpawns.length, want = Math.min(RUSH.items.maxBoxes, n);
     this.boxes = new Set(Array.from({ length: want }, (_, i) => Math.floor((i * n) / want)));
@@ -311,7 +318,7 @@ export class RushEngine implements StageEngine {
     // broken thin ice is open water: a kart that drives in sinks (a Float passes over)
     if (!floating && this.phase === 'active' && b.status === 'active') {
       const zi = this.iceZoneAt(c.s, c.lat);
-      if (zi >= 0 && this.ice[zi]?.openUntil > this.now) { b.x = c.x; b.z = c.z; this.sink(b, s, zi); return; }
+      if (zi >= 0 && this.iceFallen(zi, c.s)) { b.x = c.x; b.z = c.z; this.sink(b, s, zi); return; }
     }
     s.lat = c.lat;
     b.x = c.x; b.z = c.z;
@@ -424,32 +431,64 @@ export class RushEngine implements StageEngine {
     return -1;
   }
 
+  /** How much of patch zi has fallen in (0..1 of its length, from the near end), or -1 while it is whole. */
+  iceFront(zi: number): number {
+    const z = this.ice[zi];
+    if (!z || !z.first || (z.openUntil && z.openUntil <= this.now)) return -1;
+    if (!z.collapseAt) return z.front;
+    return z.front0 + (1 - z.front0) * Math.max(0, Math.min(1, (this.now - z.collapseAt) / RUSH.thinIce.collapseS));
+  }
+
+  /** Whether the ice at distance s on patch zi has fallen in. */
+  iceFallen(zi: number, sNow: number): boolean {
+    const f = this.iceFront(zi), z = this.track.ice[zi];
+    return f > 0 && sNow <= z.s0 + (z.s1 - z.s0) * f;
+  }
+
   /**
-   * Thin ice (RUSH.thinIce): count the karts on each patch; a crowd cracks it, full cracks break it open and sink
-   * every kart on it; open water freezes over after openS; cracks heal once the patch has been quiet a while.
+   * Thin ice (RUSH.thinIce, owner 15 Dec 2026 7:03 PM): the first kart onto a patch cracks it as it crosses and the
+   * ice falls in `trailM` behind it, so nobody can follow; once it is across, the rest falls in. Every kart on the
+   * fallen part sinks. The open water freezes over `openS` later.
    */
-  private thinIce(bodies: RushBody[], dt: number): void {
+  private thinIce(bodies: RushBody[]): void {
     const T = RUSH.thinIce;
-    if (this.ice.length !== this.track.ice.length) this.ice = this.track.ice.map(() => ({ crack: 0, openUntil: 0, quietSince: 0 }));
-    const on: RushBody[][] = this.ice.map(() => []);
-    for (const b of bodies) {
-      const s = this.state.get(b.id);
-      if (!s || b.status !== 'active' || s.fallEndsAt > 0 || s.floatUntil + 0.3 > this.now) continue;
-      const zi = this.iceZoneAt(s.s, s.lat);
-      if (zi >= 0) on[zi].push(b);
-    }
+    if (this.ice.length !== this.track.ice.length) this.ice = this.track.ice.map(freshIce);
     this.ice.forEach((z, i) => {
-      if (z.openUntil > 0 && z.openUntil <= this.now) { z.openUntil = 0; z.crack = 0; z.quietSince = this.now; this.events.push({ kind: 'iceFreeze', id: 'ICE', z: i }); }
-      if (z.openUntil > this.now) return;
-      if (on[i].length >= T.crowd) {
-        z.quietSince = this.now;
-        z.crack = Math.min(1, z.crack + dt / T.crackS);
-        if (z.crack >= 1) {
-          z.openUntil = this.now + T.openS;
-          this.events.push({ kind: 'iceBreak', id: 'ICE', z: i });
-          for (const b of on[i]) this.sink(b, this.state.get(b.id)!, i);
+      const zone = this.track.ice[i], len = zone.s1 - zone.s0;
+      if (z.openUntil && z.openUntil <= this.now) { Object.assign(z, freshIce()); this.events.push({ kind: 'iceFreeze', id: 'ICE', z: i }); return; }
+      if (!z.first) {
+        // the first kart onto the patch (a Float hovers over it and does not count)
+        let lead: RushBody | undefined, ls = -1;
+        for (const b of bodies) {
+          const s = this.state.get(b.id);
+          if (!s || b.status !== 'active' || s.fallEndsAt > 0 || s.floatUntil + 0.3 > this.now) continue;
+          if (this.iceZoneAt(s.s, s.lat) === i && s.s > ls) { lead = b; ls = s.s; }
         }
-      } else if (this.now - z.quietSince > T.quietS) z.crack = Math.max(0, z.crack - dt / T.healS);
+        if (!lead) return;
+        z.first = lead.id; z.since = this.now; z.crack = 0; z.front = 0;
+        this.events.push({ kind: 'iceCrack', id: lead.id, z: i });
+      } else if (!z.collapseAt) {
+        const st = this.state.get(z.first);
+        const lead = bodies.find((b) => b.id === z.first);
+        const gone = !st || !lead || lead.status !== 'active' || st.fallEndsAt > 0;
+        const across = !gone && (st!.s > zone.s1 || this.iceZoneAt(st!.s, st!.lat) !== i);
+        if (!gone && !across) {
+          z.crack = Math.max(z.crack, Math.min(1, (st!.s - zone.s0) / len));
+          z.front = Math.max(z.front, Math.min(1, (st!.s - T.trailM - zone.s0) / len));
+        }
+        if (gone || across || this.now - z.since > T.holdS) {
+          z.crack = 1; z.front0 = z.front;
+          z.collapseAt = this.now;
+          z.openUntil = this.now + T.collapseS + T.openS;
+          this.events.push({ kind: 'iceBreak', id: 'ICE', z: i });
+        }
+      }
+      // the fallen part swallows every kart on it (the first kart stays ahead of it)
+      for (const b of bodies) {
+        const s = this.state.get(b.id);
+        if (!s || b.status !== 'active' || s.fallEndsAt > 0 || s.floatUntil + 0.3 > this.now) continue;
+        if (this.iceZoneAt(s.s, s.lat) === i && this.iceFallen(i, s.s)) this.sink(b, s, i);
+      }
     });
   }
 
@@ -561,14 +600,12 @@ export class RushEngine implements StageEngine {
     const bodies = players as RushBody[];
     this.bodies = bodies;
     // falls end in a rewind (lobby practice too)
-    const dt = Math.max(0, Math.min(0.25, now - this.lastTick));
-    this.lastTick = now;
     for (const b of bodies) {
       const s = this.state.get(b.id);
       if (s && s.fallEndsAt > 0 && now >= s.fallEndsAt) { if (s.sunk >= 0) this.thaw(b, s); else this.rewind(b, s); }
     }
     if (this.phase === 'active') {
-      this.thinIce(bodies, dt);
+      this.thinIce(bodies);
       this.hazards(bodies);
       this.runSanta(bodies);
       this.runItems(bodies);
@@ -631,7 +668,7 @@ export class RushEngine implements StageEngine {
     const sa = this.santa;
     return {
       cp, prog, fin: [...this.finishers], falls, ghost, gates: this.track.checkpoints.length - 1, spin, flip, sunk,
-      ice: this.ice.map((z) => (z.openUntil > t ? 2 : Math.round(z.crack * 100) / 100)),
+      ice: this.ice.map((z, i) => (z.collapseAt ? 2 + Math.max(0, this.iceFront(i)) : z.first ? Math.min(0.99, z.crack) : 0)).map((v) => Math.round(v * 100) / 100),
       boxes: [...this.boxes].sort((a, b) => a - b), inv, fx,
       frost: this.frost.map((f) => ({ x: r1(f.x), z: r1(f.z), o: f.o })),
       decoys: this.decoys.map((d) => ({ x: r1(d.x), z: r1(d.z), yaw: Math.round(d.yaw * 100) / 100, o: d.o })),
@@ -888,6 +925,28 @@ export class RushEngine implements StageEngine {
       const sp = this.track.boxSpawns[id];
       if (sp.s > s.s + 4 && sp.s < s.s + look + 10 && Math.abs(sp.lat - latT) < 4.5) { latT = sp.lat; break; }
     }
+    // thin ice another kart is crossing (it will collapse behind it), or collapsing / open: keep to the snow beside it (before the
+    // prop check below, so the line it picks still steers round the lake's props)
+    {
+      // only the next patch on the way decides (the patches alternate sides of the lake)
+      const i = this.track.ice.findIndex((z) => s.s <= z.s1);
+      const z = this.track.ice[i], ic = this.ice[i];
+      const onIt = z && s.s > z.s0 - 1 && s.lat >= z.lat0 && s.lat <= z.lat1; // a late swerve on the slippery ice only ends in the barrier
+      if (z && ic && (ic.collapseAt || (ic.first && ic.first !== b.id)) && s.s + look + 8 >= z.s0 && !onIt && latT >= z.lat0 - 1.6 && latT <= z.lat1 + 1.6) {
+        // the widest clear lane on the snow beside it, between the patch, the lake's props and the barrier
+        const right = ahead.half - z.lat1, left = z.lat0 + ahead.half, sgn = right >= left ? 1 : -1;
+        const edges: [number, number][] = [];
+        for (const pr of this.propsOnCourse) if (pr.s > s.s && pr.s < z.s1 + 4) edges.push([sgn * pr.lat - pr.r - RUSH.kart.radius - 0.4, sgn * pr.lat + pr.r + RUSH.kart.radius + 0.4]);
+        edges.sort((a, c) => a[0] - c[0]);
+        let from = sgn > 0 ? z.lat1 + 0.8 : -z.lat0 + 0.8, best = { w: -1, mid: from };
+        for (const [lo, hi] of [...edges, [ahead.half - 1, 1e9] as [number, number]]) {
+          if (hi < from) continue;
+          if (lo - from > best.w) best = { w: lo - from, mid: (from + Math.min(lo, ahead.half - 1)) / 2 };
+          from = Math.max(from, hi);
+        }
+        latT = sgn * best.mid;
+      }
+    }
     // and round the moving obstacles that are out right now, as they are now
     const t = this.raceT();
     const avoid = [...this.propsOnCourse];
@@ -898,9 +957,12 @@ export class RushEngine implements StageEngine {
     for (const pr of avoid) {
       if (pr.s < s.s - 2 || pr.s > s.s + look + 14) continue;
       const clear = pr.r + RUSH.kart.radius + 1.4;
-      if (Math.abs(latT - pr.lat) >= clear) continue;
-      const side = Math.sign(latT - pr.lat) || (pr.lat <= 0 ? 1 : -1);
-      latT = Math.max(-ahead.half + 1.2, Math.min(ahead.half - 1.2, pr.lat + side * clear));
+      // where the kart's line will be as it passes the prop (it is still sliding over from its lane to latT)
+      const f = Math.max(0.35, Math.min(1, (pr.s - s.s) / look));
+      const at = s.lat + (latT - s.lat) * f;
+      if (Math.abs(at - pr.lat) >= clear) continue;
+      const side = Math.sign(at - pr.lat) || (pr.lat <= 0 ? 1 : -1);
+      latT = Math.max(-ahead.half + 1.2, Math.min(ahead.half - 1.2, s.lat + (pr.lat + side * clear - s.lat) / f));
     }
     // gaps in the bridge deck: drive on the solid half (the ramp gap is cleared at speed)
     let rampAhead = false;
@@ -916,15 +978,6 @@ export class RushEngine implements StageEngine {
     if (zone && (sa.st === 'warn' || sa.st === 'charge') && s.s > zone.s0 - RUSH.santa.triggerAheadM && s.s < zone.s1 && s.shieldUntil <= this.now) {
       if (Math.abs(latT - sa.lane) < RUSH.santa.hitHalfWidth + 1.4) latT = sa.lane + (sa.lane > 0 ? -5.4 : sa.lane < 0 ? 5.4 : (s.lane >= 0 ? 5.4 : -5.4));
     }
-    // broken (or badly cracking) thin ice ahead: keep to the solid snow beside it
-    this.track.ice.forEach((z, i) => {
-      const ic = this.ice[i];
-      if (!ic || !(ic.openUntil > this.now) || s.s > z.s1 || s.s + look + 8 < z.s0) return;
-      if (latT >= z.lat0 - 1.6 && latT <= z.lat1 + 1.6) {
-        const right = ahead.half - z.lat1, left = z.lat0 + ahead.half;
-        latT = right >= left ? Math.min(ahead.half - 1.2, z.lat1 + Math.max(1.8, right / 2)) : Math.max(-ahead.half + 1.2, z.lat0 - Math.max(1.8, left / 2));
-      }
-    });
     const tx = ahead.x + ahead.lx * latT, tz = ahead.z + ahead.lz * latT;
     const want = Math.atan2(-(tx - b.x), -(tz - b.z));
     const diff = wrap(want - k.h);
@@ -935,6 +988,7 @@ export class RushEngine implements StageEngine {
     let throttle = s.skill;
     if (bend > 0.75 && speed > RUSH.kart.maxSpeed * 0.62) throttle = B.cornerThrottle;
     if (here.grip < 1 && bend > 0.5 && speed > RUSH.kart.maxSpeed * 0.55) throttle = Math.min(throttle, 0.3);
+    if (here.grip < 1 && Math.abs(latT - s.lat) > 4 && speed > RUSH.kart.maxSpeed * 0.5) throttle = Math.min(throttle, 0.2); // changing lanes on the ice: ease off
     if (Math.abs(diff) > 0.9 && speed > 6) throttle = -0.4;
     if (rampAhead) throttle = 1;
     const boost = (bend < 0.25 && Math.abs(diff) < 0.12 && k.boostCd <= 0 && this.rand() < 0.04) || (rampAhead && k.boostCd <= 0 && speed < RUSH.surface.cliffJumpSpeed + 1.5);

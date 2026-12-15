@@ -92,6 +92,8 @@ function bakeContact(g: THREE.BufferGeometry, col: Float32Array): void {
 
 export class Kit {
   private parts: THREE.BufferGeometry[] = [];
+  /** A lean applied to every shape added inside `leaning` (playful slanted props, owner 15 Dec 2026 7:03 PM). */
+  private lean: THREE.Matrix4 | null = null;
   /** Shapes so far (for tests and the performance notes). */
   count = 0;
   /** Bake contact shading into the vertex colours (lit kits; never the glowing ones). */
@@ -109,6 +111,7 @@ export class Kit {
     tmpE.set(rx, ry, rz, 'YXZ');
     tmpM.compose(tmpV.set(x, y, z), tmpQ.setFromEuler(tmpE), tmpS.set(sx, sy, sz));
     g.applyMatrix4(tmpM);
+    if (this.lean) g.applyMatrix4(this.lean);
     const n = g.attributes.position.count;
     let col: Float32Array;
     if (!color && src.attributes.color) col = new Float32Array(g.attributes.color.array as Float32Array); // the shape's own colours
@@ -121,6 +124,17 @@ export class Kit {
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     this.parts.push(g);
     this.count++;
+    return this;
+  }
+
+  /** Everything `fn` adds leans over by `ax` and `az` radians about its foot at (x, y, z), like a toy set down crooked. */
+  leaning(x: number, y: number, z: number, ax: number, az: number, fn: () => void): this {
+    const prev = this.lean;
+    const m = new THREE.Matrix4().makeTranslation(x, y, z)
+      .multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(ax, 0, az)))
+      .multiply(new THREE.Matrix4().makeTranslation(-x, -y, -z));
+    this.lean = prev ? prev.clone().multiply(m) : m;
+    try { fn(); } finally { this.lean = prev; }
     return this;
   }
 
@@ -153,7 +167,33 @@ export class Kit {
 
 /** Shared materials: lit vertex colours, and glowing vertex colours (lights, bulbs, warnings). */
 // glossy candy (owner, 15 Dec 2026: "The texture can be glossy to be more of a candyland feel and not a realistic feel")
-export const kitLit = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.04 });
+// 7:03 PM: "Make everything more shiny, soft, and rounded": a hard-candy gloss that reflects a soft painted sky
+export const kitLit = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.2, metalness: 0.02, envMap: candyEnv(), envMapIntensity: 0.7 });
+
+/**
+ * A tiny painted environment for the candy gloss: sky blue above, a warm pink horizon, white snow below and a few soft
+ * bright windows, so rounded candy shows a sugary highlight from every side. 128 x 64 pixels, made once; three turns
+ * it into the blurred reflection maps itself (one-off, nothing per frame).
+ */
+let env: THREE.Texture | null = null;
+export function candyEnv(): THREE.Texture {
+  if (env) return env;
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 64;
+  const g = c.getContext('2d')!;
+  const grd = g.createLinearGradient(0, 0, 0, 64);
+  grd.addColorStop(0, '#6f9fe8'); grd.addColorStop(0.42, '#bcd6ff'); grd.addColorStop(0.5, '#ffd9e6'); grd.addColorStop(0.56, '#fff6fb'); grd.addColorStop(1, '#e8f1ff');
+  g.fillStyle = grd; g.fillRect(0, 0, 128, 64);
+  for (const [x, y, r] of [[22, 14, 9], [70, 10, 12], [108, 18, 7], [46, 24, 5]] as const) {
+    const rg = g.createRadialGradient(x, y, 0, x, y, r);
+    rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = rg; g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  env = new THREE.CanvasTexture(c);
+  env.mapping = THREE.EquirectangularReflectionMapping;
+  env.colorSpace = THREE.SRGBColorSpace;
+  return env;
+}
 export const kitGlow = () => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
 
 /** Candy-cane stripes up a post: alternating bands (a cylinder per band). */
