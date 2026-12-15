@@ -142,7 +142,9 @@ try {
   const dHost = driver(host, (s, k) => {
     for (const sp of track.boxSpawns) if (Math.abs(s - sp.s) < 0.5 && !boxLog.some((x) => x.id === sp.id && Math.abs(x.at - Date.now()) < 3000)) {
       const q = projectOnTrack(track, k.x, k.z);
-      boxLog.push({ id: sp.id, at: Date.now(), lat: +q.lat.toFixed(1), want: sp.lat, there: (host.round.rush?.boxes ?? []).includes(sp.id), inv: host.round.rush?.inv?.[host.id] ?? null });
+      boxLog.push({ id: sp.id, at: Date.now(), lat: +q.lat.toFixed(1), want: sp.lat, there: (host.round.rush?.boxes ?? []).includes(sp.id), inv: host.round.rush?.inv?.[host.id] ?? null,
+        // rolling, falling, knocked or frozen in the ice: no pickups (the room skips karts in an incident)
+        busy: ['falls', 'flip', 'spin', 'sunk'].some((k) => (host.round.rush?.[k] ?? []).includes(host.id)) });
     }
     return safe(host, s);
   }, { useItems: true });
@@ -174,7 +176,8 @@ try {
 
   // ---------------------------------------------------------------- C: fall and rewind
   const fallEv = await waitFor(() => second.rushFeed.find((e) => e.kind === 'fall' && e.id === second.id), 70_000, 'Second falls off the bridge');
-  const rewindEv = await waitFor(() => second.rushFeed.find((e) => e.kind === 'rewind' && e.id === second.id), 5000, 'rewind after the fall');
+  // the rewind that ends this fall (an earlier flip may have rewound this kart already: bump flips, decision 067)
+  const rewindEv = await waitFor(() => second.rushFeed.find((e) => e.kind === 'rewind' && e.id === second.id && e.n > fallEv.n), 5000, 'rewind after the fall');
   const lag = rewindEv.roundT - fallEv.roundT;
   check(Math.abs(lag - RUSH.rewind.fallS) < 0.2, `rewind ${lag.toFixed(2)} s after the fall (expected ${RUSH.rewind.fallS})`);
   check(rewindEv.fallback === false, 'rewind used the checkpoint fallback although the kart had 5 s of history');
@@ -264,7 +267,7 @@ try {
   const hostPicks = feed.filter((e) => e.kind === 'item' && e.id === host.id).length;
   // the host drives through every box it can reach; leaders (or a rewind) may take them all first, so a pickup is only
   // required when the host went through a box that was still there with nothing held
-  const chances = boxLog.filter((x) => x.there && !x.inv && Math.abs(x.lat - x.want) < RUSH.items.pickupR - 0.4).length;
+  const chances = boxLog.filter((x) => x.there && !x.inv && !x.busy && Math.abs(x.lat - x.want) < RUSH.items.pickupR - 0.4).length;
   check(hostPicks > 0 || chances === 0, `the host drove through ${chances} gift boxes without picking one up`);
   if (hostPicks > 0) check(hostUses > 0 && hostUses <= hostPicks, `host used ${hostUses} power-ups for ${hostPicks} pickups (F sent ${dHost.usedSent} times)`);
   const uses = feed.filter((e) => e.kind === 'use');

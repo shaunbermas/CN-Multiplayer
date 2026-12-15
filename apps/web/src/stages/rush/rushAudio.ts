@@ -103,6 +103,41 @@ export const rushSound = {
     }
   },
   /** A Bubble Shield took a hit and popped. */
+  /** Decision 067: thin ice cracking under three or more karts (a sharp snap, then creaks and tinkles). */
+  iceCrack(near: boolean): void {
+    if (!gate('ice', 900)) return;
+    const g = near ? 1 : 0.4;
+    noise(0, 0.07, { type: 'highpass', freq: 2500, gain: 0.16 * g, q: 0.8 });
+    noise(0.02, 0.4, { type: 'bandpass', freq: 900, to: 300, q: 4, gain: 0.08 * g });
+    for (let i = 0; i < 5; i++) noise(0.08 + i * 0.07 + Math.random() * 0.03, 0.05, { type: 'highpass', freq: 5200 + Math.random() * 2000, gain: 0.05 * g, q: 2 });
+    tone(140, 0.03, 0.35, { type: 'sine', to: 70, gain: 0.07 * g });
+  },
+  /** A thin-ice patch breaks open: a deep crack, shattering ice, and the slosh of water. */
+  iceBreak(near: boolean): void {
+    if (!gate('iceBreak', 600)) return;
+    const g = near ? 1 : 0.35;
+    tone(110, 0, 0.5, { type: 'sine', to: 45, gain: 0.12 * g });
+    noise(0, 0.12, { type: 'highpass', freq: 1800, gain: 0.2 * g, q: 0.7 });
+    for (let i = 0; i < 9; i++) noise(0.04 + i * 0.045 + Math.random() * 0.03, 0.06, { type: 'highpass', freq: 4200 + Math.random() * 3000, gain: 0.07 * g, q: 2 });
+    noise(0.15, 0.7, { type: 'lowpass', freq: 900, to: 250, gain: 0.12 * g, q: 0.8 });
+  },
+  /** A kart goes through the ice: a splash, then the cold crackle of freezing. */
+  sink(mine: boolean): void {
+    if (!gate(mine ? 'sinkMe' : 'sink', 250)) return;
+    const g = mine ? 1 : 0.35;
+    noise(0, 0.45, { type: 'bandpass', freq: 700, to: 260, q: 1.2, gain: 0.16 * g });
+    tone(320, 0.02, 0.25, { type: 'sine', to: 90, gain: 0.06 * g });
+    for (let i = 0; i < 6; i++) noise(0.55 + i * 0.05 + Math.random() * 0.03, 0.04, { type: 'highpass', freq: 6000 + Math.random() * 2500, gain: 0.05 * g, q: 2 });
+    if (mine) tone(1320, 0.6, 0.5, { type: 'triangle', to: 1760, gain: 0.03 });
+  },
+  /** Breaking out of the ice. */
+  thaw(mine: boolean): void {
+    if (!gate(mine ? 'thawMe' : 'thaw', 250)) return;
+    const g = mine ? 1 : 0.3;
+    noise(0, 0.1, { type: 'highpass', freq: 2600, gain: 0.16 * g, q: 0.8 });
+    for (let i = 0; i < 5; i++) noise(0.03 + i * 0.04, 0.05, { type: 'highpass', freq: 5000 + Math.random() * 2000, gain: 0.06 * g, q: 2 });
+    if (mine) { tone(660, 0.05, 0.12, { type: 'triangle', gain: 0.05 }); tone(990, 0.14, 0.18, { type: 'triangle', gain: 0.05 }); }
+  },
   shieldPop(): void { tone(900, 0, 0.12, { type: 'sine', to: 300, gain: 0.1 }); noise(0, 0.06, { type: 'highpass', freq: 3000, gain: 0.08 }); },
   /** A power-up running out on your kart: a soft falling blip. */
   expire(): void { if (gate('exp', 400)) { tone(880, 0, 0.16, { type: 'triangle', gain: 0.045 }); tone(660, 0.12, 0.2, { type: 'triangle', gain: 0.04 }); } },

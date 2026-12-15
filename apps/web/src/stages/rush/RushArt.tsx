@@ -766,7 +766,7 @@ function build(low: boolean): ArtBuild {
   const key = low ? 'low' : 'full';
   if (built && built.key === key) return built.b;
   rushArtStatus.trees = 0; rushArtStatus.gifts = 0;
-  const k: ArtBuild = { trees: new THREE.BufferGeometry(), bulbs: new Dots(), halos: new Dots(), wires: [], pools: [], gifts: new Decals(), bows: new Kit(), poles: new Kit({ ao: true }), rock: new THREE.BufferGeometry(), kicker: new Kit({ ao: true }), candy: new Kit({ ao: true }), mtnTrees: [] };
+  const k: ArtBuild = { trees: new THREE.BufferGeometry(), bulbs: new Dots(), halos: new Dots(), wires: [], pools: [], gifts: new Decals(), bows: new Kit(), poles: new Kit({ ao: true, soft: true }), rock: new THREE.BufferGeometry(), kicker: new Kit({ ao: true, soft: true }), candy: new Kit({ ao: true, soft: true }), mtnTrees: [] };
   const r = rng(0x7ee5);
   const [pz, m, b, c, lk, pu, f] = track.sections.map((x) => x.from);
 

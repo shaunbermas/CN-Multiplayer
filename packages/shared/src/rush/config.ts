@@ -135,12 +135,26 @@ export const RUSH = {
     /** Landing a jump with the kart turned more than this (rad, about 35 degrees) away from the road flips it. */
     landAngle: 0.6,
     /** Kart-to-kart hits: closing speed (m/s) from which the kart that was hit may flip, and the chance it does. */
-    bumpImpact: 13, bumpChance: 0.2,
+    // decision 067 (owner: "When user bump to other players, there should be a chance that the user flip their
+    // cars"): a firm hit is enough now, not only a head-on one
+    bumpImpact: 9, bumpChance: 0.25,
     /** No flips from kart hits in the first seconds of the race (the whole field leaves the grid together). */
     bumpGraceS: 10,
-    /** The roll plays for this long before the rewind (s). */
-    flipS: 1.4,
+    /** Decision 067 (owner: "After being flipped, user will start to respawn within 3 seconds ... the flip is 1-2
+     *  seconds and ... after being flipped, user will only start tweaking on and off like respawning effect after 2
+     *  seconds"): the roll plays for rollS, the kart blinks for respawnS, and the rewind lands at flipS = 3 s. */
+    rollS: 2.0,
+    respawnS: 1.0,
+    flipS: 3.0,
   },
+
+  /** Thin ice (owner, 15 Dec 2026 4:59 PM: "They should fall into the water when they fall in the crack of ice ...
+   *  after falling, they float and freeze similar to stage 1 then de-freeze after 2 seconds"). A marked ice patch with
+   *  `crowd` or more karts on it cracks over `crackS`; full cracks break it open: every kart on it sinks (`sinkS`),
+   *  floats frozen in a block of ice (`frozenS`), then thaws and climbs out onto the snow beside the hole. The hole
+   *  stays open water for `openS` (a kart driving in sinks too; a Snowglobe Float passes over), then freezes over.
+   *  Cracks heal over `healS` once fewer karts are on the patch for `quietS`. */
+  thinIce: { crowd: 3, crackS: 2.2, openS: 6, sinkS: 0.7, frozenS: 2.0, quietS: 4, healS: 6, refreezeS: 1.2 },
 
   /** Santa's Reindeer Pursuit (owner: 1.2 s warning, 12 s per-player protection, Bubble Shield blocks one hit). */
   santa: {

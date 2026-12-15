@@ -170,30 +170,7 @@ function Road() {
   return <primitive object={mesh} />;
 }
 
-/** The Frozen Lake's marked ice patches: glossy blue over the snow-packed road (only these slide). */
-function Ice() {
-  const mesh = useMemo(() => {
-    const pos: number[] = [], uv: number[] = [];
-    for (const z of track.ice) for (let s = z.s0; s < z.s1; s += 2) {
-      const p = sampleAt(track, s), q = sampleAt(track, Math.min(z.s1, s + 2));
-      const l0 = Math.max(z.lat0, -p.half + 0.7), l1 = Math.min(z.lat1, p.half - 0.7);
-      const at = (a: typeof p, o: number) => [a.x + a.lx * o, a.y + 0.035, a.z + a.lz * o];
-      pos.push(...at(p, l1), ...at(p, l0), ...at(q, l0), ...at(p, l1), ...at(q, l0), ...at(q, l1));
-      const u = (o: number) => o / 8, v0 = s / 8, v1 = (s + 2) / 8;
-      uv.push(u(l1), v0, u(l0), v0, u(l0), v1, u(l1), v0, u(l0), v1, u(l1), v1);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.computeVertexNormals();
-    // polished blue ice with streaks and cracks; a faint emissive keeps it bright and readable in the evening light
-    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#a8dcf5', roughness: 0.08, metalness: 0.3, emissive: '#2a5d80', emissiveIntensity: 0.35, side: THREE.DoubleSide, map: rushTexture(iceUrl, 'ice') }));
-    m.name = 'RUSH_ICE_PATCHES';
-    return m;
-  }, []);
-  useEffect(() => () => disposeAll(mesh), [mesh]);
-  return <primitive object={mesh} />;
-}
+// The Frozen Lake's marked ice patches are drawn by RushIce.tsx (Stage 01-style ice plates that crack and break).
 
 /** Candy barriers along every walled edge (0.9 m, red and white bands), one mesh. Open edges have none. */
 function Barriers() {
@@ -202,6 +179,11 @@ function Barriers() {
     const c = new THREE.Color();
     const S = track.samples;
     const H = 0.9, T = 0.35;
+    // cross-section (out from the road edge, height): up the inner face, over a half-round top, down the outer face
+    const R = T / 2;
+    const PROFILE: [number, number][] = [[0, 0], [0, H - R]];
+    for (let k = 1; k < 6; k++) { const a = Math.PI - (k / 6) * Math.PI; PROFILE.push([R + Math.cos(a) * R, H - R + Math.sin(a) * R]); }
+    PROFILE.push([T, H - R], [T, 0]);
     const push = (v: number[][], hex: string) => { c.set(hex); for (const p of v) { pos.push(p[0], p[1], p[2]); col.push(c.r, c.g, c.b); } };
     for (let i = 0; i < S.length - 1; i++) {
       const p = S[i], q = S[i + 1];
@@ -210,11 +192,12 @@ function Barriers() {
       for (const side of [1, -1]) {
         const o = (s: typeof p, extra: number) => side * (s.half + extra);
         const P = (s: typeof p, off: number, y: number) => [s.x + s.lx * off, s.y + y, s.z + s.lz * off];
-        const a0 = P(p, o(p, 0), 0), a1 = P(p, o(p, 0), H), b0 = P(q, o(q, 0), 0), b1 = P(q, o(q, 0), H);
-        const c0 = P(p, o(p, T), H), d0 = P(q, o(q, T), H), c1 = P(p, o(p, T), 0), d1 = P(q, o(q, T), 0);
-        push([a0, b0, b1, a0, b1, a1], hex); // inner face
-        push([a1, b1, d0, a1, d0, c0], hex); // top
-        push([c1, c0, d0, c1, d0, d1], hex); // outer face
+        // decision 067: a soft, rounded candy top (a half-round cap) instead of a square edge
+        for (let k = 0; k < PROFILE.length - 1; k++) {
+          const [u0, y0] = PROFILE[k], [u1, y1] = PROFILE[k + 1];
+          const a0 = P(p, o(p, u0), y0), a1 = P(p, o(p, u1), y1), b0 = P(q, o(q, u0), y0), b1 = P(q, o(q, u1), y1);
+          push([a0, b0, b1, a0, b1, a1], hex);
+        }
       }
     }
     // the back wall behind the grid and the factory's end wall
@@ -359,7 +342,6 @@ export function RushScene({ room }: { room: TrialRoom }) {
       <DrawCount />
       <Ground />
       <Road />
-      <Ice />
       <Barriers />
       <Pillars />
       <Arches />

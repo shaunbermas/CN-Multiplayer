@@ -39,6 +39,8 @@ export const localKart = {
   flipT: -1,
   /** Cliff jump notice: seconds left (set when the kart reaches the kicker). */
   cliffFx: 0,
+  /** Seconds since your kart sank through broken thin ice (floating frozen until it climbs out), or -1. */
+  sinkT: -1,
   active: false,
 };
 
@@ -52,6 +54,7 @@ export function resetLocalKart(x: number, z: number, h: number): void {
   localKart.render = { x, z, h };
   localKart.fallT = -1;
   localKart.flipT = -1;
+  localKart.sinkT = -1;
 }
 
 /** How each kart is drawn this frame (written by the contestants, read by the kart fleet after them). */

@@ -173,7 +173,7 @@ function gifts(k: Kit, x: number, y: number, z: number, n: number, r: () => numb
 }
 
 function buildDressing(low: boolean): { lit: THREE.Group; glow: THREE.Mesh; banners: THREE.Mesh[]; shapes: number; triangles: number } {
-  const k = new Kit({ ao: true }), gl = new Kit();
+  const k = new Kit({ ao: true, soft: !low }), gl = new Kit(); // Low keeps plain boxes (triangle budget)
   const r = rng(0xc4a57);
   const [pz, m, b, c, lk, pu, f] = track.sections.map((x) => x.from);
   const banners: THREE.Mesh[] = [];
@@ -378,13 +378,9 @@ function buildDressing(low: boolean): { lit: THREE.Group; glow: THREE.Mesh; bann
     }
     // frost sparkles on the ice
     if (!low) for (let i = 0; i < 10; i++) { const p = P(z.s0 + r() * (z.s1 - z.s0), z.lat0 + r() * (z.lat1 - z.lat0)); gl.add('gem', '#e7f5ff', p.px, p.y + 0.06, p.pz, 0.06, 0.02, 0.06, r() * 3); }
-    for (let i = 0; i < (low ? 4 : 8); i++) {
-      const s = z.s0 + r() * (z.s1 - z.s0), lat = z.lat0 + r() * (z.lat1 - z.lat0);
-      const p = P(s, lat);
-      const len = 1.5 + r() * 3, a = r() * 3.14;
-      k.add('box', '#5c8aa8', p.px, p.y + 0.045, p.pz, 0.08, 0.02, len, a);
-      k.add('box', '#5c8aa8', p.px + Math.sin(a) * len * 0.4, p.y + 0.045, p.pz + Math.cos(a) * len * 0.4, 0.06, 0.02, len * 0.6, a + 0.7);
-    }
+    // decision 067: no painted-on dark crack sticks any more; the ice cracks for real under three karts (RushFx.tsx).
+    // The random draws stay so the rest of the dressing keeps its places.
+    for (let i = 0; i < (low ? 4 : 8); i++) { r(); r(); r(); r(); }
   }
   for (const pr of track.props) {
     if (pr.kind === 'mound') { k.add('dome', '#f1f6fb', pr.x, 0, pr.z, pr.r * 1.1, pr.r * 0.75, pr.r * 1.1); k.add('dome', '#ffffff', pr.x + 0.4, pr.r * 0.5, pr.z, pr.r * 0.6, pr.r * 0.35, pr.r * 0.6); }

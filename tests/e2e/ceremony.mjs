@@ -62,7 +62,18 @@ try {
     await page.evaluate(() => document.querySelector('.ceremony')?.scrollTo(0, 99999));
     await sleep(300);
     await page.screenshot({ path: `${shots}/ceremony-after-stage-buttons.png` });
-    // The final results of a full match keep the ceremony.
+    // The final results of a full match keep the ceremony. How long the reveal holds is timed in the page: a slow
+    // runner can take seconds per round trip, so timing it from here measured the runner, not the reveal.
+    await page.evaluate(() => {
+      const w = (window.__revealT = { reveal: -1, podium: -1 });
+      const look = () => {
+        const st = document.querySelector('[data-testid=ceremony]')?.getAttribute('data-step');
+        if (st === 'reveal' && w.reveal < 0) w.reveal = performance.now();
+        if (st === 'podium' && w.podium < 0) w.podium = performance.now();
+      };
+      new MutationObserver(look).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-step'] });
+      look();
+    });
     await page.waitForSelector('[data-testid=ceremony]', { timeout: 180_000 });
     const reveal = await page.evaluate(() => ({
       step: document.querySelector('[data-testid=ceremony]')?.getAttribute('data-step'),
@@ -73,11 +84,12 @@ try {
     check(reveal.step === 'reveal', `ceremony opens on the reveal, got ${reveal.step}`);
     check(reveal.name.length > 0, 'winner name in the reveal');
     check(reveal.confetti, 'confetti canvas');
-    await sleep(1900); // the name pops in at 1 s
-    const still = await page.evaluate(() => document.querySelector('[data-testid=ceremony]')?.getAttribute('data-step'));
-    check(still === 'reveal', `the reveal holds for a few seconds, got ${still}`);
+    await sleep(1200); // the name pops in at 1 s
     await page.screenshot({ path: `${shots}/ceremony-reveal.png` });
     await page.waitForSelector('[data-testid=podium]', { timeout: 10_000 });
+    const held = await page.evaluate(() => (window.__revealT.podium - window.__revealT.reveal) / 1000);
+    report.revealHeldS = +held.toFixed(2);
+    check(held >= 3, `the reveal holds for a few seconds, held ${held.toFixed(2)} s`);
     await sleep(1600);
     const podium = await page.evaluate(() => ({
       places: [1, 2, 3].map((i) => document.querySelector(`[data-testid=podium-${i}] .cer-pname`)?.textContent ?? ''),
