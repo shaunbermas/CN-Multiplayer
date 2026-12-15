@@ -152,6 +152,15 @@ export interface Placing {
   raids?: number;
   /** Stage 01 (decision 054): times this player was caught and frozen. */
   caught?: number;
+  /** Christmas Rush: checkpoint gates passed, falls (rewinds) and bumps taken. */
+  checkpoints?: number;
+  falls?: number;
+  bumps?: number;
+  /** Christmas Rush (Phase 03 results board): gift boxes collected and rewinds (falls and Santa hits). */
+  gifts?: number;
+  rewinds?: number;
+  /** Christmas Rush: flips (crashes that rolled the kart; each is also a rewind). */
+  flips?: number;
 }
 
 /** Spec R3: qualifier target for a full tournament; 30 starters -> 22. Standup Quick has no target. */

@@ -1,7 +1,7 @@
 {
   "result": "PASS",
   "errors": [],
-  "date": "2026-11-25T05:09:44.435Z",
+  "date": "2026-12-14T15:39:26.108Z",
   "renderer": "headless Chromium, software WebGL (SwiftShader); frame rates compare tiers only",
   "tiers": {
     "low": {
@@ -21,10 +21,10 @@
       "shadows": [],
       "dust": 0,
       "haze": false,
-      "draw_calls": 115,
-      "triangles": 97354,
-      "shader_programs": 29,
-      "software_fps": 1.7
+      "draw_calls": 111,
+      "triangles": 129072,
+      "shader_programs": 35,
+      "software_fps": 3.1
     },
     "medium": {
       "atmosphere": {
@@ -41,12 +41,12 @@
       "cutouts": 0,
       "lights": 13,
       "shadows": [],
-      "dust": 150,
+      "dust": 0,
       "haze": false,
-      "draw_calls": 121,
-      "triangles": 97428,
-      "shader_programs": 31,
-      "software_fps": 0.8
+      "draw_calls": 116,
+      "triangles": 143078,
+      "shader_programs": 36,
+      "software_fps": 2
     },
     "high": {
       "atmosphere": {
@@ -65,22 +65,23 @@
       "shadows": [
         "LGT_STG01_Moon"
       ],
-      "dust": 400,
+      "dust": 0,
       "haze": true,
-      "draw_calls": 205,
-      "triangles": 184293,
-      "shader_programs": 50,
-      "software_fps": 0.7
+      "draw_calls": 192,
+      "triangles": 258360,
+      "shader_programs": 86,
+      "software_fps": 1
     }
   },
   "adaptive_default": {
     "started_on": "high",
     "changes": [
-      "high@1x -> medium@1x at 0 fps",
-      "medium@1x -> low@1x at 0 fps"
+      "high@1x -> high@0.85x at 0 fps",
+      "high@0.85x -> medium@0.85x at 1 fps",
+      "medium@0.85x -> low@0.85x at 0 fps"
     ],
     "final_tier": "low",
-    "software_fps_after": 1.8
+    "software_fps_after": 3.8
   },
   "screenshots": [
     "tests/reports/screenshots/quality_low.png",

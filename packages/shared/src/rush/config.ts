@@ -1,0 +1,200 @@
+// Stage 03 · CHRISTMAS RUSH: THE GREAT NORTH POLE RACE. Every tuning number in one place (owner brief, 14 Dec 2026,
+// Phase 01). Server and client both import this file; nothing else hardcodes these values. They are playtesting
+// defaults: change them here only. Rationale and measured numbers: docs/STAGE_03_CHRISTMAS_RUSH.md.
+
+export const RUSH = {
+  /** Registry id of the stage. */
+  id: 'STAGE_03_CHRISTMAS_RUSH',
+  /** Full name, as the owner wrote it. */
+  title: 'CHRISTMAS RUSH: THE GREAT NORTH POLE RACE',
+
+  // ---- race flow (seconds)
+  /** The race timer (owner: exactly two minutes). */
+  raceS: 120,
+
+  // ---- the kart (one shared kart: identical for every colour, no performance difference)
+  kart: {
+    /** Collision circle radius (m) used for walls, props and other karts. The greybox kart is 1.5 x 2.3 m. */
+    radius: 0.95,
+    /** Top speed on throttle (m/s, about 65 km/h). */
+    maxSpeed: 18,
+    /** Forward acceleration (m/s²) at low speed; it tapers to a third near top speed (no rocket starts). */
+    accel: 11,
+    /** Braking while moving forward (m/s²). */
+    brake: 26,
+    /** Reverse: acceleration and top speed (m/s², m/s). */
+    reverseAccel: 7,
+    reverseMax: 5,
+    /** Rolling drag with no throttle (m/s²). */
+    drag: 4,
+    /** Speed above the current limit fades at this rate (m/s², after a boost ends). */
+    overspeedDecay: 7,
+    /** Yaw rate at full lock (rad/s) at low speed and at top speed (less twitchy when fast). */
+    turnLow: 2.6,
+    turnHigh: 1.75,
+    /** Speed (m/s) at which steering reaches full strength (no spinning on the spot). */
+    turnFullAt: 5,
+    /** How fast the wheel follows the keys (1/s): steering is smoothed so a tap is a small, predictable correction. */
+    steerRate: 9,
+    /** Sideways grip (1/s): how fast sideways sliding dies away. High = arcade grip, no excessive drifting. */
+    grip: 9,
+    /** Wall contact: speed kept per scrape step, and the extra loss for a head-on hit (share of the speed into it). */
+    scrapeKeep: 0.985,
+    wallImpactLoss: 0.6,
+  },
+
+  // ---- Space (or Left Shift): quick boost (owner: about +15 %, 1.2 s, 8 s cooldown)
+  boost: { speed: 1.15, durationS: 1.2, cooldownS: 8 },
+  /** Absolute speed cap (share of top speed): boost, Turbo and pads together never pass it (owner: respect max speed). */
+  speedCap: 1.3,
+
+  // ---- player-to-player bumps (owner: a sideways nudge, about 0.8 s slower, a wobble, control kept, no rewind)
+  bump: {
+    /** Closing speed (m/s) that counts as a bump; slower contacts only push apart. */
+    minImpact: 2.5,
+    /** Sideways nudge speed given to the bumped kart (m/s), fading with the grip. */
+    nudge: 4.5,
+    /** Speed limit while bumped (share of normal) and for how long (s). */
+    slowFactor: 0.7,
+    slowS: 0.8,
+    /** The same two karts cannot bump again for this long (s): no repeated-contact exploits. */
+    pairCooldownS: 1.2,
+    /** One kart is bumped at most once in this window (s), whoever hits it. */
+    selfCooldownS: 0.6,
+    /** Two karts touching for this long (s) go ghost for ghostS, so nobody can pin or block another kart. */
+    stuckS: 1.5,
+    ghostS: 1.0,
+  },
+
+  // ---- falls and the five-second rewind (owner: essential)
+  rewind: {
+    /** Rolling history: one safe sample every 0.5 s, enough for the window plus a margin. */
+    sampleS: 0.5,
+    keep: 14,
+    /** How far back a rewind goes (s). */
+    backS: 5,
+    /** A sample is safe only this far (m) inside the road edge (not hanging over a drop). */
+    safeMargin: 1.6,
+    /** The fall plays for this long before the kart is put back (s); no control meanwhile. */
+    fallS: 1.1,
+    /** Recovery protection after a rewind (s): ghost to other karts, cannot be bumped. */
+    protectS: 2.0,
+    /** A centre this far (m) past an open edge has fallen. */
+    edgeOver: 0.35,
+  },
+
+  // ---- checkpoints
+  /** Checkpoint gates along the course, about this far apart (m). Gates are passed in order; the server checks each. */
+  checkpointEveryM: 55,
+  /**
+   * A gate counts only when the kart crosses it on the road, moving at most this far (m) since the last check (above
+   * the room's 1.5 s report bank at boost speed, about 39 m, so a lag burst still counts). A longer jump over a gate
+   * puts the kart back just before it: no gate can be skipped, and no kart is ever stranded past a gate it missed.
+   */
+  checkpointMaxJumpM: 45,
+
+  // ---- bots (they use the same kart controller and rules as people)
+  bots: {
+    /** Look-ahead (m) plus seconds of speed for the steering target. */
+    lookM: 7, lookS: 0.55,
+    /** Throttle when the next corner is sharp (share). */
+    cornerThrottle: 0.45,
+    /** Skill spread: each bot's throttle cap is drawn between these. */
+    skillMin: 0.86, skillMax: 1,
+  },
+
+  // ---- Phase 02 (reference pack, 15 Dec 2026). Every value is a playtesting default.
+
+  /** North Pole Roller Coaster: a guided ride (no physics). Speeds (m/s) by part of the ride (never over the speed
+   *  cap); steering moves the kart across the rails by at most `latMax` (m) at `latRate` m/s. About 7 s in all. */
+  coaster: { lift: 16, dropTop: 23, turn: 22, tunnel: 22, exit: 21, latMax: 2.2, latRate: 2.4 },
+
+  /** Surfaces. Ice patches (Frozen Lake only), the Frost Trail, conveyors and the factory boost ramp. */
+  surface: {
+    iceGrip: 0.3,
+    /** A rival on a Frost Trail patch: grip and speed limit while on it and for `frostS` after. */
+    frostGrip: 0.35, frostSpeed: 0.8, frostS: 0.6,
+    /** Conveyor push along the course (m/s; negative = against the race). */
+    conveyor: 3.5,
+    /** Boost pad: speed limit multiplier and how long it lasts. */
+    padSpeed: 1.25, padS: 1.0,
+    /** Ramp gap on the bridge: the slowest forward speed (m/s) that clears it. */
+    gapJumpSpeed: 11,
+    /** Canyon Cliff Jump (owner, 15 Dec 2026): the slowest forward speed (m/s) that clears the cliff gap (about 80 % of
+     *  top speed: drive at it flat out, or drop into the canyon and rewind). */
+    cliffJumpSpeed: 14.5,
+  },
+
+  /** Flips (owner, 15 Dec 2026: "the logic and behavior of players should be like an actual racing cars, there should
+   *  have a chance for them to flip and respawn them to the last 5 seconds before they flipped"). A flip rolls the kart
+   *  over for `flipS`, then the usual five-second rewind. Hazards keep the reference pack rule (never a rewind). */
+  flip: {
+    /** Speed into a barrier or a layout prop (m/s, the part of the velocity going into it) that flips the kart: a
+     *  near head-on crash at speed. Scrapes and glancing hits never flip. */
+    wallImpact: 11.5,
+    /** Landing a jump with the kart turned more than this (rad, about 35 degrees) away from the road flips it. */
+    landAngle: 0.6,
+    /** Kart-to-kart hits: closing speed (m/s) from which the kart that was hit may flip, and the chance it does. */
+    bumpImpact: 13, bumpChance: 0.2,
+    /** No flips from kart hits in the first seconds of the race (the whole field leaves the grid together). */
+    bumpGraceS: 10,
+    /** The roll plays for this long before the rewind (s). */
+    flipS: 1.4,
+  },
+
+  /** Santa's Reindeer Pursuit (owner: 1.2 s warning, 12 s per-player protection, Bubble Shield blocks one hit). */
+  santa: {
+    warnS: 1.2,
+    /** Charge speed along the lane (m/s, against the race) and the length of a charge (m). */
+    chargeSpeed: 27, chargeLen: 70,
+    /** Lane half-width hit band (m) and the sleigh's length along the lane (m). */
+    hitHalfWidth: 2.3, hitHalfLength: 2.6,
+    /** Back to the route after a charge, and the gap before the next charge (s). */
+    returnS: 1.6, restS: 1.4,
+    /** A zone charges only when a kart is this far (m) before its end or inside it. */
+    triggerAheadM: 55,
+    /** Same-player repeated hit protection (s). */
+    repeatS: 12,
+    /** A Gingerbread Decoy draws the charge when it is this close (m) to the zone. */
+    decoyRangeM: 30,
+    /** After a hit: the knock lasts this long before the rewind (s). */
+    knockS: 0.7,
+  },
+
+  /** Power-ups (owner: one held, F activates, server-authoritative, max 8 boxes, fixed spawns). */
+  items: {
+    maxBoxes: 8, respawnS: 4, pickupR: 2.2,
+    turbo: { speed: 1.3, durationS: 3 },
+    floatS: 2.5,
+    shieldS: 5,
+    decoyS: 4,
+    frost: { durationS: 3, dropEveryS: 0.25, patchR: 1.8, patchLifeS: 4 },
+    pulse: { radius: 5, stunS: 0.7, slow: 0.55 },
+    /** Bots use an item this long after picking it up (s, range). */
+    botUseMinS: 1.5, botUseMaxS: 6,
+  },
+
+  /** Scripted hazards and moving obstacles: what a hit does (never a rewind). */
+  hazards: {
+    /** A hit from the same obstacle on the same kart again only after this (s). */
+    repeatS: 1.6,
+    /** Wobble (snowman): steering wobble with a light slow-down. */
+    wobbleS: 0.7, wobbleSlow: 0.8,
+    /** Side bump (elf, barriers, carts, swinging canes, falling gifts): nudge (m/s), slow-down share and time. */
+    nudge: 5, slow: 0.7, slowS: 0.8,
+  },
+
+  // ---- report checks (player-side movement, decision 054): the room's limits on a browser's reported kart moves
+  /** Allowed speed over the kart's limit for position reports (lag spikes, rounding). */
+  reportSlack: 1.25,
+} as const;
+
+/** The kart's top speed as a multiple of the walking speed (4 m/s), for the room's report checks. */
+export const RUSH_WALK_SCALE = RUSH.kart.maxSpeed / 4;
+
+/** The six power-ups (reference pack). */
+export const RUSH_ITEMS = ['turbo', 'float', 'shield', 'decoy', 'frost', 'pulse'] as const;
+export type RushItem = (typeof RUSH_ITEMS)[number];
+export const RUSH_ITEM_NAMES: Record<RushItem, string> = {
+  turbo: 'Peppermint Turbo', float: 'Snowglobe Float', shield: 'Bubble Shield', decoy: 'Gingerbread Decoy', frost: 'Frost Trail', pulse: 'Jingle Bell Pulse',
+};

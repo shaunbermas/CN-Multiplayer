@@ -18,6 +18,7 @@ import { settings, updateSettings } from './settings.ts';
 import { IconBars, IconCheck, IconFlag, IconGear, IconHome, IconMouse, IconPause, IconPin, IconPlay, IconRestart, IconRestartCcw, IconUsers, IconVolume, IconVolumeOff, IconX } from './icons.tsx';
 import { setMuted } from '../game/audio.ts';
 import { HuntBriefingRole, HuntPanel, HuntRoleChip, HuntTop, captureText } from './HuntHud.tsx';
+import { RushClock, RushItemBox, RushNotices, RushPanel, RushProgress, RushResultsBoard, RushTop, rushFeedLines } from './RushHud.tsx';
 import { AgawanPanel, AgawanResultsBoard, AgawanTeamChip, AgawanTeamStatus, AgawanTop, TeamChampionshipBoard, teamName } from './AgawanHud.tsx';
 import { TeamLobby, teamsVisible } from './TeamLobby.tsx';
 import { WinnerCeremony } from './WinnerCeremony.tsx';
@@ -260,13 +261,15 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
   const myStanding = room.standings.find((x) => x.id === room.id);
   const inMatch = r.phase !== 'lobby' && m.stage > 0;
   const stageNo = `STAGE ${pad2(stage.number)}`;
-  const ui = r.phase === 'active' && sig.signal !== 'none' ? SIGNAL_UI[sig.signal] : null;
   const closing = r.phase === 'active' && finished > 0;
   const iWonStage = recentFinish && firstFinisherId(room) === room.id;
   const isHunt = stage.rules === 'hide_and_hunt';
   const isAgawan = stage.rules === 'agawan_base';
-  /** Stages without a finish line (The Hunt, Agawan Base). */
-  const noCourse = isHunt || isAgawan;
+  const isRush = stage.rules === 'kart_race';
+  // Christmas Rush has no Watcher, so no GO / STOP signal panel.
+  const ui = r.phase === 'active' && sig.signal !== 'none' && !isRush ? SIGNAL_UI[sig.signal] : null;
+  /** Stages without Stage 01's walking finish line (The Hunt, Agawan Base; Christmas Rush has its own progress strip). */
+  const noCourse = isHunt || isAgawan || isRush;
   const recentCaught = room.events.find((e) => e.kind === 'captured' && e.id === room.id && now - e.at < 3000);
   const leaderProgress = Math.max(0, ...inRound.filter((p) => p.id !== room.id).map((p) => {
     const g = activeStage(room).geo;
@@ -313,6 +316,7 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
           )}
         </div>
         <div className="hud-centre">
+          {isRush && <RushClock room={room} />}
           {ui && (
             <div className={`glass signal ${ui.cls}`} data-testid="signal" aria-live="assertive">
               <span className="word">{ui.word}</span>
@@ -320,8 +324,8 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
           )}
         </div>
         <div className="hud-right">
-          {isHunt && r.phase === 'active' ? <HuntTop room={room} /> : isAgawan && r.phase === 'active' ? <AgawanTop room={room} /> : r.phase === 'active' ? <div className={`glass timer num${closing ? ' closing' : ''}`} data-testid="timer">{closing && <small>Finish closes</small>}{fmtClock(remaining)}</div>
-            : r.phase === 'lobby' ? <div className="glass timer num" data-testid="timer">{hud.walkTime.toFixed(1)} s</div> : null}
+          {isRush && r.phase === 'active' ? <RushTop room={room} /> : isHunt && r.phase === 'active' ? <HuntTop room={room} /> : isAgawan && r.phase === 'active' ? <AgawanTop room={room} /> : r.phase === 'active' ? <div className={`glass timer num${closing ? ' closing' : ''}`} data-testid="timer">{closing && <small>Finish closes</small>}{fmtClock(remaining)}</div>
+            : r.phase === 'lobby' && !isRush ? <div className="glass timer num" data-testid="timer">{hud.walkTime.toFixed(1)} s</div> : null}
           {/* Owner (25 Nov 2026): the button row is as wide as the counts panel above it. */}
           <div className="hud-stack">
           {/* Decision 055 (owner, 2 Dec 2026): Stage 01's racing / finished / caught counts panel is gone. */}
@@ -361,7 +365,7 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
               <span className="eyebrow">Stage {pad2(stage.number)} · {stage.name} · {m.stage || 1} of {m.total || 1}</span>
               <p className="rule" style={{ marginTop: 8 }}>{stage.briefing.rule}</p>
               {isHunt && <HuntBriefingRole room={room} />}
-              <p className="muted">{stage.briefing.detail} Placement points: with {inRound.length || 'N'} players, 1st scores {inRound.length || 'N'}, 2nd {inRound.length ? Math.max(1, inRound.length - 1) : 'N-1'} and last 1. Bumping into someone knocks you both over.{r.obstacles ? ' Weave through the barricade gaps; the gate slides only on green.' : ''}</p>
+              <p className="muted">{stage.briefing.detail} Placement points: with {inRound.length || 'N'} players, 1st scores {inRound.length || 'N'}, 2nd {inRound.length ? Math.max(1, inRound.length - 1) : 'N-1'} and last 1.{isRush ? '' : ' Bumping into someone knocks you both over.'}{r.obstacles && !isRush ? ' Weave through the barricade gaps; the gate slides only on green.' : ''}</p>
             </>
           )}
           <footer className="card-foot">
@@ -389,7 +393,7 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
       {recentSpot && !fz.frozen && me?.status === 'spotted' && r.phase === 'active' && (
         <div className="banner spotted" data-testid="spotted"><b>Spotted</b><span>You moved while The Watcher was looking.</span></div>
       )}
-      {recentFinish && r.phase === 'active' && (
+      {recentFinish && r.phase === 'active' && !isRush && (
         <div className="banner finished" data-testid="finished-banner"><b>{iWonStage ? 'Finished 1st' : 'Finished'}</b>
           <span>{me ? `${me.finishTime.toFixed(2)} s` : ''}</span></div>
       )}
@@ -398,6 +402,11 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
       )}
       {isHunt && <HuntPanel room={room} />}
       {isAgawan && <AgawanPanel room={room} />}
+      {/* the race panels only once the race is on, so the lobby matches Stages 01 and 02 (owner, 15 Dec 2026) */}
+      {isRush && playing && <RushPanel room={room} />}
+      {isRush && playing && <RushItemBox room={room} />}
+      {isRush && playing && <RushProgress room={room} />}
+      {isRush && <RushNotices room={room} />}
       {isAgawan && playing && <AgawanTeamStatus room={room} />}
       {hud.down > 0 && !fz.frozen && (
         <div className="banner down" data-testid="knocked-down"><b>Knocked over</b><span>Back on your feet in a moment</span></div>
@@ -413,6 +422,7 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
             : `${p?.name ?? 'Player'} and ${o?.name ?? 'someone'} collided`;
           return <div key={`${e.kind}${e.id}${e.at}`} className={`toast ${e.kind}`}>{text}</div>;
         })}
+        {isRush && (r.phase === 'active' || r.phase === 'lobby') && rushFeedLines(room).map((x) => <div key={x.key} className={`toast ${x.cls}`}>{x.text}</div>)}
       </div>
 
       {r.phase === 'active' && me?.status === 'spotted' && !recentSpot && (
@@ -421,22 +431,24 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
         </div>
       )}
       {r.phase === 'active' && me?.status === 'waiting' && <div className="spectator">Stage in progress · you join the next one</div>}
-      {r.phase === 'active' && me?.status === 'finished' && !recentFinish && <div className="spectator status-in" data-testid="qualified">Finished in {me.finishTime.toFixed(2)} s · watch the others</div>}
+      {r.phase === 'active' && me?.status === 'finished' && !recentFinish && !isRush && <div className="spectator status-in" data-testid="qualified">Finished in {me.finishTime.toFixed(2)} s · watch the others</div>}
 
       {r.phase === 'results' && (m.final || m.total <= 1
         ? <FinalResults room={room} onLeave={onLeave} />
         : <StageResults room={room} onLeave={onLeave} />)}
 
       <div className="hud-lower">
-        {r.phase === 'lobby' && <div className="glass objective">{isAgawan ? `Practice: explore the street and find the ${room.teams?.count === 2 ? 'two bases (base C is closed with 2 teams)' : 'three bases'}` : isHunt ? 'Practice: explore the facility and its hiding places' : hud.status === 'finished' ? `Practice: finished in ${hud.finishTime.toFixed(2)} s` : 'Practice: walk to the finish line'}</div>}
+        {r.phase === 'lobby' && <div className="glass objective">{isRush ? 'Practice: drive the course. Fall off and you rewind five seconds' : isAgawan ? `Practice: explore the street and find the ${room.teams?.count === 2 ? 'two bases (base C is closed with 2 teams)' : 'three bases'}` : isHunt ? 'Practice: explore the facility and its hiding places' : hud.status === 'finished' ? `Practice: finished in ${hud.finishTime.toFixed(2)} s` : 'Practice: walk to the finish line'}</div>}
       </div>
       <div className="glass hud-bottom">
         <span className="hb-cell hb-dist num">{isAgawan && r.phase !== 'lobby' ? <>{room.agawan ? (room.teams?.teams.find((t) => t.slot === room.agawan!.team)?.name ?? `Team ${room.agawan.team}`) : 'Agawan Base'}</> : isHunt && r.phase !== 'lobby' ? <>{room.hunt?.role === 'hunter' ? 'Hunter' : room.hunt?.role === 'hider' ? 'Hider' : 'The Hunt'}</> : noCourse ? <>{stage.name}</> : <><IconPin size={24} /><span><b>{hud.distance.toFixed(0)}</b> m to go</span></>}</span>
         <i className="sep" />
-        <span className="hb-cell hb-keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><em>Move</em><span className="dot" aria-hidden="true">•</span><IconMouse size={26} /><em>Look</em>
+        <span className="hb-cell hb-keys">{isRush
+          ? <><kbd>W</kbd><em>Gas</em><kbd>S</kbd><em>Brake</em><kbd>A</kbd><kbd>D</kbd><em>Steer</em><span className="dot" aria-hidden="true">•</span><kbd>Space</kbd><em>Boost</em><kbd>F</kbd><em>Power-up</em></>
+          : <><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><em>Move</em><span className="dot" aria-hidden="true">•</span><IconMouse size={26} /><em>Look</em></>}
           {isAgawan && r.phase === 'active' && <em className="extra"><kbd>E</kbd> Hit (tap) / Free (hold) · <kbd>Tab</kbd> Team status</em>}
           {isHunt && r.phase === 'active' && <em className="extra">{room.hunt?.role === 'hunter' ? 'Q pulse · hold E capture · Shift sprint' : 'E hide · Shift sprint · C crouch'}</em>}
-          {me?.status === 'spotted' && <em className="extra">Tab switch</em>}{r.phase === 'lobby' && <em className="extra">R respawn</em>}<em className="extra">P pause</em></span>
+          {me?.status === 'spotted' && <em className="extra">Tab switch</em>}{r.phase === 'lobby' && !isRush && <em className="extra">R respawn</em>}<em className="extra">{isRush ? 'Esc / P pause' : 'P pause'}</em></span>
         <i className="sep" />
         {!noCourse && <><span className="hb-cell hb-finish"><IconFlag size={28} /><b>Finish</b></span><i className="sep" /></>}
         <span className="hb-cell hb-room">Room <b>{room.room.toUpperCase()}</b></span>
@@ -482,11 +494,13 @@ function StageResults({ room, onLeave }: { room: TrialRoom; onLeave: () => void 
       </div>
     </footer>
   );
+  // Christmas Rush (Phase 03): the race's own board (winner, times, gifts, rewinds) opens by default.
+  const rushRows = room.results.some((p) => p.checkpoints !== undefined);
   const thisStage = room.results.length > 0 && (
-    <details className="last-stage" data-testid="last-stage">
+    <details className="last-stage" data-testid="last-stage" open={rushRows || undefined}>
       <summary className="eyebrow">Stage {doneNo} results</summary>
       <AgawanResultsBoard room={room} />
-      <StageBoard room={room} />
+      {rushRows ? <RushResultsBoard room={room} /> : <StageBoard room={room} />}
     </details>
   );
   return <WinnerCeremony room={room} standings={st} total={m.total} after={{ label: `Stage ${doneNo}`, played: m.stage }}
@@ -507,6 +521,7 @@ function StageBoard({ room }: { room: TrialRoom }) {
             <td className="muted">{p.teamPlace ? [`${p.team ? teamName(room, p.team as TeamSlot) : ''} · ${ordinal(p.teamPlace)}`, p.raids ? `${p.raids} ${p.raids === 1 ? 'raid' : 'raids'}` : '', p.tags ? `${p.tags} ${p.tags === 1 ? 'tag' : 'tags'}` : '', p.rescues ? `${p.rescues} ${p.rescues === 1 ? 'rescue' : 'rescues'}` : ''].filter(Boolean).join(' · ')
               : p.role === 'hunter' ? `Hunter · ${p.captures ?? 0} ${p.captures === 1 ? 'capture' : 'captures'}`
               : p.role === 'hider' ? (p.status === 'captured' ? 'Hider · caught' : 'Hider · survived')
+              : p.checkpoints !== undefined ? [p.status === 'finished' ? `${p.finishTime.toFixed(2)} s` : `${Math.round(p.progress * 100)}% · checkpoint ${p.checkpoints}`, p.falls ? `${p.falls} ${p.falls === 1 ? 'fall' : 'falls'}` : ''].filter(Boolean).join(' · ')
               : [p.status === 'finished' ? `${p.finishTime.toFixed(2)} s` : p.status === 'spotted' ? 'Spotted' : `${Math.round(p.progress * 100)}% of the way`,
                 p.caught ? `frozen ${p.caught}×` : ''].filter(Boolean).join(' · ')}</td>
             <td className={`r gain${p.points ? '' : ' zero'}`}>+{p.points}</td>
@@ -549,11 +564,13 @@ function FinalResults({ room, onLeave }: { room: TrialRoom; onLeave: () => void 
       </div>
     </footer>
   );
+  // Christmas Rush is the last stage of a full match: its race board (winner, times, gifts, rewinds) opens by default.
+  const rushRows = room.results.some((p) => p.checkpoints !== undefined);
   const lastStage = room.results.length > 0 && (
-    <details className="last-stage" open={m.total <= 1} data-testid="last-stage">
+    <details className="last-stage" open={m.total <= 1 || rushRows || undefined} data-testid="last-stage">
       <summary className="eyebrow">Stage {stageNoAt(m.total, m.stage)} results</summary>
       <AgawanResultsBoard room={room} />
-      <StageBoard room={room} />
+      {rushRows ? <RushResultsBoard room={room} /> : <StageBoard room={room} />}
     </details>
   );
   // Decision 050 (owner, 27 Nov 2026): every completed match ends on the ranking ceremony (podium, confetti, list).

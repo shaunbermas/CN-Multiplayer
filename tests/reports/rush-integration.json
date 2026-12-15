@@ -1,0 +1,318 @@
+{
+  "scenarios": {
+    "A": {
+      "players": 30,
+      "slots": 30,
+      "colorways": 30
+    },
+    "D": {
+      "reportedS": 392,
+      "roomS": 129,
+      "cp": 1,
+      "hostCpBefore": 0,
+      "hostAt": [
+        18.288,
+        -116.425
+      ]
+    },
+    "C": {
+      "fellAtS": 549,
+      "rewoundToS": 496,
+      "lagS": 1.13,
+      "fallback": false
+    },
+    "B": {
+      "checkpoints": 28,
+      "finishTime": 90.767,
+      "place": 9,
+      "reportsSent": 2739
+    },
+    "E": {
+      "bumps": 161,
+      "falls": 4,
+      "flips": 6,
+      "flipsBy": {
+        "crash": 4,
+        "landing": 0,
+        "bump": 2
+      },
+      "hostFlips": [
+        "bump@22.267"
+      ],
+      "hostRewinds": [
+        23.667
+      ],
+      "hostTrace": [
+        57,
+        83,
+        128,
+        172,
+        218,
+        267,
+        303,
+        347,
+        393,
+        433,
+        411,
+        441,
+        482,
+        518,
+        559,
+        604,
+        649,
+        694,
+        739,
+        782,
+        841,
+        894,
+        940,
+        986,
+        1031,
+        1076,
+        1122,
+        1167,
+        1211,
+        1261,
+        1307,
+        1350,
+        1396,
+        1442,
+        1487,
+        1531,
+        1576
+      ],
+      "rewinds": 10
+    },
+    "G": {
+      "santaWarns": 5,
+      "santaHits": 0,
+      "maxBoxes": 8,
+      "hostPickups": 1,
+      "hostUses": 1,
+      "uses": 25,
+      "usesByItem": {
+        "turbo": 6,
+        "float": 3,
+        "shield": 3,
+        "decoy": 2,
+        "frost": 5,
+        "pulse": 6
+      },
+      "hazardHits": 82,
+      "shieldBlocks": 0,
+      "coasterRideS": 6.74
+    },
+    "F": {
+      "rows": 30,
+      "finished": 30,
+      "raceWallS": 99.4,
+      "top3": [
+        [
+          "Juniper",
+          88.2,
+          30
+        ],
+        [
+          "Comet",
+          88.633,
+          29
+        ],
+        [
+          "Pebble",
+          89.667,
+          28
+        ]
+      ],
+      "second": {
+        "id": "p2",
+        "place": 30,
+        "status": "finished",
+        "finishTime": 99.433,
+        "progress": 1,
+        "qualified": false,
+        "checkpoints": 28,
+        "falls": 1,
+        "bumps": 11,
+        "gifts": 1,
+        "rewinds": 1,
+        "flips": 0,
+        "name": "Second",
+        "points": 1,
+        "first": false
+      }
+    }
+  },
+  "boxLog": [
+    {
+      "id": 0,
+      "lat": 4.5,
+      "want": 5,
+      "there": false,
+      "inv": "turbo"
+    },
+    {
+      "id": 1,
+      "lat": 4.5,
+      "want": -5,
+      "there": false,
+      "inv": "turbo"
+    },
+    {
+      "id": 2,
+      "lat": 2.4,
+      "want": 0,
+      "there": true,
+      "inv": null
+    },
+    {
+      "id": 3,
+      "lat": -0.1,
+      "want": 4,
+      "there": true,
+      "inv": null
+    },
+    {
+      "id": 4,
+      "lat": -0.1,
+      "want": -4,
+      "there": true,
+      "inv": null
+    },
+    {
+      "id": 3,
+      "lat": -0.3,
+      "want": 4,
+      "there": false,
+      "inv": null
+    },
+    {
+      "id": 4,
+      "lat": -0.3,
+      "want": -4,
+      "there": false,
+      "inv": null
+    },
+    {
+      "id": 5,
+      "lat": -0.1,
+      "want": 0,
+      "there": false,
+      "inv": null
+    },
+    {
+      "id": 6,
+      "lat": -0.8,
+      "want": 0,
+      "there": false,
+      "inv": null
+    },
+    {
+      "id": 7,
+      "lat": 0,
+      "want": 3,
+      "there": false,
+      "inv": null
+    },
+    {
+      "id": 8,
+      "lat": 0,
+      "want": -3,
+      "there": false,
+      "inv": null
+    },
+    {
+      "id": 9,
+      "lat": -0.3,
+      "want": -5,
+      "there": false,
+      "inv": null
+    },
+    {
+      "id": 10,
+      "lat": -0.2,
+      "want": 6,
+      "there": false,
+      "inv": null
+    },
+    {
+      "id": 11,
+      "lat": -1.2,
+      "want": 0,
+      "there": false,
+      "inv": null
+    },
+    {
+      "id": 12,
+      "lat": -0.5,
+      "want": 5,
+      "there": false,
+      "inv": null
+    },
+    {
+      "id": 13,
+      "lat": -0.5,
+      "want": -5,
+      "there": false,
+      "inv": null
+    },
+    {
+      "id": 14,
+      "lat": -3.1,
+      "want": 5,
+      "there": false,
+      "inv": null
+    },
+    {
+      "id": 15,
+      "lat": -3.6,
+      "want": -6,
+      "there": false,
+      "inv": null
+    },
+    {
+      "id": 16,
+      "lat": 2.7,
+      "want": 0,
+      "there": false,
+      "inv": null
+    },
+    {
+      "id": 17,
+      "lat": -0.1,
+      "want": 4,
+      "there": false,
+      "inv": null
+    }
+  ],
+  "health": {
+    "ok": true,
+    "room": "rush-it-a",
+    "players": 30,
+    "humans": 2,
+    "bots": 28,
+    "running": true,
+    "phase": "results",
+    "match": {
+      "stage": 3,
+      "total": 3,
+      "final": true,
+      "champion": false
+    },
+    "knockdowns": 161,
+    "snapshot": {
+      "count": 2027,
+      "avgBytes": 2935
+    },
+    "ticks": 3118,
+    "tickMs": {
+      "avg": 0.494,
+      "p95": 1,
+      "max": 4
+    },
+    "inputs": {
+      "accepted": 5705,
+      "dropped": 0
+    }
+  },
+  "errors": []
+}

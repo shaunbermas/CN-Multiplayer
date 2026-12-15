@@ -9,6 +9,7 @@ import type { Emote } from './contestantColorways.ts';
 import type { PlayerStatus } from './round.ts';
 import type { HuntPrivate } from './hunt/hunt.ts';
 import type { AgawanEvent, AgawanPrivate } from './agawan/agawan.ts';
+import type { RushEvent } from './rush/rush.ts';
 import type { TeamSlot, TeamsView } from './teams.ts';
 
 export interface PlayerView {
@@ -73,6 +74,9 @@ export class RoomClient {
   agawan: AgawanPrivate | null = null;
   /** Agawan Base feed (v10): tags, rescues, releases and raids, newest last; at = local receive time (ms). */
   readonly agawanFeed: (AgawanEvent & { at: number; roundT: number })[] = [];
+  /** Christmas Rush feed (v16): bumps, falls, rewinds, finishes and your own checkpoints, newest last. */
+  readonly rushFeed: (RushEvent & { at: number; roundT: number; n: number })[] = [];
+  private rushN = 0;
   /** Team setup for Stage 02 · Agawan Base (v9), newest from the server. */
   teams: TeamsView | null = null;
   /** The last request the server refused after joining (e.g. a team rule), with its local receive time (ms). */
@@ -160,6 +164,10 @@ export class RoomClient {
           case 'agawan':
             c.agawanFeed.push({ ...msg.ev, at: Date.now(), roundT: msg.at });
             if (c.agawanFeed.length > 400) c.agawanFeed.shift();
+            break;
+          case 'rush':
+            c.rushFeed.push({ ...msg.ev, at: Date.now(), roundT: msg.at, n: ++c.rushN });
+            if (c.rushFeed.length > 300) c.rushFeed.shift();
             break;
           case 'event':
             c.events.push({ kind: msg.kind, id: msg.id, at: Date.now(), roundT: msg.at, ...(msg.other ? { other: msg.other } : {}) });

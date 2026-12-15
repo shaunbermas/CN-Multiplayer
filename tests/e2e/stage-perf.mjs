@@ -15,7 +15,7 @@ import { root, sleep, startWorker, writeReport } from '../lib.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const PORT = Number(process.env.PERF_PORT ?? 8797);
-const ALL = { '01': 'STAGE_01_RED_LIGHT', '02': 'STAGE_02_AGAWAN_BASE', '03': 'STAGE_03_THE_HUNT' };
+const ALL = { '01': 'STAGE_01_RED_LIGHT', '02': 'STAGE_02_AGAWAN_BASE', '03': 'STAGE_03_CHRISTMAS_RUSH' };
 const stages = (process.env.STAGES ?? '01,02,03').split(',');
 const tiers = (process.env.TIERS ?? 'high,medium,low').split(',');
 // Budgets for one frame with 30 players, from the reference Intel Mac target (decision D: Intel Mac laptop).

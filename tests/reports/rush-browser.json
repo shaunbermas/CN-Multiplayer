@@ -1,0 +1,156 @@
+{
+  "menu": {
+    "rush": true,
+    "hunt": false
+  },
+  "fleet": {
+    "karts": 30,
+    "drawCalls": 5,
+    "distinctBodyColours": 30,
+    "contestants": 30
+  },
+  "hud": {
+    "missing": [],
+    "at": {
+      "rush-clock": [
+        0.5,
+        0.06
+      ],
+      "rush-place": [
+        0.94,
+        0.07
+      ],
+      "rush-boost": [
+        0.14,
+        0.84
+      ],
+      "rush-progress": [
+        0.5,
+        0.89
+      ],
+      "rush-powerup": [
+        0.9,
+        0.84
+      ]
+    },
+    "signal": false,
+    "stage": true,
+    "title": true
+  },
+  "fleetRacing": {
+    "maxKarts": 30,
+    "minKarts": 22,
+    "players": 30
+  },
+  "drive": {
+    "roomCorrections": 0,
+    "s0": 52.61462417554748,
+    "s": 113.21653676611808,
+    "boostLeftAtPress": 0.8999999999999995,
+    "boostReadyAfter": false,
+    "boostAfterS": 1.648,
+    "boostCdAtPress": 7.700000000000001,
+    "cpHost": 0,
+    "cpSeenByGuest": 0,
+    "guestSeesHostAt": {
+      "x": 9.235,
+      "z": -114.446
+    },
+    "hostAt": {
+      "x": 9.234558277521614,
+      "z": -114.44627238511633
+    }
+  },
+  "phase02": {
+    "phase": "active",
+    "live": {
+      "boxes": 6,
+      "santa": "idle",
+      "santaVisible": true,
+      "warnLane": "",
+      "decoys": 0,
+      "frost": 0,
+      "shields": 1,
+      "trails": 0,
+      "globes": 0,
+      "obstacles": 15,
+      "obstaclesOut": 9
+    },
+    "dressing": {
+      "shapes": 6160,
+      "built": true,
+      "triangles": 125520
+    },
+    "boxes": 6,
+    "santa": {
+      "st": "idle",
+      "z": 0,
+      "lane": 0,
+      "s": 1241.3,
+      "at": -33.1
+    },
+    "inv": {
+      "b12": "pulse",
+      "b9": "pulse"
+    }
+  },
+  "render": {
+    "calls": 76,
+    "triangles": 349738,
+    "programs": 68,
+    "textures": 55,
+    "geometries": 69,
+    "dpr": 1,
+    "warmup": {
+      "key": "STAGE_03_CHRISTMAS_RUSH:medium:30",
+      "programs": 68,
+      "ms": 288
+    }
+  },
+  "phase03": {
+    "audio": {
+      "ambience": true,
+      "engine": true
+    },
+    "audioEngine": {
+      "state": "running",
+      "muted": false,
+      "volume": 0.7,
+      "ambience": false,
+      "scanning": false,
+      "heartbeat": false
+    },
+    "final30": true,
+    "board": {
+      "rows": 30,
+      "first": [
+        "1",
+        "Maplebot",
+        "1:26.23",
+        "4",
+        "0",
+        "+30"
+      ],
+      "last": [
+        "30",
+        "Host",
+        "4% · checkpoint 1",
+        "0",
+        "0",
+        "+1"
+      ],
+      "winner": "Race winnerMapleFinished in 1:26.231st",
+      "heads": [
+        "",
+        "Driver",
+        "Time / progress",
+        "Gifts",
+        "Rewinds",
+        "Points"
+      ]
+    },
+    "unfinished": 23
+  },
+  "pageErrors": [],
+  "errors": []
+}

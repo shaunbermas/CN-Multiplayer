@@ -226,7 +226,30 @@ export interface ContestantDrive {
   down?: number;
   /** How fast the contestant is turning (rad/s, + = left), for leaning into turns. */
   turn?: number;
+  /** Christmas Rush (decision 060): seated in the kart, hands on the wheel. `steer` -1..1 turns the arms and head. */
+  seated?: boolean;
+  steer?: number;
+  /** Seated reactions (Phase 03, presentation only): `jolt` 0..1 a bump or hit just landed (body and head shake),
+   *  `recover` 0..1 just back from a rewind (a shake of the head), `cheer` arms up after finishing. */
+  jolt?: number;
+  recover?: number;
+  cheer?: boolean;
 }
+
+/**
+ * The shared seated driving pose (owner brief, Phase 01: "create or adapt a lightweight seated driving pose"). It is
+ * applied on top of the Idle clip by turning the existing bones (no new clip, no change to the model, rig or
+ * proportions): thighs forward, shins down, arms reaching to the wheel. Angles in radians about each bone's own axes.
+ * Exported so the rig check in the tests and the tuning script read the same numbers.
+ */
+export const SEAT_POSE: Record<string, [number, number, number]> = {
+  CNT_Thigh_L: [-1.45, 0, 0.12], CNT_Thigh_R: [-1.45, 0, -0.12],
+  CNT_Shin_L: [1.25, 0, 0], CNT_Shin_R: [1.25, 0, 0],
+  CNT_Foot_L: [-0.2, 0, 0], CNT_Foot_R: [-0.2, 0, 0],
+  CNT_UpperArm_L: [-0.95, 0, 0.25], CNT_UpperArm_R: [-0.95, 0, -0.25],
+  CNT_Forearm_L: [-0.55, 0, 0], CNT_Forearm_R: [-0.55, 0, 0],
+};
+const seatQ = new THREE.Quaternion(), seatE = new THREE.Euler();
 
 /** Second pass (decision 034 C), "Fall Guys-inspired movement" as presentation only: a bouncy, wobbly walk.
  *  Stride length for the waddle and bounce cycle (m per step). */
@@ -407,6 +430,7 @@ export class ContestantInstance {
     runA?.setEffectiveWeight(run * lw);
     this.mixer.update(dt);
     const model = this.root.children[0];
+    if (d.seated) { this.applySeat(model, d.steer ?? 0, d); return; }
     // Feel layer (decision 034 C): a springy waddle on top of the clips. It sways side to side with each
     // step, bounces a little with squash and stretch, leans into speeding up, rocks back and wobbles when
     // stopping, and leans into turns. Presentation only: the server position and the rules are unchanged.
@@ -437,6 +461,41 @@ export class ContestantInstance {
       if (this.hop.t > T + 0.3) { this.hop.t = -1; model.position.y = 0; }
     } else model.position.y = 0.035 * bounce * loco;
   }
+
+  private seatBones: { bone: THREE.Object3D; e: [number, number, number] }[] | null = null;
+  private headBone: THREE.Object3D | null = null;
+
+  /** The seated driving pose on top of whatever the clips set this frame (Idle when seated). */
+  private applySeat(model: THREE.Object3D, steer: number, d: ContestantDrive): void {
+    if (!this.seatBones) {
+      this.seatBones = Object.entries(SEAT_POSE).map(([name, e]) => ({ bone: model.getObjectByName(name)!, e })).filter((b) => b.bone);
+      this.headBone = model.getObjectByName('CNT_Head') ?? null;
+    }
+    const t = performance.now() / 1000;
+    const cheer = this.cheerW += ((d.cheer ? 1 : 0) - this.cheerW) * 0.12;
+    const jolt = d.jolt ?? 0, rec = d.recover ?? 0;
+    for (const { bone, e } of this.seatBones) {
+      const upper = bone.name.startsWith('CNT_UpperArm'), fore = bone.name.startsWith('CNT_Forearm');
+      const left = bone.name.endsWith('_L') ? 1 : -1;
+      // arms follow the wheel: one reaches further up as the other comes down; cheering lifts both overhead and waves
+      const arm = upper ? left * steer * 0.35 * (1 - cheer) : 0;
+      const lift = upper ? -1.9 * cheer : fore ? -0.5 * cheer : 0;
+      const wave = upper ? Math.sin(t * 9 + left) * 0.25 * cheer : 0;
+      seatQ.setFromEuler(seatE.set(e[0] + arm + lift, e[1], e[2] + left * (0.35 * cheer + wave)));
+      bone.quaternion.multiply(seatQ);
+    }
+    // head: looks into the turn; shakes on a jolt; a dizzy shake after a rewind
+    if (this.headBone) this.headBone.quaternion.multiply(seatQ.setFromEuler(seatE.set(
+      jolt * Math.sin(t * 31) * 0.18 - 0.15 * cheer, -steer * 0.3 * (1 - cheer) + rec * Math.sin(t * 16) * 0.45, jolt * Math.sin(t * 23) * 0.15)));
+    // the body leans into the turn and rocks with a jolt (a turn of the whole model in its seat: no deformation)
+    qA.setFromAxisAngle(AXIS_Z, -steer * 0.07 * (1 - cheer) + jolt * Math.sin(t * 27) * 0.1);
+    qC.setFromAxisAngle(AXIS_Y, Math.PI);
+    model.quaternion.copy(qC).multiply(qA);
+    model.scale.set(1, 1, 1);
+    model.position.y = cheer * Math.abs(Math.sin(t * 6)) * 0.06;
+    this.feel.weight = 0;
+  }
+  private cheerW = 0;
 
   dispose(): void {
     this.mixer.stopAllAction();

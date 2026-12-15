@@ -18,6 +18,14 @@ import { activeStage } from './stage.ts';
 import { colorOf } from './teamColors.ts';
 import { AGAWAN, HUNT, greenTime, obstacleWalls, type Rect, type TeamSlot } from '@cn-trials/shared';
 import { scheduleFor, signalView } from './roundClock.ts';
+import { RushController, kartCanMove, rushHud } from '../stages/rush/RushController.tsx';
+import { kartPoses, localKart } from '../stages/rush/rushClient.ts';
+import { rushLive } from '../stages/rush/RushLive.tsx';
+import { dressingStats } from '../stages/rush/RushDressing.tsx';
+import { KartFleet, driveKartContestant, forgetKart, fleetStatus, fleetFrame } from '../stages/rush/KartFleet.tsx';
+
+/** The room is racing karts (Stage 03 · Christmas Rush, decision 060). */
+export function isRush(room: TrialRoom): boolean { return activeStage(room).def.rules === 'kart_race'; }
 
 
 /** Collision walls for prediction: the same set the server uses (stage walls + obstacle twist in a round). */
@@ -54,6 +62,7 @@ function useContestantAsset(): ContestantAsset | null {
 export function canMove(room: TrialRoom): boolean {
   const me = room.self;
   if (!me) return false;
+  if (isRush(room)) return kartCanMove(room); // karts: lobby practice, or the race after GO (not while falling)
   if (me.down > 0) return false; // knocked down by a collision (server-authoritative): no control until back up
   if (room.round.phase === 'lobby') return true;
   if (room.round.paused) return false; // the host paused the room
@@ -82,7 +91,7 @@ function Contestant({ id, room, local, predictor }: { id: string; room: TrialRoo
   useEffect(() => {
     if (!inst) return;
     contestantInstances.set(id, inst);
-    return () => { contestantInstances.delete(id); lodDist.delete(id); inst.dispose(); };
+    return () => { contestantInstances.delete(id); lodDist.delete(id); forgetKart(id); inst.dispose(); };
   }, [inst, id]);
   // Team stages (Agawan Base): the suit takes the team colour, in the team lobby and in play (owner, 2 Dec 2026).
   const [teamCoat, setTeamCoat] = useState<string | null>(null);
@@ -103,6 +112,15 @@ function Contestant({ id, room, local, predictor }: { id: string; room: TrialRoo
     // The Hunt snapshots leave out players you cannot see (walls, hiding places): their model is hidden too.
     g.visible = (p.seen || local) && !(status === 'waiting' && local) && !(local && room.hunt?.hide)
       && !(window as unknown as { __cnHidePlayers?: boolean }).__cnHidePlayers; // test hook: empty stage renders (menu art)
+    // Christmas Rush: the contestant sits in their kart; the kart's pose replaces the walking presentation.
+    if (isRush(room)) {
+      if (marker.current) marker.current.visible = false;
+      lodDist.set(id, driveKartContestant({ id, room, local, group: g, inst, dt: Math.min(dt, 0.1), camera, colorway: p.colorway }));
+      ice.update(dt, false, Infinity);
+      return;
+    }
+    if (inst && inst.root.position.y !== 0) inst.root.position.set(0, 0, 0); // back from a kart stage
+    if (g.rotation.x !== 0 || g.rotation.z !== 0) { g.rotation.x = 0; g.rotation.z = 0; g.position.y = 0; }
     const hunter = !!room.round.hunt?.hunters.includes(id);
     if (marker.current) marker.current.visible = hunter && room.round.phase !== 'lobby' && p.status !== 'captured';
     // Crouch (The Hunt): a lower stance, presentation only (the local player shows their own key at once).
@@ -239,6 +257,7 @@ function NameTags({ room }: { room: TrialRoom }) {
     const seenIds = new Set<string>();
     const agTeams = room.round.phase !== 'lobby' ? room.round.agawan?.teamOf : undefined;
     const agMine = room.agawan?.team;
+    const rushTags = isRush(room);
     for (const [id, p] of room.players) {
       const out = p.status === 'spotted' || p.status === 'captured';
       if (id === room.id && (!out || agTeams)) continue;
@@ -253,7 +272,7 @@ function NameTags({ room }: { room: TrialRoom }) {
       }
       const obj = contestantInstances.get(id)?.root.parent ?? null; // the PLAYER_<id> group (drawn position)
       const x = obj ? obj.position.x : p.x, z = obj ? obj.position.z : p.z;
-      v.set(x, 1.65, z);
+      v.set(x, 1.65 + (obj ? obj.position.y : 0) + (rushTags ? 0.4 : 0), z);
       const dist = v.distanceTo(cam.position);
       v.project(cam);
       const show = (p.seen !== false || id === room.id) && v.z < 1 && dist < TAG_MAX_DIST && Math.abs(v.x) < 1.2 && Math.abs(v.y) < 1.2;
@@ -748,7 +767,9 @@ export function Scene({ room, onStageError }: { room: TrialRoom; onStageError: (
       players: () => [...room.players.values()].map((p) => ({ id: p.id, name: p.name, x: p.x, z: p.z, status: p.status, finishTime: p.finishTime, colorway: p.colorway, bot: p.bot, down: p.down, frozen: p.frozen, tp: p.tp, seen: p.seen })),
       hunt: () => (room.hunt ? JSON.parse(JSON.stringify(room.hunt)) : null),
       contestants: () => (window as unknown as { __cnContestants?: () => unknown }).__cnContestants?.() ?? null,
-      self: () => predictor.current?.state,
+      // In Christmas Rush the local kart is the player; elsewhere the walking predictor.
+      self: () => (stage.def.rules === 'kart_race' ? { x: localKart.k.x, z: localKart.k.z, h: localKart.k.h, vx: localKart.k.vx, vz: localKart.k.vz, s: localKart.s, lat: localKart.lat } : predictor.current?.state),
+      rush: () => (stage.def.rules === 'kart_race' ? { hud: { ...rushHud }, fleet: { ...fleetStatus, frame: fleetFrame(), poses: [...kartPoses].map(([id, p]) => ({ id, frame: p.frame, visible: p.visible, x: p.x, z: p.z })) }, kart: { ...localKart.k }, s: localKart.s, falling: localKart.fallT > 0, pub: room.round.rush ? JSON.parse(JSON.stringify(room.round.rush)) : null, live: { ...rushLive }, dressing: { ...dressingStats } } : null),
       round: () => ({ ...room.round }),
       results: () => room.results,
       resultsMeta: () => room.resultsMeta,
@@ -777,12 +798,13 @@ export function Scene({ room, onStageError }: { room: TrialRoom; onStageError: (
       </StageErrorBoundary>
       <IceWarmup />
       <Players room={room} predictor={predictor} />
+      {stage.def.rules === 'kart_race' && <KartFleet room={room} />}
       <NameTags room={room} />
       <TeamRings room={room} />
       <EnemyMarkers room={room} />
       <ContestantHooks room={room} />
       <GroundFxLayer />
-      <LocalController room={room} predictor={predictor} />
+      {stage.def.rules === 'kart_race' ? <RushController key="rush" room={room} /> : <LocalController room={room} predictor={predictor} />}
       {perfEnabled && <PerfProbe room={room} />}
     </Canvas>
   );
