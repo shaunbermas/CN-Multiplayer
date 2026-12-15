@@ -712,6 +712,51 @@ def front_props(cv: Canvas, g, rng):
             lamp(cv, x, y, 34)
 
 
+HAZE = "#dfe7fb"  # the pale blue-white of the game's snowy afternoon air
+
+
+def depth_haze(cv: Canvas, amount: float, soften: float, col: str = HAZE) -> None:
+    """Aerial perspective (owner 15 Dec 2026: the backdrop "looks too much of a cutout"). Everything painted so far is
+    one depth tier further back than what comes next: wash it toward the air colour, lower its contrast and soften
+    its edges a little, and dim its lights. Called between tiers, so far rows end up paler and softer than near ones
+    and the panorama reads as distance instead of one flat sheet."""
+    a = np.asarray(cv.img, np.float32)
+    if soften > 0:
+        b = np.asarray(_wrap_blur(cv.img, soften * cv.ss, True), np.float32)
+        # premultiplied blur so soft edges don't pick up dark fringes from the transparent sky
+        pa = np.asarray(_wrap_blur(Image.fromarray(np.dstack([a[..., :3] * (a[..., 3:4] / 255), a[..., 3:4]]).astype(np.uint8)), soften * cv.ss, True), np.float32)
+        al = pa[..., 3:4]
+        rgbv = np.where(al > 0.5, pa[..., :3] / np.maximum(al, 1e-3) * 255, b[..., :3])
+        a = np.dstack([np.clip(rgbv, 0, 255), al])
+    h = np.array(rgb(col), np.float32)
+    a[..., :3] = a[..., :3] * (1 - amount) + h * amount
+    cv.img.paste(Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGBA"))
+    L = np.asarray(cv.light, np.float32) * (1 - amount * 0.7)
+    cv.light.paste(Image.fromarray(np.clip(L, 0, 255).astype(np.uint8), "RGB"))
+
+
+def horizon_mist(rgba: np.ndarray, col: str = HAZE, reach: float = 26.0, strength: float = 0.55) -> np.ndarray:
+    """A soft band of mist just above and around every silhouette, fading up into the clear sky, plus a gentle wash
+    over the upper parts of tall things: the painting's top edge melts into the air instead of ending in a hard
+    cut line against the game's sky."""
+    al = rgba[..., 3]
+    img = Image.fromarray((al * 255).astype(np.uint8), "L")
+    glow = np.asarray(_wrap_blur(img, reach, True), np.float32) / 255
+    glow2 = np.asarray(_wrap_blur(img, reach * 0.35, True), np.float32) / 255
+    mist = np.clip(np.maximum(glow * 1.6, glow2 * 1.2), 0, 1) * strength
+    h = np.array(rgb(col), np.float32) / 255
+    out = rgba.copy()
+    # inside: a light wash that grows toward the top of each shape (its far, airy end)
+    edge = np.clip(1 - glow2, 0, 1)  # high near the silhouette edge
+    wash = np.clip(edge * 0.55, 0, 0.35)[..., None] * al[..., None]
+    out[..., :3] = out[..., :3] * (1 - wash) + h * wash
+    # outside: mist with its own alpha, under the paint
+    a_new = al + mist * (1 - al)
+    out[..., :3] = (out[..., :3] * al[..., None] + h * (mist * (1 - al))[..., None]) / np.maximum(a_new, 1e-4)[..., None]
+    out[..., 3] = a_new
+    return out
+
+
 def candyland_band(seed: int = 6601) -> tuple[np.ndarray, np.ndarray]:
     """The full midground panorama: RGBA paint (W x H) and a half-size RGB light layer."""
     rng = np.random.default_rng(seed)
@@ -720,6 +765,7 @@ def candyland_band(seed: int = 6601) -> tuple[np.ndarray, np.ndarray]:
     cv = Canvas(W, H, ss=ss)
     g = ground_line(rng)
     hills(cv, rng)
+    depth_haze(cv, 0.45, 2.0)  # the far hills: palest and softest
     # the far rows first, then water, then the areas' fronts
     lake(cv, g, rng)
     pine_woods(cv, g, rng)
@@ -727,21 +773,24 @@ def candyland_band(seed: int = 6601) -> tuple[np.ndarray, np.ndarray]:
     fronts = [city(cv, g, rng), village(cv, g, rng)]
     for f in fronts:
         next(f)
+    depth_haze(cv, 0.3, 1.1)  # back rows: forests, skyline, back houses
     snow_front_partial(cv, g)
     for f in fronts:
         for _ in f:
             pass
+    depth_haze(cv, 0.12, 0.5)  # the areas' fronts
     cx, rx, top = lake_water(cv, g, rng)
     mirror_lake(cv.img, cv.light, cx, rx, top, ss)
     lake_details(cv, cx, rx, top, rng)
     river(cv, g, rng)
     transitions(cv, g, rng)
     front_props(cv, g, rng)
-    paint = cv.finish(2.0, 0.35, bloom_alpha=0.0)
+    paint = horizon_mist(cv.finish(2.0, 0.35, bloom_alpha=0.0))
     light = cv.light.resize((W // 2, H // 2), Image.BILINEAR)
-    tight = np.asarray(_wrap_blur(light, 1.6, True), np.float32) / 255
-    wide = np.asarray(_wrap_blur(light, 6.0, True), np.float32) / 255
-    lights = np.clip((tight * 0.85 + wide * 0.9) * 1.5, 0, 1)
+    tight = np.asarray(_wrap_blur(light, 1.2, True), np.float32) / 255
+    wide = np.asarray(_wrap_blur(light, 4.0, True), np.float32) / 255
+    # owner 15 Dec 2026: the night windows were big blurry blobs; crisper points with a smaller, softer halo
+    lights = np.clip((tight * 1.0 + wide * 0.4) * 1.25, 0, 1)
     return paint, lights
 
 

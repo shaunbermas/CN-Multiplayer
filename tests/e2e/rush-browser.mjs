@@ -190,7 +190,7 @@ try {
   report.render = await host.evaluate(() => window.__cn.renderInfo());
 
   // Phase 03: festive sound loops run, the final 30 s notice shows, and the race ends on the results board
-  report.phase03 = { audio: await host.evaluate(() => window.__cnRushAudio?.() ?? null), audioEngine: await host.evaluate(() => window.__cnAudio?.() ?? null) };
+  report.phase03 = { audio: await host.evaluate(() => window.__cnRushAudio?.() ?? null), music: await host.evaluate(() => window.__cnRushMusic?.() ?? null), audioEngine: await host.evaluate(() => window.__cnAudio?.() ?? null) };
   if (report.phase03.audioEngine?.state === 'running') check(report.phase03.audio?.ambience && report.phase03.audio?.engine, `Christmas Rush sound loops not running: ${JSON.stringify(report.phase03.audio)}`);
   check(!report.phase03.audioEngine?.ambience, 'the Stage 01 night drone plays in Christmas Rush');
   await until(host, () => window.__cn.round().phase !== 'active', 180_000, 'race end (timer)');

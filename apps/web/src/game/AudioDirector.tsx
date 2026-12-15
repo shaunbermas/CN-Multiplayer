@@ -3,12 +3,15 @@
 import { useEffect } from 'react';
 import type { TrialRoom } from '../net.ts';
 import { signalView } from './roundClock.ts';
+import { RUSH_STAGE_ID } from '@cn-trials/shared';
+import { rushMusic, rushMusicState, stopRushMusic } from '../stages/rush/rushMusic.ts';
 import { audioState, bindAudioUnlock, setHeartbeat, sfx, startAmbience, startHeartbeat, startScan, stopAmbience, stopHeartbeat, stopScan, toggleMute } from './audio.ts';
 
 export function AudioDirector({ room }: { room: TrialRoom }) {
   useEffect(() => {
     bindAudioUnlock();
     (window as unknown as { __cnAudio?: () => unknown }).__cnAudio = audioState;
+    (window as unknown as { __cnRushMusic?: () => unknown }).__cnRushMusic = rushMusicState;
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.tagName === 'INPUT' || e.repeat) return;
       if (e.code === 'KeyM') toggleMute();
@@ -25,8 +28,11 @@ export function AudioDirector({ room }: { room: TrialRoom }) {
     const tick = () => {
       const r = room.round;
       // Christmas Rush has its own festive ambience and kart sounds (stages/rush/rushAudio.ts): no night drone there.
-      if (r.rush) stopAmbience();
+      if (r.rush || r.stage === RUSH_STAGE_ID) stopAmbience();
       else startAmbience(); // no-op until sound is allowed and unmuted, or once running
+      // Jingle Rush music (owner 15 Dec 2026: music that matches the stage's theme): all through the stage.
+      if (r.stage === RUSH_STAGE_ID) rushMusic(r.phase === 'active' ? (room.remaining() <= 30 ? 'final' : 'race') : r.phase === 'results' ? 'results' : 'lobby');
+      else stopRushMusic();
       // Countdown 3, 2, 1, then GO when the round starts.
       if (r.phase === 'countdown') {
         const n = Math.max(1, Math.ceil(room.remaining()));
@@ -117,6 +123,7 @@ export function AudioDirector({ room }: { room: TrialRoom }) {
       stopScan();
       stopHeartbeat();
       stopAmbience();
+      stopRushMusic();
     };
   }, [room]);
   return null;
