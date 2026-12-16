@@ -75,6 +75,12 @@ export const RUSH = {
     backS: 5,
     /** A sample is safe only this far (m) inside the road edge (not hanging over a drop). */
     safeMargin: 1.6,
+    /** Owner 16 Dec 2026 ("respawn the player to a safe place"): a kart is put back at least this far (m) from thin
+     *  ice and side gaps, never on the coaster, and this far (m) before a ramp gap so it can build speed again. */
+    iceClear: 5,
+    rampRunup: 45,
+    /** ...and at least this far (m) inside the road edge. */
+    laneMargin: 3,
     /** The fall plays for this long before the kart is put back (s); no control meanwhile. */
     fallS: 1.1,
     /** Recovery protection after a rewind (s): ghost to other karts, cannot be bumped. */
@@ -107,7 +113,7 @@ export const RUSH = {
 
   /** North Pole Roller Coaster: a guided ride (no physics). Speeds (m/s) by part of the ride (never over the speed
    *  cap); steering moves the kart across the rails by at most `latMax` (m) at `latRate` m/s. About 7 s in all. */
-  coaster: { lift: 16, dropTop: 23, turn: 22, tunnel: 22, exit: 21, latMax: 2.2, latRate: 2.4 },
+  coaster: { lift: 16, dropTop: 23, turn: 22, tunnel: 22, exit: 21, latMax: 3.3, latRate: 3.2 },
 
   /** Surfaces. Ice patches (Frozen Lake only), the Frost Trail, conveyors and the factory boost ramp. */
   surface: {

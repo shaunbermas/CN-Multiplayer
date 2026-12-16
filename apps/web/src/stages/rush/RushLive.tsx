@@ -15,10 +15,32 @@ import type { TrialRoom } from '../../net.ts';
 import { rushSound } from './rushAudio.ts';
 import { RushFx } from './RushFx.tsx';
 import { RushIce } from './RushIce.tsx';
-import { Kit, candyPost, kitGlow, kitLit } from './rushKit.ts';
+import { Kit, candyEnv, candyPost, kitGlow, kitLit, litMaterial } from './rushKit.ts';
+import { rushTexture } from './RushArt.tsx';
+import frostUrl from '../../../../../blender/exports/stage03/T03_Frost.webp?url';
 import { kartPoses, localKart, rushObstacles, rushRaceT, rushTrack as track } from './rushClient.ts';
 
 /** For tests: what is on the course right now. */
+/** A few standing ice crystals (stretched, faceted double pyramids) scattered inside a Frost Trail patch. */
+function iceShards(r: number): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const rand = rng(7301);
+  for (let i = 0; i < 6; i++) {
+    const g = new THREE.OctahedronGeometry(1, 0);
+    const a = rand() * Math.PI * 2, d = r * (0.15 + rand() * 0.55), h = 0.25 + rand() * 0.35;
+    g.scale(0.09 + rand() * 0.07, h, 0.09 + rand() * 0.07);
+    g.rotateZ((rand() - 0.5) * 0.7); g.rotateX((rand() - 0.5) * 0.7);
+    g.translate(Math.cos(a) * d, h * 0.55, Math.sin(a) * d);
+    parts.push(g.toNonIndexed());
+  }
+  const pos: number[] = [];
+  for (const p of parts) pos.push(...(p.getAttribute('position').array as Float32Array));
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.computeVertexNormals();
+  return out;
+}
+
 export const rushLive = { boxes: 0, santa: 'idle', santaVisible: false, warnLane: '', decoys: 0, frost: 0, shields: 0, trails: 0, globes: 0, obstacles: 0, obstaclesOut: 0 };
 
 
@@ -467,7 +489,11 @@ function PowerUps({ room }: { room: TrialRoom }) {
       // Snowglobe Float: a faint glowing globe round the kart and a soft glow on the road under it
       globes: mk(new THREE.SphereGeometry(1.9, 16, 12), new THREE.MeshBasicMaterial({ color: '#a5d8ff', transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }), 32, 'RUSH_FLOAT_GLOBES'),
       glows: mk(new THREE.CircleGeometry(1.6, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#74c0fc', transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }), 32, 'RUSH_FLOAT_GLOWS'),
-      frost: mk(new THREE.CircleGeometry(RUSH.items.frost.patchR, 14).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#d0ebff', roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.8, depthWrite: false }), 320, 'RUSH_FROST'),
+      // Frost Trail (owner 16 Dec 2026: "make it look like an actual ice instead of just a circle shape with color"):
+      // a frozen puddle of faceted crystals with a frosted rim and an uneven edge (T03_Frost), glossy, each patch
+      // turned its own way, with a little cluster of standing ice shards in it
+      frost: mk(new THREE.PlaneGeometry(RUSH.items.frost.patchR * 2.3, RUSH.items.frost.patchR * 2.3).rotateX(-Math.PI / 2), litMaterial({ map: rushTexture(frostUrl, 'frost trail', false), color: '#ffffff', roughness: 0.06, metalness: 0.1, envMap: candyEnv(), envMapIntensity: 1, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, emissive: '#2a6f9e', emissiveIntensity: 0.25 }), 320, 'RUSH_FROST'),
+      shards: mk(iceShards(RUSH.items.frost.patchR), litMaterial({ color: '#d8f3ff', roughness: 0.05, metalness: 0.1, envMap: candyEnv(), envMapIntensity: 1.1, transparent: true, opacity: 0.88, emissive: '#3a8cc4', emissiveIntensity: 0.3, flatShading: true }), 320, 'RUSH_FROST_SHARDS'),
       shields: mk(new THREE.SphereGeometry(1.7, 16, 12), new THREE.MeshBasicMaterial({ color: '#63e6be', transparent: true, opacity: 0.25, depthWrite: false }), 32, 'RUSH_SHIELDS'),
       rings: mk(new THREE.TorusGeometry(1, 0.12, 6, 32).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd43b', transparent: true, opacity: 0.8, depthWrite: false, toneMapped: false }), 8, 'RUSH_PULSE_RINGS'),
     };
@@ -498,8 +524,15 @@ function PowerUps({ room }: { room: TrialRoom }) {
     sets.decoys.count = dec.length; sets.decoys.instanceMatrix.needsUpdate = true;
     // Frost Trail patches
     const fr = (r?.frost ?? []).slice(0, 320);
-    fr.forEach((f, i) => { m.compose(v.set(f.x, groundY(f.x, f.z) + 0.05, f.z), q.identity(), s.set(1, 1, 1)); sets.frost.setMatrixAt(i, m); });
-    sets.frost.count = fr.length; sets.frost.instanceMatrix.needsUpdate = true;
+    fr.forEach((f, i) => {
+      // each patch turned and sized its own way (from its position, so every browser agrees)
+      const h = Math.sin(f.x * 12.9898 + f.z * 78.233) * 43758.5453, u = h - Math.floor(h);
+      q.setFromEuler(e.set(0, u * Math.PI * 2, 0));
+      m.compose(v.set(f.x, groundY(f.x, f.z) + 0.05, f.z), q, s.set(0.9 + u * 0.25, 1, 0.9 + u * 0.25));
+      sets.frost.setMatrixAt(i, m);
+      sets.shards.setMatrixAt(i, m);
+    });
+    sets.frost.count = sets.shards.count = fr.length; sets.frost.instanceMatrix.needsUpdate = sets.shards.instanceMatrix.needsUpdate = true;
     // Bubble Shields round karts that have one up
     let n = 0;
     for (const [id, fx] of Object.entries(r?.fx ?? {})) {

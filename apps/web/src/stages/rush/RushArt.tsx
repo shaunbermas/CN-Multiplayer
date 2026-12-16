@@ -43,6 +43,13 @@ export function rushTexture(url: string, label: string, repeat = true): THREE.Te
   return t;
 }
 
+/** A normal map (linear data, not colour); decision 074 surface textures come with one each. */
+export function rushNormal(url: string, label: string): THREE.Texture {
+  const t = rushTexture(url, label);
+  t.colorSpace = THREE.NoColorSpace;
+  return t;
+}
+
 // ------------------------------------------------------------------------------------------------ day and night
 /**
  * How dark it is at a distance along the course: the evening (0) through the plaza, market, bridge and coaster; the
@@ -60,8 +67,13 @@ export const rushNight = { n: 0, target: 0 };
 
 // a bright, cheerful late afternoon and a festive blue-violet Christmas night (owner, 15 Dec 2026: "more christmassy,
 // more lively ... this should not feel more of a thriller"); never black
-const DAY = { top: '#2f5fbf', mid: '#78a3ea', low: '#ffcaa3', fog: '#a6bbe4' };
-const NIGHT = { top: '#0d1a4a', mid: '#283c8c', low: '#6a52aa', fog: '#33418a' };
+// decision 074 (owner, 16 Dec 2026: "add a mist effect ... like stage 1 ... polished, clean, there's depth"): a soft
+// snowy blue-hour haze instead of a clear blue sky. Exponential fog like Stage 01's, tinted candy lavender (never grey
+// or grimy); the far backdrop dissolves into it, so the course reads in layers: road, roadside, midground, mountains.
+const DAY = { top: '#34479e', mid: '#8a90d4', low: '#f0bfd6', fog: '#b7b3df' };
+const NIGHT = { top: '#0d1a4a', mid: '#283c8c', low: '#6a52aa', fog: '#36408a' };
+/** Fog (exp2): share of the fog colour at distance d = 1 - exp(-(density * d)^2). 50 m 15 %, 100 m 49 %, 150 m 80 %. */
+export const RUSH_FOG = { density: 0.0082 };
 
 /**
  * The sky, fog and lights for the evening and the night. The sky is one gradient dome; at night it fades to deep blue
@@ -77,13 +89,13 @@ export function RushSky() {
     const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
       uniforms: {
-        uNight: { value: 0 }, uTime: { value: 0 },
+        uNight: { value: 0 }, uTime: { value: 0 }, uFog: { value: c(DAY.fog) },
         dTop: { value: c(DAY.top) }, dMid: { value: c(DAY.mid) }, dLow: { value: c(DAY.low) },
         nTop: { value: c(NIGHT.top) }, nMid: { value: c(NIGHT.mid) }, nLow: { value: c(NIGHT.low) },
       },
       vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: /* glsl */ `
-        uniform float uNight, uTime; uniform vec3 dTop, dMid, dLow, nTop, nMid, nLow; varying vec3 vP;
+        uniform float uNight, uTime; uniform vec3 dTop, dMid, dLow, nTop, nMid, nLow, uFog; varying vec3 vP;
         float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         void main(){
           float h = vP.y;
@@ -102,6 +114,8 @@ export function RushSky() {
           float curtain = band * smoothstep(0.1, 0.9, wave * 0.5 + 0.5) * (0.6 + 0.4 * sin(a * 40.0 + h * 30.0 + uTime * 0.3));
           vec3 aur = mix(vec3(0.15, 0.95, 0.55), vec3(1.0, 0.45, 0.85), 0.5 + 0.5 * sin(a * 2.0 + uTime * 0.05));
           col += (st * 1.2) * uNight + aur * curtain * 0.22 * uNight;
+          // decision 074: the low sky dissolves into the fog, like Stage 01's horizon
+          col = mix(col, uFog, 0.94 * (1.0 - smoothstep(-0.02, 0.4, h)));
           gl_FragColor = vec4(col, 1.0);
           #include <colorspace_fragment>
         }`,
@@ -120,7 +134,7 @@ export function RushSky() {
   }, []);
   useEffect(() => {
     const prevFog = scene.fog, prevBg = scene.background, prevExp = gl.toneMappingExposure;
-    scene.fog = new THREE.Fog(DAY.fog, 110, quality === 'low' ? 420 : 650);
+    scene.fog = new THREE.FogExp2(DAY.fog, RUSH_FOG.density);
     scene.background = new THREE.Color(DAY.fog);
     gl.toneMappingExposure = 1.1;
     scene.add(parts.hemi, parts.moon, parts.warm);
@@ -143,8 +157,8 @@ export function RushSky() {
     parts.mat.uniforms.uNight.value = n;
     parts.mat.uniforms.uTime.value = state.clock.elapsedTime;
     parts.dome.position.copy(camera.position);
-    const fog = scene.fog as THREE.Fog | null;
-    if (fog) fog.color.copy(cD.fogD).lerp(cD.fogN, n);
+    const fog = scene.fog as THREE.FogExp2 | null;
+    if (fog) { fog.color.copy(cD.fogD).lerp(cD.fogN, n); parts.mat.uniforms.uFog.value.copy(fog.color); }
     if (scene.background instanceof THREE.Color && fog) scene.background.copy(fog.color);
     // night stays readable: a cool moonlit fill, the warm sunset light goes out
     parts.hemi.intensity = 1.6 - 0.5 * n;
@@ -159,11 +173,11 @@ export function RushSky() {
 }
 
 // ------------------------------------------------------------------------------------------------ matte layers
-const MATTE: Record<string, { url: string; lights: string; radius: number; height: number; bottom: number; repeat: number; fogMix: number }> = {
+const MATTE: Record<string, { url: string; lights: string; radius: number; height: number; bottom: number; repeat: number; fogMix: number; fogCap: number }> = {
   // the far ranges: one painting stretched twice round the course, its foot behind the forest band
-  MP04_NorthPole: { url: mountainsUrl, lights: mountainsLightUrl, radius: 0, height: 420, bottom: -60, repeat: 2, fogMix: 0.35 },
+  MP04_NorthPole: { url: mountainsUrl, lights: mountainsLightUrl, radius: 0, height: 420, bottom: -60, repeat: 2, fogMix: 0.2, fogCap: 0.76 },
   // decision 066: the candyland midground just outside the course (village, lake, lollipop forest, city, river, pines)
-  MP05_Candyland: { url: forestUrl, lights: forestLightUrl, radius: 0, height: 74, bottom: -4, repeat: 3, fogMix: 0.14 },
+  MP05_Candyland: { url: forestUrl, lights: forestLightUrl, radius: 0, height: 74, bottom: -4, repeat: 3, fogMix: 0.06, fogCap: 0.78 },
 };
 
 /** Inward-facing open cylinder; u runs `repeat` times round. */
@@ -301,10 +315,10 @@ export function RushMatte() {
       lights.wrapT = THREE.ClampToEdgeWrapping;
       const mat = new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
-        uniforms: { map: { value: tex }, lights: { value: lights }, uTint: { value: new THREE.Color(DAY.fog) }, uMix: { value: L.fogMix }, uNight: { value: 0 } },
-        vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        uniforms: { map: { value: tex }, lights: { value: lights }, uTint: { value: new THREE.Color(DAY.fog) }, uMix: { value: L.fogMix }, uNight: { value: 0 }, uDensity: { value: RUSH_FOG.density }, uCap: { value: L.fogCap } },
+        vertexShader: 'varying vec2 vUv; varying float vDist; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vDist = length(mv.xyz); gl_Position = projectionMatrix * mv; }',
         fragmentShader: /* glsl */ `
-          uniform sampler2D map, lights; uniform vec3 uTint; uniform float uMix, uNight; varying vec2 vUv;
+          uniform sampler2D map, lights; uniform vec3 uTint; uniform float uMix, uNight, uDensity, uCap; varying vec2 vUv; varying float vDist;
           void main(){
             vec4 c = texture2D(map, vUv);
             if (c.a < 0.02) discard;
@@ -314,7 +328,12 @@ export function RushMatte() {
             // so it takes a little more of the air colour (aerial perspective), and the night lights are crisper and
             // less blown out than before (they glowed into big blobs under the bloom)
             col = mix(col, uTint, smoothstep(0.25, 0.85, vUv.y) * 0.18 * (1.0 - 0.5 * uNight));
-            col += texture2D(lights, vUv).rgb * (0.18 + 0.95 * uNight);
+            // decision 074: the same exp2 fog as the 3D course by distance, capped so a faint silhouette stays (depth
+            // layers like Stage 01: the midground half lost in the mist, the mountains a pale shape behind it)
+            float fd = uDensity * vDist;
+            float fogF = min(uCap, 1.0 - exp(-fd * fd));
+            col += texture2D(lights, vUv).rgb * (0.18 + 0.95 * uNight) * (1.0 - fogF * 0.6);
+            col = mix(col, uTint, fogF);
             gl_FragColor = vec4(col, c.a);
             #include <colorspace_fragment>
           }`,
@@ -351,7 +370,7 @@ export function RushMatte() {
   }, [group]);
   const { scene } = useThree();
   useFrame(() => {
-    const fog = scene.fog as THREE.Fog | null;
+    const fog = scene.fog as THREE.FogExp2 | null;
     for (const o of group.children) {
       const u = ((o as THREE.Mesh).material as THREE.ShaderMaterial).uniforms;
       u.uNight.value = rushNight.n;
@@ -429,6 +448,8 @@ interface ArtBuild {
   bulbs: Dots; halos: Dots;
   wires: number[];
   pools: { x: number; y: number; z: number; r: number; color: string }[];
+  /** decision 074: soft beams of lamp light through the mist (apex at the lamp, foot on the road). */
+  beams: { x: number; y: number; z: number; h: number; r: number }[];
   gifts: Decals; bows: Kit; poles: Kit;
   rock: THREE.BufferGeometry;
   kicker: Kit;
@@ -650,6 +671,30 @@ function gumdrop(k: Kit, x: number, z: number, s: number, c: string): void {
   k.add('dome', c, x, 0, z, s, s * 1.25, s);
   k.add('ball', '#ffffff', x, s * 1.15, z, s * 0.18, s * 0.1, s * 0.18); // a sugary highlight
 }
+/** decision 074: a giant glossy Christmas bauble resting in the snow (gold cap and loop, a white sheen). */
+function bauble(k: Kit, x: number, z: number, s: number, c: string): void {
+  k.add('ball', c, x, s * 0.92, z, s, s * 0.96, s);
+  k.add('ball', '#ffffff', x - s * 0.35, s * 1.35, z - s * 0.35, s * 0.16, s * 0.1, s * 0.16); // window glint
+  k.add('cyl', '#f2c94c', x, s * 1.92, z, s * 0.26, s * 0.22, s * 0.26);
+  k.add('ring', '#f2c94c', x, s * 2.1, z, s * 0.16, s * 0.16, s * 0.16, 0, Math.PI / 2);
+}
+/** decision 074: a stack of three pastel macarons with cream between. */
+function macarons(k: Kit, x: number, z: number, s: number, r: () => number): void {
+  let y = 0;
+  for (let i = 0; i < 3; i++) {
+    const c = CANDY[Math.floor(r() * 6)];
+    k.add('dome', c, x, y, z, s, s * 0.38, s);
+    k.add('cyl', '#fff6ea', x, y + s * 0.44, z, s * 0.9, s * 0.14, s * 0.9);
+    k.add('dome', c, x, y + s * 0.9, z, s, -s * 0.38, s);
+    y += s * 0.98;
+  }
+}
+/** decision 074: soft marshmallows (rounded pastel cylinders), one leaning on the other. */
+function marshmallows(k: Kit, x: number, z: number, s: number, yaw: number): void {
+  k.add('cyl', '#fff3f8', x, s * 0.55, z, s * 0.6, s * 1.1, s * 0.6);
+  k.add('ball', '#fff3f8', x, s * 1.1, z, s * 0.6, s * 0.12, s * 0.6);
+  k.add('cyl', '#ffd6e8', x + Math.cos(yaw) * s * 0.95, s * 0.42, z - Math.sin(yaw) * s * 0.95, s * 0.5, s * 0.9, s * 0.5, yaw, 0, 0.5);
+}
 function chocolate(k: Kit, x: number, z: number, s: number, yaw: number, tilt: number): void {
   const L = 3 * s, W = 1.6 * s, T = 0.45 * s;
   const y = T / 2 + Math.abs(Math.sin(tilt)) * L * 0.45;
@@ -738,6 +783,7 @@ export function reindeer(k: Kit, x: number, z: number, s: number, yaw: number): 
 
 /** One roadside piece, mixed (owner, 15 Dec 2026: "Do not just use trees on the sides mix it in with different
  *  assets"): sweets, desserts and Christmas things; `big` for the far band (things that read from a distance). */
+const BAUBLE = ['#e8364a', '#2f9e44', '#f2c94c', '#4dabf7', '#cc5de8', '#ff8fbf'];
 function mixedProp(k: ArtBuild, x: number, z: number, yaw: number, r: () => number, big: boolean): void {
   // decision 069 (owner 7:03 PM: "make it slanted so its playful"): every piece leans a little, its own way
   const ax = (r() - 0.5) * 0.42, az = (r() - 0.5) * 0.42;
@@ -745,7 +791,7 @@ function mixedProp(k: ArtBuild, x: number, z: number, yaw: number, r: () => numb
 }
 function mixedPiece(k: ArtBuild, x: number, z: number, yaw: number, r: () => number, big: boolean): void {
   const c = CANDY[Math.floor(r() * 6)];
-  const pick = Math.floor(r() * (big ? 6 : 12));
+  const pick = Math.floor(r() * (big ? 7 : 15));
   const kit = k.candy;
   if (big) {
     if (pick === 0) giantCane(kit, x, z, 6 + r() * 4, yaw, 0.45);
@@ -753,7 +799,8 @@ function mixedPiece(k: ArtBuild, x: number, z: number, yaw: number, r: () => num
     else if (pick === 2) giftPile(k, x, 0, z, 2.6 + r() * 1.2, r);
     else if (pick === 3) reindeer(kit, x, z, 1.8 + r() * 0.6, yaw);
     else if (pick === 4) donut(kit, x, z, 1.6 + r() * 0.6, yaw, c);
-    else cupcake(kit, x, z, 2 + r() * 0.8, c, r);
+    else if (pick === 5) cupcake(kit, x, z, 2 + r() * 0.8, c, r);
+    else bauble(kit, x, z, 1.6 + r() * 0.6, BAUBLE[Math.floor(r() * BAUBLE.length)]);
     return;
   }
   switch (pick) {
@@ -768,6 +815,9 @@ function mixedPiece(k: ArtBuild, x: number, z: number, yaw: number, r: () => num
     case 8: gingerbread(kit, x, z, 1.3 + r() * 0.5, yaw); break;
     case 9: iceCream(kit, x, z, 1.1 + r() * 0.4, r); break;
     case 10: stocking(kit, x, z, 1.1 + r() * 0.3, yaw, r() < 0.7 ? '#e8364a' : '#2f9e44'); break;
+    case 12: bauble(kit, x, z, 0.9 + r() * 0.4, BAUBLE[Math.floor(r() * BAUBLE.length)]); break;
+    case 13: macarons(kit, x, z, 0.8 + r() * 0.3, r); break;
+    case 14: marshmallows(kit, x, z, 0.9 + r() * 0.3, yaw); break;
     default: if (r() < 0.5) snowman(kit, x, z, 1 + r() * 0.3, yaw); else reindeer(kit, x, z, 1.2 + r() * 0.3, yaw); break;
   }
 }
@@ -777,7 +827,7 @@ function build(low: boolean): ArtBuild {
   const key = low ? 'low' : 'full';
   if (built && built.key === key) return built.b;
   rushArtStatus.trees = 0; rushArtStatus.gifts = 0;
-  const k: ArtBuild = { trees: new THREE.BufferGeometry(), bulbs: new Dots(), halos: new Dots(), wires: [], pools: [], gifts: new Decals(), bows: new Kit(), poles: new Kit({ ao: true, soft: true }), rock: new THREE.BufferGeometry(), kicker: new Kit({ ao: true, soft: true }), candy: new Kit({ ao: true, soft: true }), mtnTrees: [] };
+  const k: ArtBuild = { trees: new THREE.BufferGeometry(), bulbs: new Dots(), halos: new Dots(), wires: [], pools: [], beams: [], gifts: new Decals(), bows: new Kit(), poles: new Kit({ ao: true, soft: true }), rock: new THREE.BufferGeometry(), kicker: new Kit({ ao: true, soft: true }), candy: new Kit({ ao: true, soft: true }), mtnTrees: [] };
   const r = rng(0x7ee5);
   const [pz, m, b, c, lk, pu, f] = track.sections.map((x) => x.from);
 
@@ -895,6 +945,7 @@ function build(low: boolean): ArtBuild {
     const side = Math.floor(s / 36) % 2 ? 1 : -1;
     const x = p.x + p.lx * side * (p.half + 0.6), z = p.z + p.lz * side * (p.half + 0.6);
     k.pools.push({ x, y: p.y, z, r: 4.2, color: '#ffd9a0' });
+    k.beams.push({ x, y: p.y + 4.1, z, h: 4.1, r: 3.4 });
     k.halos.add(p.x + p.lx * side * (p.half + 0.6), p.y + 4.2, p.z + p.lz * side * (p.half + 0.6), '#ffe0a0', 2.4);
   }
   void b; void c; void lk; void pu; void f; void m;
@@ -968,16 +1019,49 @@ export function RushArt() {
     if (pools.instanceColor) pools.instanceColor.needsUpdate = true;
     pools.computeBoundingSphere();
     pools.renderOrder = 2;
+    // decision 074 (owner: "the lighting (See image 2)"): Stage 01's soft light cones, warm and candy-coloured, under
+    // every lamp post; additive, view-softened edges, one merged mesh; they show most at night and in the mist
+    const beamGeo = mergeGeometries(k.beams.map((b) => {
+      const g = new THREE.ConeGeometry(b.r, b.h, 14, 1, true);
+      g.translate(0, -b.h / 2, 0); // apex at the lamp
+      g.translate(b.x, b.y, b.z);
+      g.deleteAttribute('normal'); // rebuilt below (cones only, no shading needed beyond the view angle)
+      return g;
+    })) ?? new THREE.BufferGeometry();
+    beamGeo.computeVertexNormals();
+    const beams = new THREE.Mesh(beamGeo, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
+      uniforms: { uColor: { value: new THREE.Color('#ffd7a3') }, uStrength: { value: 0.06 } },
+      vertexShader: /* glsl */ `
+        varying float vAlong; varying vec3 vN; varying vec3 vView;
+        void main() {
+          vAlong = 1.0 - uv.y;                                     // 0 at the lamp, 1 on the road
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vN = normalize(mat3(modelMatrix) * normal);
+          vView = normalize(cameraPosition - wp.xyz);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uColor; uniform float uStrength; varying float vAlong; varying vec3 vN; varying vec3 vView;
+        void main() {
+          float edge = pow(abs(dot(normalize(vN), normalize(vView))), 2.0);
+          float fall = (1.0 - 0.55 * vAlong) * smoothstep(0.0, 0.1, vAlong) * (1.0 - smoothstep(0.85, 1.0, vAlong));
+          gl_FragColor = vec4(uColor * edge * fall * uStrength, 1.0);
+          #include <colorspace_fragment>
+        }`,
+    }));
+    beams.name = 'RUSH_LAMP_BEAMS';
+    beams.renderOrder = 6;
     // your own kart's headlights at night: a soft warm pool on the road ahead
     const head = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, toneMapped: false, color: '#fff1c8' }));
     head.name = 'RUSH_HEADLIGHTS';
     head.renderOrder = 2;
-    return { trees, rock, kicker, candy, poles, bows, gifts, bulbs, halos, wires, pools, head, textures: [treeTex, rockTex, giftTex, poolTex] };
+    return { trees, rock, kicker, candy, poles, bows, gifts, bulbs, halos, wires, pools, beams, head, textures: [treeTex, rockTex, giftTex, poolTex] };
   }, [k]);
   useEffect(() => () => {
     disposeChunked(o.candy);
-    for (const m of [o.trees, o.rock, o.kicker, o.poles, o.bows, o.gifts, o.bulbs, o.halos, o.wires, o.pools, o.head]) (m.material as THREE.Material).dispose();
-    for (const m of [o.kicker, o.poles, o.bows, o.wires, o.pools, o.head]) m.geometry.dispose();
+    for (const m of [o.trees, o.rock, o.kicker, o.poles, o.bows, o.gifts, o.bulbs, o.halos, o.wires, o.pools, o.beams, o.head]) (m.material as THREE.Material).dispose();
+    for (const m of [o.kicker, o.poles, o.bows, o.wires, o.pools, o.beams, o.head]) m.geometry.dispose();
     for (const t of o.textures) t.dispose();
     built = null; // the merged geometries were freed with the meshes above; a later mount builds them again
     o.trees.geometry.dispose(); o.rock.geometry.dispose(); o.gifts.geometry.dispose(); o.bulbs.geometry.dispose(); o.halos.geometry.dispose();
@@ -993,7 +1077,8 @@ export function RushArt() {
     bm.uniforms.uScale.value = scale; hm.uniforms.uScale.value = scale;
     bm.uniforms.uMax.value = POINT_MAX[tier].bulb * dpr; hm.uniforms.uMax.value = POINT_MAX[tier].halo * dpr;
     hm.uniforms.uAlpha.value = 0.28 + 0.5 * n; // the glows carry the night
-    (o.pools.material as THREE.MeshBasicMaterial).opacity = 0.16 + 0.5 * n;
+    (o.pools.material as THREE.MeshBasicMaterial).opacity = 0.22 + 0.5 * n;
+    (o.beams.material as THREE.ShaderMaterial).uniforms.uStrength.value = 0.018 + 0.05 * n;
     // the headlight pool, ahead of your kart, at night only
     const hmat = o.head.material as THREE.MeshBasicMaterial;
     hmat.opacity = localKart.active && localKart.fallT < 0 && localKart.flipT < 0 ? 0.55 * n : 0;
@@ -1017,6 +1102,7 @@ export function RushArt() {
       <primitive object={o.gifts} />
       <primitive object={o.wires} />
       <primitive object={o.pools} />
+      <primitive object={o.beams} />
       <primitive object={o.head} />
       <primitive object={o.bulbs} />
       <primitive object={o.halos} />

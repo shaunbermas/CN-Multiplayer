@@ -10,7 +10,7 @@
 //                        canes, a spinning gear, two falling gift boxes (a shadow warns where they land)
 // None of them blocks the whole road at any time: each leaves a clear line beside it.
 import { RUSH } from './config.ts';
-import { sampleAt, type Track } from './track.ts';
+import { TRACK_WIDEN, sampleAt, type Track } from './track.ts';
 
 export type ObstacleKind = 'peppermint' | 'cart' | 'elf' | 'snowman' | 'soldier' | 'cane' | 'gear' | 'gift';
 /** What a hit does to a kart: a sideways bump (short slow-down) or a steering wobble. */
@@ -35,6 +35,8 @@ export function buildObstacles(track: Track): Obstacle[] {
   const list: Obstacle[] = [];
   const add = (id: string, kind: ObstacleKind, s: number, lat: number, period: number, offset: number, size: number) => {
     const p = sampleAt(track, s);
+    lat *= TRACK_WIDEN; // decision 074: the course is 50% wider
+    if (kind === 'cart') size *= TRACK_WIDEN;
     list.push({
       id, kind, effect: kind === 'snowman' ? 'wobble' : 'bump', s, lat, x: p.x + p.lx * lat, z: p.z + p.lz * lat, y: p.y,
       tx: p.tx, tz: p.tz, lx: p.lx, lz: p.lz, yaw: p.yaw, period, offset, size,

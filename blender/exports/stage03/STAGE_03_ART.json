@@ -38,64 +38,145 @@
       "texture": "blender/exports/stage03/T03_Asphalt.webp",
       "source": "art/stage03/source/T03_Asphalt.png",
       "px": [
-        512,
-        512
+        1024,
+        1024
       ],
-      "runtime_bytes": 12990
+      "runtime_bytes": 40026
+    },
+    "T03_Asphalt_N": {
+      "texture": "blender/exports/stage03/T03_Asphalt_N.webp",
+      "source": "art/stage03/source/T03_Asphalt_N.png",
+      "px": [
+        1024,
+        1024
+      ],
+      "runtime_bytes": 30680
     },
     "T03_Cobble": {
       "texture": "blender/exports/stage03/T03_Cobble.webp",
       "source": "art/stage03/source/T03_Cobble.png",
       "px": [
-        512,
-        512
+        1024,
+        1024
       ],
-      "runtime_bytes": 14844
+      "runtime_bytes": 50034
+    },
+    "T03_Cobble_N": {
+      "texture": "blender/exports/stage03/T03_Cobble_N.webp",
+      "source": "art/stage03/source/T03_Cobble_N.png",
+      "px": [
+        1024,
+        1024
+      ],
+      "runtime_bytes": 31446
     },
     "T03_Planks": {
       "texture": "blender/exports/stage03/T03_Planks.webp",
       "source": "art/stage03/source/T03_Planks.png",
       "px": [
-        512,
-        512
+        1024,
+        1024
       ],
-      "runtime_bytes": 4006
+      "runtime_bytes": 19386
+    },
+    "T03_Planks_N": {
+      "texture": "blender/exports/stage03/T03_Planks_N.webp",
+      "source": "art/stage03/source/T03_Planks_N.png",
+      "px": [
+        1024,
+        1024
+      ],
+      "runtime_bytes": 7954
     },
     "T03_SnowRoad": {
       "texture": "blender/exports/stage03/T03_SnowRoad.webp",
       "source": "art/stage03/source/T03_SnowRoad.png",
       "px": [
-        512,
-        512
+        1024,
+        1024
       ],
-      "runtime_bytes": 7928
+      "runtime_bytes": 44804
+    },
+    "T03_SnowRoad_N": {
+      "texture": "blender/exports/stage03/T03_SnowRoad_N.webp",
+      "source": "art/stage03/source/T03_SnowRoad_N.png",
+      "px": [
+        1024,
+        1024
+      ],
+      "runtime_bytes": 13684
     },
     "T03_Snow": {
       "texture": "blender/exports/stage03/T03_Snow.webp",
       "source": "art/stage03/source/T03_Snow.png",
       "px": [
-        512,
-        512
+        1024,
+        1024
       ],
-      "runtime_bytes": 26132
+      "runtime_bytes": 38910
+    },
+    "T03_Snow_N": {
+      "texture": "blender/exports/stage03/T03_Snow_N.webp",
+      "source": "art/stage03/source/T03_Snow_N.png",
+      "px": [
+        1024,
+        1024
+      ],
+      "runtime_bytes": 12142
     },
     "T03_Ice": {
       "texture": "blender/exports/stage03/T03_Ice.webp",
       "source": "art/stage03/source/T03_Ice.png",
       "px": [
-        512,
-        512
+        1024,
+        1024
       ],
-      "runtime_bytes": 36690
+      "runtime_bytes": 86766
+    },
+    "T03_Ice_N": {
+      "texture": "blender/exports/stage03/T03_Ice_N.webp",
+      "source": "art/stage03/source/T03_Ice_N.png",
+      "px": [
+        1024,
+        1024
+      ],
+      "runtime_bytes": 30420
     },
     "T03_Metal": {
       "texture": "blender/exports/stage03/T03_Metal.webp",
       "source": "art/stage03/source/T03_Metal.png",
       "px": [
+        1024,
+        1024
+      ],
+      "runtime_bytes": 78614
+    },
+    "T03_Metal_N": {
+      "texture": "blender/exports/stage03/T03_Metal_N.webp",
+      "source": "art/stage03/source/T03_Metal_N.png",
+      "px": [
+        1024,
+        1024
+      ],
+      "runtime_bytes": 61340
+    },
+    "T03_Glaze": {
+      "texture": "blender/exports/stage03/T03_Glaze.webp",
+      "source": "art/stage03/source/T03_Glaze.png",
+      "px": [
         512,
         512
       ],
-      "runtime_bytes": 42372
+      "runtime_bytes": 9364
+    },
+    "T03_Frost": {
+      "texture": "blender/exports/stage03/T03_Frost.webp",
+      "source": "art/stage03/source/T03_Frost.png",
+      "px": [
+        512,
+        512
+      ],
+      "runtime_bytes": 36198
     }
   },
   "sprites": {
