@@ -40,11 +40,11 @@ export const rushAssets = {
   watcher: 'ready' as const,
   /** Texture or backdrop load failures (from RushArt). */
   get problems(): string[] { return rushArtStatus.problems; },
-  /** Decision 076: the painted snowy-mountain layers drawn (Stage 01's treatment). */
+  /** Decision 077: the painted snowy-mountain layers drawn (Stage 01's treatment). */
   get matte() { return rushArtStatus.matte; },
   /** decision 074: mist sheets and blizzard flakes the current tier turned on. */
   get atmosphere() { return { ...rushAtmosphereStatus }; },
-  /** Decision 076: the 3D midground (pines, Stage 01 tree cutouts, drifts, giant candy). */
+  /** Decision 077: the 3D midground (pines, Stage 01 tree cutouts, drifts, giant candy). */
   get midground() { return { ...rushMidground }; },
   length: Math.round(track.length),
   checkpoints: track.checkpoints.length,

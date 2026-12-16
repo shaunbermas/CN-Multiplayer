@@ -4,7 +4,7 @@
 //    at least a png of it. Use the gift boxes same as in stage 2. Add those christmas lights as well" ... "add a part of
 //    the map where it became night so its more engaging".
 // Everything here follows what Stages 01 and 02 already do:
-//   - decision 076: Stage 01's layered matte treatment, in snow (RushMatte below, tools/stage03/snow_matte.py); the
+//   - decision 077: Stage 01's layered matte treatment, in snow (RushMatte below, tools/stage03/snow_matte.py); the
 //     real 3D midground is RushMidground.tsx.
 //   - tree images on three crossed planes (Stage 01 MidgroundTrees), alpha-clipped, one draw call for every tree.
 //   - Christmas lights as soft point sprites with glows (Stage 02 string lights) and warm light pools on the road.
@@ -70,7 +70,7 @@ export const rushNight = { n: 0, target: 0 };
 // decision 074 (owner, 16 Dec 2026: "add a mist effect ... like stage 1 ... polished, clean, there's depth"): a soft
 // snowy blue-hour haze instead of a clear blue sky. Exponential fog like Stage 01's, tinted candy lavender (never grey
 // or grimy); the far backdrop dissolves into it, so the course reads in layers: road, roadside, midground, mountains.
-// Decision 076: day and night both read like Stage 01's misty night: a soft snowy haze that swallows the far
+// Decision 077: day and night both read like Stage 01's misty night: a soft snowy haze that swallows the far
 // mountains, a clear skylight overhead, the aurora and the snow. Day is a pale frosted blue, night a deep teal blue.
 const DAY = { top: '#3d5f92', mid: '#88a6cc', low: '#c9d8e8', fog: '#b4c6da' };
 const NIGHT = { top: '#081a33', mid: '#173556', low: '#35566f', fog: '#2c4860' };
@@ -115,7 +115,7 @@ export function RushSky() {
           float wave = sin(a * 3.0 + uTime * 0.07) * 0.5 + sin(a * 7.0 - uTime * 0.11) * 0.3 + sin(a * 13.0 + uTime * 0.05) * 0.2;
           float curtain = band * smoothstep(0.1, 0.9, wave * 0.5 + 0.5) * (0.6 + 0.4 * sin(a * 40.0 + h * 30.0 + uTime * 0.3));
           vec3 aur = mix(vec3(0.15, 0.95, 0.55), vec3(1.0, 0.45, 0.85), 0.5 + 0.5 * sin(a * 2.0 + uTime * 0.05));
-          // decision 076: the aurora shows by day too (fainter), stars only fade in at night
+          // decision 077: the aurora shows by day too (fainter), stars only fade in at night
           col += (st * 1.2) * uNight + aur * curtain * mix(0.16, 0.34, uNight);
           // the skylight: a moon by night, a soft sun glow behind the haze by day, both up in the clear sky
           vec3 md = normalize(vec3(-0.5, 0.42, 0.62));
@@ -182,7 +182,7 @@ export function RushSky() {
 }
 
 // ------------------------------------------------------------------------------------------------ matte layers
-// Decision 076 (owner, 16 Dec 2026: "make the same matte painting background same as stage 1 with the same fog effect
+// Decision 077 (owner, 16 Dec 2026: "make the same matte painting background same as stage 1 with the same fog effect
 // ... Stage 3 should be snowy mountains. Let's remove unecessary png flatten images"): Stage 01's treatment. Four
 // painted snowy panoramas (tools/stage03/snow_matte.py: cloud decks, high peaks, nearer ridges with pine woods, snowy
 // woods at the valley edge) on cylinders at growing distances round the course, so they slide against each other as

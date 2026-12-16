@@ -109,17 +109,18 @@ try {
     await page.close();
   }
 
-  // ---- One-stage match: plain results, no ceremony.
+  // ---- One-stage match: it ends on the ranking ceremony too (decision 050). The results stay up 60 s (the test
+  // maximum): with 20 s, GitHub's slow runner sometimes reached the check after the room had left the results.
   {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-    await page.goto(`http://127.0.0.1:${PORT}/?name=Solo&autojoin=1&quality=low&room=ceremony-one&testSeed=22&testRound=6&testBriefing=1&testStages=1&testResults=20`);
+    await page.goto(`http://127.0.0.1:${PORT}/?name=Solo&autojoin=1&quality=low&room=ceremony-one&testSeed=22&testRound=6&testBriefing=1&testStages=1&testResults=60`);
     await page.waitForSelector('[data-testid=start]', { timeout: 60_000 });
     await addBots(page, 1);
     await page.click('[data-testid=start]');
     await page.waitForSelector('[data-testid=final]', { timeout: 60_000 });
     await sleep(500);
     await page.waitForSelector('[data-testid=podium]', { timeout: 10_000 });
-    const one = await page.evaluate(() => ({ ceremony: !!document.querySelector('[data-testid=ceremony]'), podium: !!document.querySelector('[data-testid=podium]'), eyebrow: document.querySelector('.cer-head .eyebrow')?.textContent ?? '' }));
+    const one = await page.evaluate(() => ({ ceremony: !!document.querySelector('[data-testid=ceremony]'), podium: !!document.querySelector('[data-testid=podium]'), eyebrow: document.querySelector('.cer-head .eyebrow')?.textContent ?? '', phase: window.__cn?.round().phase }));
     report.oneStage = one;
     check(one.ceremony && one.podium, 'a one-stage match ends on the ranking ceremony too');
     check(/1 stage/.test(one.eyebrow), `one-stage eyebrow: ${one.eyebrow}`);

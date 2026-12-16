@@ -41,7 +41,8 @@
     "test:netsize": "tsx tests/load/snapshot-size.mjs",
     "shots:hud": "tsx tests/e2e/hud-shots.mjs",
     "test:rush": "tsx tests/integration/rush.mjs",
-    "test:e2e:rush": "tsx tests/e2e/rush-browser.mjs"
+    "test:e2e:rush": "tsx tests/e2e/rush-browser.mjs",
+    "test:e2e:retry": "tsx tests/e2e/retry-stage.mjs"
   },
   "devDependencies": {
     "@types/node": "22.20.5",

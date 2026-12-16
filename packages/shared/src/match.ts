@@ -113,6 +113,8 @@ export class Match {
   champ: TeamChampionship | null = null;
   /** The team result of the most recently recorded stage. */
   lastTeamStage: TeamStageResult | null = null;
+  /** How the board looked before the last recorded stage, so a retry of that stage can take its points back. */
+  private beforeLast: { stageNo: number; entries: Entry[]; team: TeamStageResult | null; lastTeamStage: TeamStageResult | null } | null = null;
 
   constructor(order: string[] = matchOrder()) { this.order = order.length ? order : matchOrder(); }
 
@@ -169,6 +171,10 @@ export class Match {
     for (const p of players) this.ensure(p);
     const scores = scoreStage(placings);
     const stageNo = this.index;
+    this.beforeLast = {
+      stageNo, entries: [...this.entries.values()].map((e) => ({ ...e, perStage: [...e.perStage] })),
+      team: this.champ?.stages[stageNo] ?? null, lastTeamStage: this.lastTeamStage,
+    };
     for (const s of scores) {
       const e = this.entries.get(s.id);
       if (!e) continue;
@@ -182,6 +188,22 @@ export class Match {
     this.stageScores[stageNo] = scores;
     if (this.champ && roster) this.lastTeamStage = this.champ.record(stageNo, this.stageId, scores, placings, roster);
     return scores;
+  }
+
+  /**
+   * Retry the stage just played (owner, 16 Dec 2026): take back the points the last recorded stage gave, so its
+   * replay replaces its result instead of adding to it. Only the current stage, and only once per recording.
+   * Returns false when there is nothing to take back.
+   */
+  undoLastStage(): boolean {
+    const b = this.beforeLast;
+    if (!b || b.stageNo !== this.index) return false;
+    this.entries = new Map(b.entries.map((e) => [e.id, { ...e, perStage: [...e.perStage] }]));
+    this.stageScores.length = b.stageNo;
+    if (this.champ) this.champ.stages[b.stageNo] = b.team;
+    this.lastTeamStage = b.lastTeamStage;
+    this.beforeLast = null;
+    return true;
   }
 
   /** Move to the next stage; returns false when the match is over. */

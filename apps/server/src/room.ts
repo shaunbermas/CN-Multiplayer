@@ -581,8 +581,17 @@ export class TrialRoom extends DurableObject<Env> {
       if (ws) send(ws, { t: 'error', code: 'not_host', message: 'Only the host can restart the stage' });
       return;
     }
-    if (!this.match || !['briefing', 'countdown', 'active'].includes(this.engine.phase)) { this.restartMatch(by); return; }
-    console.log(JSON.stringify({ ev: 'restart_stage', room: this.roomCode, round: this.roundId, phase: this.engine.phase, match: this.matchState() }));
+    // Retry stage (owner, 16 Dec 2026): from the ranking after a stage, or after the last one, the host replays the
+    // stage just played instead of going back to the main menu. Its points are taken back first, so the replay's
+    // result replaces them; points from earlier stages are kept.
+    const retry = !!this.match && this.matchRunning && this.engine.phase === 'results' && this.match.undoLastStage();
+    if (!retry && (!this.match || !['briefing', 'countdown', 'active'].includes(this.engine.phase))) { this.restartMatch(by); return; }
+    if (retry) {
+      this.between = false;
+      // Everyone's points drop back to before this stage straight away (the HUD's points chip, the next ranking).
+      this.broadcast({ t: 'standings', match: this.matchState(), standings: this.match!.standings(), ...this.teamBoard() });
+    }
+    console.log(JSON.stringify({ ev: retry ? 'retry_stage' : 'restart_stage', room: this.roomCode, round: this.roundId, phase: this.engine.phase, match: this.matchState() }));
     for (const p of this.players.values()) this.respawn(p);
     this.startStage();
   }

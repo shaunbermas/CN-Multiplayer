@@ -488,7 +488,7 @@ function PowerUps({ room }: { room: TrialRoom }) {
       // Gingerbread Decoy: a brief, see-through gingerbread double of a kart (owner brief: translucent duplicate)
       decoys: mk(decoy.geometry(), Object.assign(kitLit(), { transparent: true, opacity: 0.62, depthWrite: false }), 32, 'RUSH_DECOYS'),
       // Snowglobe Float: a faint glowing globe round the kart and a soft glow on the road under it
-      // decision 076: a snow-globe shell with a glass rim, a soap-film sheen and snow swirling inside
+      // decision 077: a snow-globe shell with a glass rim, a soap-film sheen and snow swirling inside
       globes: mk(new THREE.SphereGeometry(1.9, 28, 18), energyShell({ color: '#a5d8ff', rim: '#dff1ff', kind: 'globe' }), 32, 'RUSH_FLOAT_GLOBES'),
       glows: mk(new THREE.CircleGeometry(1.6, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#74c0fc', transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }), 32, 'RUSH_FLOAT_GLOWS'),
       // Frost Trail (owner 16 Dec 2026: "make it look like an actual ice instead of just a circle shape with color"):
@@ -496,11 +496,11 @@ function PowerUps({ room }: { room: TrialRoom }) {
       // turned its own way, with a little cluster of standing ice shards in it
       frost: mk(new THREE.PlaneGeometry(RUSH.items.frost.patchR * 2.3, RUSH.items.frost.patchR * 2.3).rotateX(-Math.PI / 2), litMaterial({ map: rushTexture(frostUrl, 'frost trail', false), color: '#ffffff', roughness: 0.06, metalness: 0.1, envMap: candyEnv(), envMapIntensity: 1, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, emissive: '#2a6f9e', emissiveIntensity: 0.25 }), 320, 'RUSH_FROST'),
       shards: mk(iceShards(RUSH.items.frost.patchR), litMaterial({ color: '#d8f3ff', roughness: 0.05, metalness: 0.1, envMap: candyEnv(), envMapIntensity: 1.1, transparent: true, opacity: 0.88, emissive: '#3a8cc4', emissiveIntensity: 0.3, flatShading: true }), 320, 'RUSH_FROST_SHARDS'),
-      // decision 076: a real bubble: clear in the middle, a bright rim, rainbow film and faint rippling cells
+      // decision 077: a real bubble: clear in the middle, a bright rim, rainbow film and faint rippling cells
       shields: mk(new THREE.SphereGeometry(1.7, 28, 18), energyShell({ color: '#63e6be', rim: '#c3fae8', kind: 'shield' }), 32, 'RUSH_SHIELDS'),
-      // decision 076: the Pulse is a wall of golden air that rushes out and fades (two a beat apart)
+      // decision 077: the Pulse is a wall of golden air that rushes out and fades (two a beat apart)
       rings: mk(shockGeometry(), shockwave('#ffd43b'), 8, 'RUSH_PULSE_RINGS'),
-      // decision 076: boost and Turbo flames from both exhausts (the particles in RushFx.tsx ride on top of these)
+      // decision 077: boost and Turbo flames from both exhausts (the particles in RushFx.tsx ride on top of these)
       flames: mk(flameGeometry(), flameCone(), 64, 'RUSH_BOOST_FLAMES'),
     };
   }, []);

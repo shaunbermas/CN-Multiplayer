@@ -1,4 +1,4 @@
-// Stage 03 · Jingle Rush midground (decision 076; owner, 16 Dec 2026: "incorporate the same treatment you did in stage
+// Stage 03 · Jingle Rush midground (decision 077; owner, 16 Dec 2026: "incorporate the same treatment you did in stage
 // 1 wherein we have a matte painting as a background (Mountains), then there's middle ground assets where it's real 3d
 // and quite realistic. There's also some PNG trees you incorporated that are not quite visible in stage 1 which are
 // good. You can use that as well in stage 3"). Between the course and the painted snowy mountains:

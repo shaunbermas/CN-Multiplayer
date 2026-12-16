@@ -1,4 +1,4 @@
-// Decision 076 (owner, 16 Dec 2026: "overall the powerups or any effects, make it more realistic same as the ice frozen
+// Decision 077 (owner, 16 Dec 2026: "overall the powerups or any effects, make it more realistic same as the ice frozen
 // effect. I do not see any speeding booster effect when I use those"): shader materials for the power-up effects.
 // Every one works on an InstancedMesh (one draw call per effect for all 30 karts) and is additive, so it glows in the
 // fog and at night without lighting cost.

@@ -437,7 +437,7 @@ gingerbread man, swinging sock, cookie wheel, falling cupcake. All in the one ca
 - **Budgets (30 players, `test:perf`).** High 103 calls / 432k triangles, Medium 105 / 439k, Low 101 / 351k.
 
 
-## Stage 01's environment treatment in snow, realistic power-up effects (decision 076)
+## Stage 01's environment treatment in snow, realistic power-up effects (decision 077)
 
 - **Backdrop**: four painted snowy matte layers (`tools/stage03/snow_matte.py`, `STAGE_03_MATTE.json`): RS01 clouds (1000 m past the course edge), RS02 high peaks (700 m), RS03 ridges with pines (360 m), RS04 snowy woods (190 m). Each fades into the fog by distance with a cap per layer. The old MP04/MP05 panoramas are no longer painted or loaded.
 - **Midground** (`RushMidground.tsx`): instanced 3D snowy pines, Stage 01 tree cut-outs (dusted with snow), snow drifts and a few giant sweets outside the barriers. Counts per tier: Low 110/260/26/10, Medium 280/520/44/18, High 520/760/60/26 (pines/cut-outs/drifts/sweets).

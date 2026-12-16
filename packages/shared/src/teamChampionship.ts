@@ -52,6 +52,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 
 export class TeamChampionship {
   readonly order: string[];
+  /** One result per stage (a retried stage's entry is put back to what it was, see Match.undoLastStage). */
   readonly stages: (TeamStageResult | null)[];
 
   constructor(order: string[]) { this.order = order; this.stages = order.map(() => null); }

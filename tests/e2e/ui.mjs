@@ -60,7 +60,7 @@ try {
 
   // 5: invite link
   const code = 'uitest';
-  await page.goto(`${base}?room=${code}&quality=low&testSeed=12345&testRound=120&testBriefing=3&testStages=1`);
+  await page.goto(`${base}?room=${code}&quality=low&testSeed=12345&testRound=240&testBriefing=3&testStages=1`);
   await page.fill('[data-testid=nickname]', 'Host');
   await step(page, '05_invite_link', async () => { await waitFor(() => visible(page, '[data-testid=invite-notice]'), 'invite notice'); });
 
@@ -121,7 +121,7 @@ try {
 
   // 13–14: we walk into the red ourselves → frozen in ice with the Frozen banner, then we thaw and play on
   await page.bringToFront();
-  await page.locator('canvas').click();
+  await page.locator('canvas[data-engine]').click(); // the 3D view, not the ranking confetti
   await page.keyboard.down('KeyW');
   await step(page, '13_you_were_frozen', async () => { await waitFor(() => seen('frozen'), 'Frozen banner', 60_000); await shotIfShowing('frozen'); });
   await page.keyboard.up('KeyW');
@@ -131,8 +131,9 @@ try {
     if (await page.evaluate(() => !!document.querySelector('[data-testid=spectating]'))) throw new Error('spectator bar shown, but nobody is eliminated in Stage 01');
   });
 
-  // 15: results (round ends; the remaining bots never finish)
-  await step(page, '15_results', async () => { await waitFor(() => seen('results'), 'results', 150_000); await shotIfShowing('results'); });
+  // 15: results (round ends; the remaining bots never finish). The round is 240 s so GitHub's slow runner still
+  // reaches the freeze steps mid-round (with 120 s the ranking, and its confetti canvas, was already up).
+  await step(page, '15_results', async () => { await waitFor(() => seen('results'), 'results', 260_000); await shotIfShowing('results'); });
   for (const b of bots) b.leave();
 
   // 16: room full (30 players) → clean rejection shown on the menu
