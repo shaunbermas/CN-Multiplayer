@@ -396,7 +396,6 @@ function house(k: StreetBuild, u: Unit, rand: () => number): void {
 const SMALL_STAR = starGeometry(0.32, 0.05);
 const WREATH = new THREE.TorusGeometry(0.2, 0.06, 4, 12);
 const PAROL_STAR = starGeometry(0.55, 0.08);
-const PAROL_RING = new THREE.TorusGeometry(0.62, 0.035, 4, 24);
 const CYL = new THREE.CylinderGeometry(1, 1, 1, 10);
 const OCT = new THREE.CylinderGeometry(1, 1, 1, 8);
 const CONE14 = new THREE.ConeGeometry(1, 1, 14);

@@ -16,18 +16,13 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { colorwayById, CONTESTANT_COLORWAYS, RUSH } from '@cn-trials/shared';
 import type { TrialRoom } from '../../net.ts';
 import type { ContestantInstance } from '../../game/contestant.ts';
-import { groundAt, kartPoses, localKart, type KartPose } from './rushClient.ts';
+import { forgetHint, groundAt, kartPoses, localKart, type KartPose } from './rushClient.ts';
 
 const MAX = 32;
 /** Where the driver sits: the contestant's feet origin relative to the kart's ground point (m). */
 export const SEAT = { y: 0.1, z: 0.22 };
 
 type Part = 'body' | 'accent' | 'detail' | 'neutral';
-function box(w: number, h: number, d: number, x: number, y: number, z: number, rx = 0): THREE.BufferGeometry {
-  const g = new THREE.BoxGeometry(w, h, d);
-  if (rx) g.rotateX(rx);
-  return g.translate(x, y, z);
-}
 function shade(g: THREE.BufferGeometry, hex: string): THREE.BufferGeometry {
   const c = new THREE.Color(hex);
   const n = g.attributes.position.count;
@@ -373,7 +368,7 @@ export function driveKartContestant(args: {
   return camera.position.distanceTo(g.position);
 }
 
-export function forgetKart(id: string): void { live.delete(id); kartPoses.delete(id); iceState.delete(id); }
+export function forgetKart(id: string): void { live.delete(id); forgetHint(id); iceState.delete(id); }
 
 /** Thin ice: whether this kart is frozen in its block of ice now, and seconds until it thaws (Scene.tsx draws the
  *  Stage 01 ice block round the kart from this). */

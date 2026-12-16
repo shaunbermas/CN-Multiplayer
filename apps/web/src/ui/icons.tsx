@@ -34,8 +34,6 @@ export const IconFlag = (p: { size?: number }) => (
 );
 export const IconCheck = (p: { size?: number }) => <Svg {...p}><path d="M3.5 12.5l5.5 5.5L20.5 6" /></Svg>;
 export const IconX = (p: { size?: number }) => <Svg {...p}><path d="M5 5l14 14" /><path d="M19 5L5 19" /></Svg>;
-/** Three diagonal claw marks (Stage 03 · The Hunt card). */
-export const IconClaws = (p: { size?: number }) => <Svg {...p}><path d="M8 3L4 21" /><path d="M13 2l-4 20" /><path d="M18 3l-4 18" /><path d="M2.5 13.5l17-3" /></Svg>;
 /** A parol (Filipino Christmas star lantern) with two tassels (Stage 02 · Agawan Base card). */
 export const IconParol = (p: { size?: number }) => <Svg {...p}><path d="M12 2.5l2.6 5.6 6 .7-4.5 4.1 1.3 6-5.4-3.1-5.4 3.1 1.3-6-4.5-4.1 6-.7z" /><path d="M10 16.5l-1 5" /><path d="M14 16.5l1 5" /></Svg>;
 /** A kart seen from the side, with a little flag (Stage 03 · Christmas Rush, menu card). */

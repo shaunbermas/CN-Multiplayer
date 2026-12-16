@@ -317,6 +317,10 @@ function Environment({ room, quality }: { room: TrialRoom; quality: Quality }) {
       // Owner feedback (more horror): the warm lamp strips were the brightest thing at the Watcher's end and
       // bloomed into a white bar; tone them down so the doll and its red eye dominate.
       if (m && m.name === 'MAT_Light_Warm' && !m.userData.stage15dim) { m.emissiveIntensity *= 0.35; m.userData.stage15dim = true; }
+      // Final pass (16 Dec 2026): the glTF loader leaves texture filtering at 1x, so the yard's concrete, lines and
+      // puddles smeared into a blur a few metres ahead. 4x anisotropic filtering (as Stages 02 and 03 use) keeps
+      // them sharp to the far end of the course; set before the first upload, so no texture is sent twice.
+      if (m) for (const t of [m.map, m.normalMap, m.roughnessMap, m.metalnessMap, m.aoMap, m.emissiveMap]) if (t && t.anisotropy < 4) t.anisotropy = 4;
     });
     for (const n of Object.values(LAMP)) if (!mats.has(n)) stage01Assets.problems.push(`environment: material ${n} missing`);
     stage01Assets.foliageTrianglesRemoved = stripConeTrees(gltf.scene);

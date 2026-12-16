@@ -8,7 +8,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { RUSH, projectOnTrack, rng, sampleAt, type Prop } from '@cn-trials/shared';
+import { projectOnTrack, rng, sampleAt, type Prop } from '@cn-trials/shared';
 import type { TrialRoom } from '../../net.ts';
 import { rushTrack as track } from './rushClient.ts';
 import { RushDressing, giantGift } from './RushDressing.tsx';
@@ -36,8 +36,6 @@ export const rushAssets = {
   drawCalls: 0,
 };
 
-/** Road colour per section (blockout palette: each section reads at a glance). */
-const ROAD: string[] = ['#c9b8a3', '#b07a4e', '#f3eeee', '#8d97a3', '#e9f1f7', '#e6ecf1', '#9b7a5f'];
 const KERB_A = '#d8283b', KERB_B = '#fbf7f2';
 
 function disposeAll(...objs: (THREE.Mesh | THREE.InstancedMesh)[]) {
@@ -353,6 +351,3 @@ export function RushScene({ room }: { room: TrialRoom }) {
 }
 
 export function preloadRush() { /* greybox: nothing to download */ }
-
-/** For tests: the course length and section boundaries the scene was built from. */
-export const rushLayout = { length: track.length, sections: track.sections.map((s) => ({ name: s.name, from: Math.round(s.from), to: Math.round(s.to) })), id: RUSH.id };
