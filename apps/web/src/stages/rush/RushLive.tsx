@@ -9,8 +9,9 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { energyShell, flameCone, flameGeometry, shockGeometry, shockwave, speedLines } from './rushFxMaterials.ts';
 import { RUSH, obstacleAt, rng, sampleAt, type Obstacle } from '@cn-trials/shared';
-import { CANDY, cupcake, gingerbread, reindeer } from './RushArt.tsx';
+import { CANDY, cupcake, gingerbread, lollipop, reindeer } from './RushArt.tsx';
 import type { TrialRoom } from '../../net.ts';
 import { rushSound } from './rushAudio.ts';
 import { RushFx } from './RushFx.tsx';
@@ -41,7 +42,7 @@ function iceShards(r: number): THREE.BufferGeometry {
   return out;
 }
 
-export const rushLive = { boxes: 0, santa: 'idle', santaVisible: false, warnLane: '', decoys: 0, frost: 0, shields: 0, trails: 0, globes: 0, obstacles: 0, obstaclesOut: 0 };
+export const rushLive = { boxes: 0, santa: 'idle', santaVisible: false, warnLane: '', decoys: 0, frost: 0, shields: 0, trails: 0, globes: 0, obstacles: 0, obstaclesOut: 0, flames: 0, speedLines: 0 };
 
 
 /** Which obstacles wear a different look (by id). */
@@ -215,6 +216,39 @@ function obstacleModel(o: Obstacle): { root: THREE.Group; part: THREE.Object3D; 
       lamp.userData.warn = true;
       break;
     }
+    case 'glove': {
+      // decision 077: a jack-in-the-box gift by the road that punches a big red boxing glove across the lane
+      const inward = -Math.sign(o.lat) || 1, dx = -inward; // lat to the left is the model's -X
+      k.add('box', '#2f9e44', 0, 0.8, 0, 1.7, 1.6, 1.7); k.add('box', '#e8364a', 0, 0.8, 0, 0.32, 1.62, 1.72); k.add('box', '#e8364a', 0, 0.8, 0, 1.72, 1.62, 0.32);
+      k.add('ring', '#e8364a', -0.22, 1.72, 0, 0.32, 0.32, 0.32, 0.6); k.add('ring', '#e8364a', 0.22, 1.72, 0, 0.32, 0.32, 0.32, -0.6);
+      k.add('box', '#ffd43b', dx * 0.86, 0.95, 0, 0.06, 0.7, 0.7); // the hatch the glove comes out of
+      add(k.build('glovebox', lit), root);
+      const spring = new Kit({ soft: true });
+      for (let i = 0; i < 8; i++) spring.add('box', i % 2 ? '#c0c4ca' : '#9aa0a8', dx * (i + 0.5) / 8, 0, 0, 0.1 / 1, 0.32, 0.42, 0, 0, (i % 2 ? 0.5 : -0.5));
+      const sp = add(spring.build('spring', lit), root); sp.position.set(dx * 0.86, 0.95, 0); sp.userData.spring = true;
+      const glove = new Kit({ soft: true });
+      glove.add('ball', '#e8364a', dx * 0.35, 0, 0, 0.55, 0.5, 0.48); glove.add('ball', '#e8364a', dx * 0.2, 0.32, -0.28, 0.24, 0.22, 0.2);
+      glove.add('cyl', '#fff8f0', -dx * 0.12, 0, 0, 0.36, 0.3, 0.36, 0, 0, Math.PI / 2); glove.add('ball', '#ffffff', dx * 0.5, 0.25, 0.1, 0.12, 0.08, 0.1);
+      part = add(glove.build('glove', lit), root); part.position.set(dx * 0.9, 0.95, 0);
+      break;
+    }
+    case 'reindeer': {
+      // decision 077: a reindeer trotting back and forth across the road
+      const r = new Kit({ soft: true }); reindeer(r, 0, 0, 1.05, 0);
+      part = add(r.build('reindeer', lit), root);
+      break;
+    }
+    case 'lollipop': {
+      // decision 077: a giant swirl lollipop at the roadside that topples across the road and swings back up
+      const inner = new THREE.Group(); root.add(inner);
+      const h = o.size / 1.256;
+      lollipop(k, 0, 0, h, 0, () => ((o.s * 7.13) % 1));
+      add(k.build('lollipop', lit), inner);
+      const base = new Kit({ soft: true }); base.add('dome', '#fbfdff', 0, 0, 0, 0.9, 0.6, 0.9);
+      add(base.build('drift', lit), root);
+      part = inner;
+      break;
+    }
     case 'gift': {
       k.add('box', '#2f9e44', 0, 0.75, 0, 1.6, 1.5, 1.6); k.add('box', '#ffd43b', 0, 0.75, 0, 0.3, 1.52, 1.62); k.add('box', '#ffd43b', 0, 0.75, 0, 1.62, 1.52, 0.3);
       k.add('ring', '#ffd43b', -0.2, 1.65, 0, 0.3, 0.3, 0.3, 0.6); k.add('ring', '#ffd43b', 0.2, 1.65, 0, 0.3, 0.3, 0.3, -0.6);
@@ -246,7 +280,7 @@ function Obstacles({ room }: { room: TrialRoom }) {
   useEffect(() => () => { for (const m of models) { m.root.traverse((x) => { const me = x as THREE.Mesh; if (me.isMesh) { me.geometry.dispose(); (me.material as THREE.Material).dispose(); } }); for (const mm of m.mat) mm.dispose(); } }, [models]);
   const warnSeen = useRef(new Map<string, boolean>());
   useFrame(() => {
-    const t = rushRaceT(room);
+    const t = (window as unknown as { __cnObsT?: number }).__cnObsT ?? rushRaceT(room); // review hook: pose the obstacles
     let out = 0;
     for (const { o, root, part } of models) {
       const n = obstacleAt(o, t);
@@ -283,6 +317,28 @@ function Obstacles({ room }: { room: TrialRoom }) {
           root.children.forEach((ch) => { if (ch.userData.warn) ch.visible = n.warn && Math.floor(t * 6) % 2 === 0; });
           break;
         }
+        case 'glove': {
+          const inward = -Math.sign(o.lat) || 1, dx = -inward;
+          const reach = 1.2 + n.a * o.size; // where the glove's centre is, out from the box (m)
+          part.position.x = dx * (0.9 + Math.max(0, reach - 1.2));
+          root.children.forEach((ch) => { if (ch.userData.spring) { ch.scale.x = Math.max(0.05, reach - 1.2); ch.visible = n.a > 0.02; } });
+          part.rotation.x = n.warn ? Math.sin(t * 40) * 0.05 : 0;
+          root.rotation.z = n.warn ? Math.sin(t * 34) * 0.03 : 0;
+          break;
+        }
+        case 'reindeer': {
+          const cyc = (((t + o.offset) % o.period) + o.period) % o.period;
+          const goingLeft = Math.cos((cyc / o.period) * Math.PI * 2) >= 0; // lat rising: moving to the left (-X)
+          part.position.x = -n.a;
+          part.rotation.y = goingLeft ? -Math.PI / 2 : Math.PI / 2;
+          part.position.y = Math.abs(Math.sin(t * 9 + o.s)) * 0.12; // a trot
+          break;
+        }
+        case 'lollipop': {
+          const inward = -Math.sign(o.lat) || 1;
+          part.rotation.z = inward * n.a * Math.PI / 2 + (n.warn ? Math.sin(t * 22) * 0.06 : 0);
+          break;
+        }
         case 'gift': {
           part.visible = n.a > 0 || n.out;
           part.position.y = (1 - n.a) * 12;
@@ -292,7 +348,7 @@ function Obstacles({ room }: { room: TrialRoom }) {
       }
       // a warning sound once per cycle when your kart is close (drum for soldiers, a creak for gifts)
       const seen = warnSeen.current.get(o.id) ?? false;
-      if (n.warn && !seen && (o.kind === 'soldier' || o.kind === 'gift' || o.kind === 'elf' || o.kind === 'snowman') && Math.abs(localKart.s - o.s) < 45) rushSound.hazard(o.kind);
+      if (n.warn && !seen && (o.kind === 'soldier' || o.kind === 'gift' || o.kind === 'elf' || o.kind === 'snowman' || o.kind === 'glove' || o.kind === 'lollipop') && Math.abs(localKart.s - o.s) < 45) rushSound.hazard(o.kind);
       warnSeen.current.set(o.id, n.warn);
     }
     rushLive.obstacles = models.length;
@@ -422,7 +478,8 @@ function Santa({ room }: { room: TrialRoom }) {
     (ribbons[0]?.material as THREE.Material | undefined)?.dispose();
   }, [santa, ribbons]);
   useFrame((st) => {
-    const sa = room.round.rush?.santa;
+    const review = (window as unknown as { __cnSanta?: NonNullable<typeof room.round.rush>['santa'] }).__cnSanta; // review hook
+    const sa = review ?? room.round.rush?.santa;
     const zones = track.santaZones;
     const t = st.clock.elapsedTime;
     if (!sa || !zones.length) { santa.visible = false; for (const r of ribbons) r.visible = false; return; }
@@ -433,27 +490,40 @@ function Santa({ room }: { room: TrialRoom }) {
     const into = Math.max(0, rushRaceT(room) - sa.at);
     const arm = santa.getObjectByName('SANTA_ARM')!, deer = santa.getObjectByName('SANTA_DEER')!;
     let gallop = 4, wave = Math.sin(t * 5) * 0.5 - 2.2;
-    if (sa.st === 'idle' || sa.st === 'rest' || room.round.phase !== 'active') {
-      const h = sampleAt(track, z.s1 + 8);
-      santa.position.set(h.x + Math.sin(t * 0.6) * 3, h.y + 9 + Math.sin(t * 1.3) * 0.6, h.z + Math.cos(t * 0.6) * 3);
-      santa.rotation.set(Math.sin(t * 1.3) * 0.05, h.yaw + Math.PI + Math.sin(t * 0.6) * 0.4, Math.sin(t * 0.6) * 0.08, 'YXZ');
+    // decision 077 (owner: "It should not be floating above the players ... make it back and forth rushing through
+    // players"): Santa is always on the ground. Waiting, he is parked beside the road at the zone's end; he swoops
+    // onto his lane to warn, charges down the zone, swings round on the road, charges back up it with the race, and
+    // rests parked on the road (a blocker) before the next rush.
+    const dir = sa.dir ?? 1;
+    const back = dir === 1 ? Math.PI : 0; // facing the karts (dir 1) or racing with them (dir -1)
+    if (sa.st === 'idle' || (room.round.phase !== 'active' && !review)) {
+      const h = sampleAt(track, z.s1 + 6), side = h.half + 5;
+      santa.position.set(h.x + h.lx * side, h.y, h.z + h.lz * side);
+      santa.rotation.set(0, h.yaw + Math.PI * 0.5 + Math.sin(t * 0.5) * 0.15, 0, 'YXZ');
+      wave = Math.sin(t * 2.5) * 0.6 - 1.8; gallop = 2.5;
     } else {
-      // warning: Santa swoops down onto the lane, the sleigh rears and shakes, and he points down the lane
+      yaw = p.yaw + back;
       if (sa.st === 'warn') {
+        // the sleigh rears and shakes in place, and Santa points down the lane
         const u = Math.min(1, into / RUSH.santa.warnS);
-        y += Math.max(0, 6 * (1 - u));
         tilt = -0.3 * Math.sin(u * Math.PI) + Math.sin(t * 40) * 0.04 * u;
         wave = -1.6 + Math.sin(t * 14) * 0.15; gallop = 9;
       }
       if (sa.st === 'charge') { tilt = 0.12; wave = -1.4; gallop = 14; }
-      if (sa.st === 'return') { y += 2 + 5 * Math.min(1, into / RUSH.santa.returnS); yaw = p.yaw; tilt = -0.15; }
+      if (sa.st === 'turn') {
+        // swing round on the road: from facing one way to the other
+        const u = Math.min(1, into / RUSH.santa.turnS);
+        yaw = p.yaw + back + Math.PI * (u * u * (3 - 2 * u));
+        tilt = -0.08; gallop = 7;
+      }
+      if (sa.st === 'rest') { yaw = p.yaw + back + Math.PI; wave = Math.sin(t * 3) * 0.5 - 2.0; gallop = 2; }
       santa.position.set(p.x + p.lx * lane, y + (sa.st === 'charge' ? Math.abs(Math.sin(t * 16)) * 0.15 : 0), p.z + p.lz * lane);
       santa.rotation.set(tilt, yaw, sa.st === 'charge' ? Math.sin(t * 8) * 0.05 : 0, 'YXZ');
     }
     arm.rotation.set(wave, 0, 0.3);
     deer.position.y = Math.abs(Math.sin(t * gallop)) * 0.18;
     deer.rotation.x = Math.sin(t * gallop) * 0.04;
-    santa.visible = room.round.phase === 'active' || room.round.phase === 'lobby' || room.round.phase === 'countdown';
+    santa.visible = !!review || room.round.phase === 'active' || room.round.phase === 'lobby' || room.round.phase === 'countdown';
     const on = sa.st === 'warn' || sa.st === 'charge';
     const li = track.santaLanes.indexOf(lane);
     ribbons.forEach((r, i) => { r.visible = on && i === sa.z * track.santaLanes.length + li; });
@@ -487,25 +557,36 @@ function PowerUps({ room }: { room: TrialRoom }) {
       // Gingerbread Decoy: a brief, see-through gingerbread double of a kart (owner brief: translucent duplicate)
       decoys: mk(decoy.geometry(), Object.assign(kitLit(), { transparent: true, opacity: 0.62, depthWrite: false }), 32, 'RUSH_DECOYS'),
       // Snowglobe Float: a faint glowing globe round the kart and a soft glow on the road under it
-      globes: mk(new THREE.SphereGeometry(1.9, 16, 12), new THREE.MeshBasicMaterial({ color: '#a5d8ff', transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }), 32, 'RUSH_FLOAT_GLOBES'),
+      // decision 077: a snow-globe shell with a glass rim, a soap-film sheen and snow swirling inside
+      globes: mk(new THREE.SphereGeometry(1.9, 28, 18), energyShell({ color: '#a5d8ff', rim: '#dff1ff', kind: 'globe' }), 32, 'RUSH_FLOAT_GLOBES'),
       glows: mk(new THREE.CircleGeometry(1.6, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#74c0fc', transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }), 32, 'RUSH_FLOAT_GLOWS'),
       // Frost Trail (owner 16 Dec 2026: "make it look like an actual ice instead of just a circle shape with color"):
       // a frozen puddle of faceted crystals with a frosted rim and an uneven edge (T03_Frost), glossy, each patch
       // turned its own way, with a little cluster of standing ice shards in it
       frost: mk(new THREE.PlaneGeometry(RUSH.items.frost.patchR * 2.3, RUSH.items.frost.patchR * 2.3).rotateX(-Math.PI / 2), litMaterial({ map: rushTexture(frostUrl, 'frost trail', false), color: '#ffffff', roughness: 0.06, metalness: 0.1, envMap: candyEnv(), envMapIntensity: 1, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, emissive: '#2a6f9e', emissiveIntensity: 0.25 }), 320, 'RUSH_FROST'),
       shards: mk(iceShards(RUSH.items.frost.patchR), litMaterial({ color: '#d8f3ff', roughness: 0.05, metalness: 0.1, envMap: candyEnv(), envMapIntensity: 1.1, transparent: true, opacity: 0.88, emissive: '#3a8cc4', emissiveIntensity: 0.3, flatShading: true }), 320, 'RUSH_FROST_SHARDS'),
-      shields: mk(new THREE.SphereGeometry(1.7, 16, 12), new THREE.MeshBasicMaterial({ color: '#63e6be', transparent: true, opacity: 0.25, depthWrite: false }), 32, 'RUSH_SHIELDS'),
-      rings: mk(new THREE.TorusGeometry(1, 0.12, 6, 32).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd43b', transparent: true, opacity: 0.8, depthWrite: false, toneMapped: false }), 8, 'RUSH_PULSE_RINGS'),
+      // decision 077: a real bubble: clear in the middle, a bright rim, rainbow film and faint rippling cells
+      shields: mk(new THREE.SphereGeometry(1.7, 28, 18), energyShell({ color: '#63e6be', rim: '#c3fae8', kind: 'shield' }), 32, 'RUSH_SHIELDS'),
+      // decision 077: the Pulse is a wall of golden air that rushes out and fades (two a beat apart)
+      rings: mk(shockGeometry(), shockwave('#ffd43b'), 8, 'RUSH_PULSE_RINGS'),
+      // decision 077: boost and Turbo flames from both exhausts (the particles in RushFx.tsx ride on top of these)
+      flames: mk(flameGeometry(), flameCone(), 64, 'RUSH_BOOST_FLAMES'),
     };
   }, []);
   useEffect(() => () => { for (const im of Object.values(sets)) { im.geometry.dispose(); (im.material as THREE.Material).dispose(); } }, [sets]);
   const pulses = useRef<{ x: number; y: number; z: number; t: number }[]>([]);
   const feedSeen = useRef(0);
   const tmp = useMemo(() => ({ m: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(), v: new THREE.Vector3(), s: new THREE.Vector3(), c: new THREE.Color() }), []);
+  const lines = useMemo(() => speedLines(), []);
+  useEffect(() => () => { lines.geometry.dispose(); (lines.material as THREE.Material).dispose(); }, [lines]);
+  const boostLook = useRef(0);
   useFrame((st, dt) => {
     const r = room.round.rush;
     const t = st.clock.elapsedTime;
     const { m, q, e, v, s, c } = tmp;
+    // effects per kart (the room's, plus a review/test hook that can show any effect on any kart)
+    const fxMap: Record<string, string> = { ...(r?.fx ?? {}), ...((window as unknown as { __cnFx?: Record<string, string> }).__cnFx ?? {}) };
+    for (const k of ['globes', 'shields', 'flames'] as const) (sets[k].material as THREE.ShaderMaterial).uniforms.uTime.value = t;
     // gift boxes: bob and turn
     const ids = r?.boxes ?? [];
     ids.forEach((id, i) => {
@@ -535,7 +616,7 @@ function PowerUps({ room }: { room: TrialRoom }) {
     sets.frost.count = sets.shards.count = fr.length; sets.frost.instanceMatrix.needsUpdate = sets.shards.instanceMatrix.needsUpdate = true;
     // Bubble Shields round karts that have one up
     let n = 0;
-    for (const [id, fx] of Object.entries(r?.fx ?? {})) {
+    for (const [id, fx] of Object.entries(fxMap)) {
       if (!fx.includes('S')) continue;
       const pose = kartPoses.get(id);
       if (!pose || !pose.visible) continue;
@@ -545,12 +626,28 @@ function PowerUps({ room }: { room: TrialRoom }) {
     }
     sets.shields.count = n; sets.shields.instanceMatrix.needsUpdate = true;
     // Peppermint Turbo trails (and your own Space boost), Snowglobe Float glow
-    let tn = 0, gn = 0;
+    let tn = 0, gn = 0, fn = 0;
     for (const [id, pose] of kartPoses) {
       if (!pose.visible || !room.players.has(id)) continue;
-      const fx = r?.fx?.[id] ?? '';
+      const fx = fxMap[id] ?? '';
       // decision 067: boost and Turbo flames are particles now (RushFx.tsx); count the karts boosting for tests
-      if (fx.includes('T') || (id === room.id && localKart.boostFx > 0)) tn += 2;
+      const turbo = fx.includes('T'), mine = id === room.id && localKart.boostFx > 0;
+      if (turbo || mine) {
+        tn += 2;
+        // two flames out of the exhausts, licking longer at full boost; Turbo burns bigger than a Space boost
+        if (fn < 63 && !(r?.flip?.includes(id))) {
+          e.set(pose.pitch, pose.yaw, pose.roll, 'YXZ'); q.setFromEuler(e);
+          const big = turbo ? 1.25 : 1;
+          const fade = mine && !turbo ? Math.min(1, localKart.boostFx / 0.35) : 1;
+          for (const side of [-0.22, 0.22]) {
+            const len = (1.6 + Math.sin(t * 31 + side * 50 + fn) * 0.25 + Math.random() * 0.35) * big * fade;
+            const rad = 0.17 * big * (0.6 + 0.4 * fade);
+            v.set(side, 0.52, 1.36).applyQuaternion(q);
+            v.x += pose.x; v.y += pose.y; v.z += pose.z;
+            m.compose(v, q, s.set(rad, rad, len)); sets.flames.setMatrixAt(fn++, m);
+          }
+        }
+      }
       if (fx.includes('F') && gn < 32) {
         const k = 1 + Math.sin(t * 4 + gn) * 0.05;
         m.compose(v.set(pose.x, pose.y + 0.8, pose.z), q.identity(), s.set(k, k, k)); sets.globes.setMatrixAt(gn, m);
@@ -560,6 +657,16 @@ function PowerUps({ room }: { room: TrialRoom }) {
       }
     }
     sets.globes.count = sets.glows.count = gn; sets.globes.instanceMatrix.needsUpdate = sets.glows.instanceMatrix.needsUpdate = true;
+    sets.flames.count = fn; sets.flames.instanceMatrix.needsUpdate = true;
+    // your own boost: speed lines rush out from the middle of the screen
+    const myFx = fxMap[room.id] ?? '';
+    const forced = (window as unknown as { __cnBoostLook?: number }).__cnBoostLook; // review/test hook
+    const want = forced ?? (localKart.active && (localKart.boostFx > 0 || myFx.includes('T')) ? 1 : 0);
+    boostLook.current += (want - boostLook.current) * (1 - Math.exp(-dt * (want ? 10 : 4)));
+    const lu = (lines.material as THREE.ShaderMaterial).uniforms;
+    lu.uAmount.value = boostLook.current; lu.uTime.value = t; lu.uAspect.value = st.size.width / Math.max(1, st.size.height);
+    lines.visible = boostLook.current > 0.01;
+    rushLive.flames = fn; rushLive.speedLines = boostLook.current;
     rushLive.trails = tn / 2; rushLive.globes = gn;
     // Jingle Bell Pulse: a golden ring that grows to the pulse radius
     for (const ev of room.rushFeed) {
@@ -567,19 +674,21 @@ function PowerUps({ room }: { room: TrialRoom }) {
       feedSeen.current = ev.n;
       if (ev.kind === 'use' && ev.item === 'pulse') { const pose = kartPoses.get(ev.id); if (pose) pulses.current.push({ x: pose.x, y: pose.y + 0.5, z: pose.z, t: 0 }); }
     }
-    // two rings a beat apart, like a sound wave from the bell
-    pulses.current = pulses.current.filter((p) => (p.t += dt) < 0.75).slice(-4);
+    const hook = window as unknown as { __cnPulseAt?: (x: number, y: number, z: number) => void };
+    hook.__cnPulseAt ??= (x, y, z) => { pulses.current.push({ x, y, z, t: 0 }); };
+    // two rings a beat apart, like a sound wave from the bell (a frame hitch does not skip the ring)
+    pulses.current = pulses.current.filter((p) => (p.t += Math.min(dt, 0.05)) < 0.75).slice(-4);
     let rn = 0;
     for (const p of pulses.current) for (const lag of [0, 0.15]) {
       const u = (p.t - lag) / 0.6;
       if (u < 0 || u > 1) continue;
       const rr = 0.5 + (RUSH.items.pulse.radius - 0.5) * u;
-      m.compose(v.set(p.x, p.y + lag, p.z), q.identity(), s.set(rr, 1 + (1 - u) * 2, rr)); sets.rings.setMatrixAt(rn++, m);
+      m.compose(v.set(p.x, p.y - 0.4, p.z), q.identity(), s.set(rr, 0.15 + (1 - u) * 2.45, rr)); sets.rings.setMatrixAt(rn++, m);
     }
     sets.rings.count = rn; sets.rings.instanceMatrix.needsUpdate = true;
     rushLive.boxes = ids.length; rushLive.decoys = dec.length; rushLive.frost = fr.length; rushLive.shields = n;
   });
-  return <>{Object.values(sets).map((im) => <primitive key={im.name} object={im} />)}</>;
+  return <>{Object.values(sets).map((im) => <primitive key={im.name} object={im} />)}<primitive object={lines} /></>;
 }
 
 const hintG = { i: -1 };

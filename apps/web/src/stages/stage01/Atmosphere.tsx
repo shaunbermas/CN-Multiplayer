@@ -284,7 +284,7 @@ function GroundMist({ count }: { count: number }) {
 // sheets drift over the lanes and soft mist banks hang across the course, so the obstacles and The Watcher
 // only come out of the mist as you approach. Each bank thins out right in front of the camera.
 export const fieldMistFragment = /* glsl */ `
-uniform float uTime; uniform vec3 uColor; uniform float uOpacity; uniform float uVertical; varying vec2 vUv; varying vec3 vWorld;
+uniform float uTime; uniform vec3 uColor; uniform float uOpacity; uniform float uVertical; varying vec2 vUv; varying vec3 vWorld; varying vec3 vNormalW;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
@@ -295,6 +295,9 @@ void main() {
     ? smoothstep(0.2, 0.75, n) * (1.0 - smoothstep(0.3, 1.0, vUv.y)) * smoothstep(0.0, 0.06, vUv.y) * smoothstep(0.0, 0.1, vUv.x) * (1.0 - smoothstep(0.9, 1.0, vUv.x))
     : smoothstep(0.25, 0.8, n) * smoothstep(0.0, 0.05, vUv.x) * (1.0 - smoothstep(0.95, 1.0, vUv.x)) * smoothstep(0.0, 0.03, vUv.y) * (1.0 - smoothstep(0.97, 1.0, vUv.y));
   a *= smoothstep(2.0, 10.0, distance(cameraPosition, vWorld));
+  // owner (16 Dec 2026: "weird lines shown on the background"): a bank seen from the side squeezes into a bright
+  // line; fade it out as the view turns edge-on, like Stage 02's banks
+  if (uVertical > 0.5) a *= smoothstep(0.25, 0.7, abs(dot(normalize(vNormalW), normalize(cameraPosition - vWorld))));
   gl_FragColor = vec4(uColor, a * uOpacity);
   #include <colorspace_fragment>
 }`;
@@ -316,7 +319,7 @@ function FieldMist({ quality }: { quality: Quality }) {
     const make = (vertical: boolean, opacity: number) => new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide,
       uniforms: { uTime: { value: 0 }, uColor: { value: colour }, uOpacity: { value: opacity }, uVertical: { value: vertical ? 1 : 0 } },
-      vertexShader: 'varying vec2 vUv; varying vec3 vWorld; void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+      vertexShader: 'varying vec2 vUv; varying vec3 vWorld; varying vec3 vNormalW; void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; vNormalW = mat3(modelMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * w; }',
       fragmentShader: fieldMistFragment,
     });
     const n = FIELD_MIST[quality];

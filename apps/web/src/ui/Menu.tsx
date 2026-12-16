@@ -2,7 +2,7 @@
 // docs/ui/STAGE_01_UI_MOCKUP.html, which uses the same stylesheet (styles.css).
 import { useState, type ReactNode } from 'react';
 import { AGAWAN_ENABLED, AGAWAN_STAGE_ID, DEFAULT_STAGE_ID, RUSH_STAGE_ID, MATCH, MAX_PLAYERS, STARTABLE_STAGES, stageNumber } from '@cn-trials/shared';
-import { IconArrowRight, IconBook, IconKart, IconCode, IconGear, IconParol, IconUser, IconUsers } from './icons.tsx';
+import { IconArrowRight, IconBook, IconCode, IconGear, IconUser, IconUsers } from './icons.tsx';
 import { applyGraphicsSetting } from '../game/qualityStore.ts';
 import { updateSettings, useSettings, type GraphicsSetting } from './settings.ts';
 import { applyVolume, setMuted } from '../game/audio.ts';
@@ -98,9 +98,9 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
  * Agawan Base shows as "Coming soon" and cannot be picked until it is built and switched on (AGAWAN_ENABLED).
  */
 const STAGE_PICKS = [
-  { id: DEFAULT_STAGE_ID, name: 'Red Light, Green Light', sub: '', icon: null },
-  { id: AGAWAN_STAGE_ID, name: 'Agawan Base', sub: AGAWAN_ENABLED ? '' : 'Coming soon', icon: <IconParol size={44} /> },
-  { id: RUSH_STAGE_ID, name: 'Jingle Rush', sub: '', icon: <IconKart size={56} /> },
+  { id: DEFAULT_STAGE_ID, name: 'Red Light, Green Light', sub: '' },
+  { id: AGAWAN_STAGE_ID, name: 'Agawan Base', sub: AGAWAN_ENABLED ? '' : 'Coming soon' },
+  { id: RUSH_STAGE_ID, name: 'Jingle Rush', sub: '' },
 ].map((p) => ({ ...p, no: String(stageNumber(p.id)).padStart(2, '0'), enabled: STARTABLE_STAGES.includes(p.id) }));
 
 /** Where the match starts. The host's pick is used. Owner's menu design (25 Nov 2026): three stage cards. */
@@ -112,7 +112,6 @@ function StagePicker({ value }: { value: string }) {
       {STAGE_PICKS.map((p) => (
         <button key={p.id} type="button" role="radio" aria-checked={p.id === value} aria-disabled={!p.enabled} className={`stage-opt${p.enabled ? '' : ' soon'}`}
           onClick={() => { if (p.enabled) updateSettings({ startStage: p.id }); }} title={p.enabled ? undefined : 'Coming soon'} data-testid={`stage-pick-${p.no}`}>
-          {p.icon && <span className="stage-ico" aria-hidden="true">{p.icon}</span>}
           <b>Stage {p.no}</b><span className="stage-name">{p.name.split(', ').map((w, i, all) => <span key={i}>{w}{i < all.length - 1 ? ',' : ''}<br hidden={i === all.length - 1} /></span>)}</span>{p.sub && <small>{p.sub}</small>}
         </button>
       ))}

@@ -8,11 +8,15 @@
 //   Frozen Lake          four pop-up snowmen (rise out of a snowbank: a steering wobble)
 //   Toy Factory Finish   two toy soldiers marching into a lane (drum and flashing warning first), two swinging candy
 //                        canes, a spinning gear, two falling gift boxes (a shadow warns where they land)
+//   Decision 077 (owner: "a box of punching gloves, as an obstacle, a moving sideway reindeer, a falling down sideways
+//   candy lollipop, etc. There can be many obstacles"): gift boxes by the road that punch a boxing glove out across a
+//   lane, reindeer trotting back and forth across the road, and giant lollipops that topple across part of the road
+//   and stand back up, in the plaza, the market, on the bridge and in the pursuit.
 // None of them blocks the whole road at any time: each leaves a clear line beside it.
 import { RUSH } from './config.ts';
 import { TRACK_WIDEN, sampleAt, type Track } from './track.ts';
 
-export type ObstacleKind = 'peppermint' | 'cart' | 'elf' | 'snowman' | 'soldier' | 'cane' | 'gear' | 'gift';
+export type ObstacleKind = 'peppermint' | 'cart' | 'elf' | 'snowman' | 'soldier' | 'cane' | 'gear' | 'gift' | 'glove' | 'reindeer' | 'lollipop';
 /** What a hit does to a kart: a sideways bump (short slow-down) or a steering wobble. */
 export type ObstacleEffect = 'bump' | 'wobble';
 
@@ -36,7 +40,7 @@ export function buildObstacles(track: Track): Obstacle[] {
   const add = (id: string, kind: ObstacleKind, s: number, lat: number, period: number, offset: number, size: number) => {
     const p = sampleAt(track, s);
     lat *= TRACK_WIDEN; // decision 074: the course is 50% wider
-    if (kind === 'cart') size *= TRACK_WIDEN;
+    if (kind === 'cart' || kind === 'reindeer') size *= TRACK_WIDEN;
     list.push({
       id, kind, effect: kind === 'snowman' ? 'wobble' : 'bump', s, lat, x: p.x + p.lx * lat, z: p.z + p.lz * lat, y: p.y,
       tx: p.tx, tz: p.tz, lx: p.lx, lz: p.lz, yaw: p.yaw, period, offset, size,
@@ -49,6 +53,17 @@ export function buildObstacles(track: Track): Obstacle[] {
   add('MARKET_ELF_2', 'elf', m + 192, 6.6, 4, 2, 0);
   // Frozen Lake: snowmen pop out of the snowbanks between the ice patches
   [[30, 9, 0], [90, -9, 1.3], [134, 10, 2.6], [186, -6, 3.9]].forEach(([d, lat, o], i) => add(`LAKE_SNOWMAN_${i + 1}`, 'snowman', lk + d, lat, 5.2, o, 0));
+  // decision 077: more Christmas candyland obstacles (lat before the 1.5x widening; glove/lollipop reach in metres)
+  const [pz, , br, , , pu] = track.sections.map((x) => x.from);
+  add('PLAZA_GLOVE_1', 'glove', pz + 70, 10.2, 3.6, 0, 7);
+  add('PLAZA_REINDEER_1', 'reindeer', pz + 118, 0, 7, 0, 6.5);
+  add('PLAZA_LOLLIPOP_1', 'lollipop', pz + 186, -10.2, 6, 0, 7.5);
+  add('MARKET_LOLLIPOP_1', 'lollipop', m + 140, 9.6, 6, 3, 7);
+  add('MARKET_GLOVE_1', 'glove', m + 165, -9.6, 3.6, 1.8, 7);
+  add('BRIDGE_REINDEER_1', 'reindeer', br + 20, 0, 6, 1.5, 5.5);
+  add('BRIDGE_GLOVE_1', 'glove', br + 150, 9.6, 3.6, 0.9, 6.5);
+  add('PURSUIT_LOLLIPOP_1', 'lollipop', pu + 98, -10, 6, 1, 7.5);
+  add('PURSUIT_REINDEER_1', 'reindeer', pu + 182, 0, 7, 3.5, 6.5);
   // Toy Factory Finish
   add('FACTORY_SOLDIER_1', 'soldier', f + 28, 5.2, 6, 0, 0);
   add('FACTORY_CANE_1', 'cane', f + 78, 0, 3.2, 0, 6);
@@ -66,6 +81,10 @@ export const OBSTACLE_TIMES = {
   snowman: { warn: 0.8, out: 1.8 },
   soldier: { warn: 1.0, out: 2.6, march: 0.5 },
   gift: { warn: 1.0, fall: 0.25, out: 1.4 },
+  /** The glove box shakes (warn), the glove shoots out, stays out a moment, and springs back. */
+  glove: { warn: 0.7, punch: 0.14, hold: 0.55, back: 0.35 },
+  /** The lollipop wobbles (warn), topples across the road, lies there, and swings back up. */
+  lollipop: { warn: 1.0, fall: 0.4, down: 1.8, rise: 0.7 },
 } as const;
 
 const R = RUSH.kart.radius;
@@ -114,6 +133,38 @@ export function obstacleAt(o: Obstacle, t: number): ObstacleNow {
       const m = !inLane ? 0 : Math.min(1, (cyc - S.warn) / S.march, (S.warn + S.out - cyc) / S.march);
       const lat = o.lat + Math.sign(o.lat) * (1 - m) * 3.2;
       return { id: o.id, out: inLane && m > 0.5, warn: cyc < S.warn, circles: [at(lat - o.lat, 0, 1.0)], a: m };
+    }
+    case 'glove': {
+      // the box stands at the roadside (solid); the glove punches in toward the middle of the road
+      const G = T.glove, inward = -Math.sign(o.lat) || 1;
+      let ext = 0;
+      if (cyc >= G.warn && cyc < G.warn + G.punch) ext = (cyc - G.warn) / G.punch;
+      else if (cyc >= G.warn + G.punch && cyc < G.warn + G.punch + G.hold) ext = 1;
+      else if (cyc >= G.warn + G.punch + G.hold && cyc < G.warn + G.punch + G.hold + G.back) ext = 1 - (cyc - G.warn - G.punch - G.hold) / G.back;
+      const circles = [at(0, 0, 1.0)];
+      if (ext > 0.25) circles.push(at(inward * (1.2 + ext * o.size), 0, 0.85));
+      return { id: o.id, out: true, warn: cyc < G.warn, circles, a: ext };
+    }
+    case 'reindeer': {
+      // trots across the road and back (a smooth back-and-forth, slow at each roadside)
+      const ph = (cyc / o.period) * Math.PI * 2;
+      const lat = Math.sin(ph) * o.size;
+      return { id: o.id, out: true, warn: false, circles: [at(lat, 0.6, 0.8), at(lat, -0.6, 0.8)], a: lat };
+    }
+    case 'lollipop': {
+      // stands at the roadside, wobbles, topples inward across the road, lies there, then swings back up
+      const L = T.lollipop, inward = -Math.sign(o.lat) || 1;
+      let tip = 0;
+      if (cyc >= L.warn && cyc < L.warn + L.fall) { const u = (cyc - L.warn) / L.fall; tip = u * u; }
+      else if (cyc >= L.warn + L.fall && cyc < L.warn + L.fall + L.down) tip = 1;
+      else if (cyc >= L.warn + L.fall + L.down && cyc < L.warn + L.fall + L.down + L.rise) tip = 1 - (cyc - L.warn - L.fall - L.down) / L.rise;
+      const down = tip > 0.8;
+      const circles = [at(0, 0, 0.5)];
+      if (down) {
+        for (let d = 1.6; d < o.size - 1; d += 1.4) circles.push(at(inward * d, 0, 0.45));
+        circles.push(at(inward * o.size, 0, 1.2)); // the candy disc
+      }
+      return { id: o.id, out: true, warn: cyc < L.warn, circles, a: tip };
     }
     case 'gift': {
       const G = T.gift;

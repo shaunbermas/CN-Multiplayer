@@ -24,9 +24,12 @@ export const rushAtmosphereStatus = { mistSheets: 0, mistBanks: 0, mistWalls: 0,
 
 /** Per-tier settings: ground layers, metres between banks, wall layers, snowflakes. */
 export const RUSH_ATMOSPHERE: Record<Quality, { ground: number; bankEvery: number; walls: number; flakes: number }> = {
-  low: { ground: 1, bankEvery: 120, walls: 1, flakes: 900 },
-  medium: { ground: 2, bankEvery: 85, walls: 2, flakes: 2000 },
-  high: { ground: 2, bankEvery: 70, walls: 2, flakes: 3200 },
+  // decision 077 (owner: "some weird lines shown on the background"): the tall mist walls beside the course are off;
+  // their folds on the inside of bends and their joins read as light columns. The exponential fog and the matte
+  // layers' own fog already give the depth.
+  low: { ground: 1, bankEvery: 120, walls: 0, flakes: 900 },
+  medium: { ground: 2, bankEvery: 85, walls: 0, flakes: 2000 },
+  high: { ground: 2, bankEvery: 70, walls: 0, flakes: 3200 },
 };
 
 // ------------------------------------------------------------------------------------------ mist
@@ -49,7 +52,7 @@ void main() {
   // never a hard edge: fade right in front of the camera, and wherever the sheet's own alpha says so
   a *= smoothstep(3.0, 14.0, distance(cameraPosition, vWorld)) * vA;
   // a vertical sheet seen edge-on would show as a bright seam: fade it as the view slides along it
-  if (uVertical > 0.5) { vec3 v = normalize(cameraPosition - vWorld); a *= smoothstep(0.08, 0.45, abs(dot(normalize(vN), v))); }
+  if (uVertical > 0.5) { vec3 v = normalize(cameraPosition - vWorld); a *= smoothstep(0.25, 0.7, abs(dot(normalize(vN), v))); }
   gl_FragColor = vec4(uColor, a * uOpacity);
   #include <colorspace_fragment>
 }`;
@@ -132,7 +135,7 @@ export function buildMist(t: Track, q: Quality) {
   return { ground: toGeometry(ground), banks: toGeometry(banks), walls: toGeometry(walls), counts: { ground: layers.length, banks: nb, walls: wallLayers.length * 2 } };
 }
 
-const MIST_DAY = new THREE.Color('#f2eefc'), MIST_NIGHT = new THREE.Color('#8d93d8');
+const MIST_DAY = new THREE.Color('#e8f0f8'), MIST_NIGHT = new THREE.Color('#6f8fa8');
 
 export function RushMist() {
   const quality = useQuality();
@@ -152,6 +155,7 @@ export function RushMist() {
       ['RUSH_MIST_Banks', m.banks, true, 0.36, 5],
     ];
     for (const [name, geo, vertical, op, order] of parts) {
+      if (!geo.getAttribute('position')?.count) { geo.dispose(); continue; }
       const mesh = new THREE.Mesh(geo, make(vertical, op));
       mesh.name = name;
       mesh.renderOrder = order;

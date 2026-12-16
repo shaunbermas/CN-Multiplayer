@@ -148,11 +148,14 @@ export const rushSound = {
   tick(): void { noise(0, 0.03, { type: 'bandpass', freq: 3200, q: 8, gain: 0.12 }); tone(1760, 0, 0.05, { type: 'square', gain: 0.02, filter: 3000 }); },
   /** Hazard cues near your kart: a toy drum roll (soldier marching in), a falling whistle (gift dropping), a spring
    *  boing (jack-in-the-box elf) and a soft snowy poof (pop-up snowman). */
-  hazard(kind: 'soldier' | 'gift' | 'elf' | 'snowman'): void {
+  hazard(kind: 'soldier' | 'gift' | 'elf' | 'snowman' | 'glove' | 'lollipop'): void {
     if (!gate(`hz${kind}`, 500)) return;
     if (kind === 'soldier') for (let i = 0; i < 6; i++) noise(i * 0.06, 0.05, { type: 'bandpass', freq: 1800, q: 2, gain: 0.07 + i * 0.01 });
     else if (kind === 'gift') tone(1500, 0, 0.8, { type: 'sine', to: 500, gain: 0.04 });
     else if (kind === 'elf') tone(220, 0, 0.5, { type: 'triangle', to: 660, gain: 0.06, vibrato: 30, vibratoHz: 14 });
+    // decision 077: the glove box winds up (a rising rattle of a spring), the lollipop creaks as it starts to topple
+    else if (kind === 'glove') tone(180, 0, 0.6, { type: 'square', to: 520, gain: 0.03, vibrato: 25, vibratoHz: 22, filter: 1400 });
+    else if (kind === 'lollipop') tone(300, 0, 0.9, { type: 'triangle', to: 140, gain: 0.05, vibrato: 18, vibratoHz: 7 });
     else noise(0, 0.3, { type: 'lowpass', freq: 1200, to: 300, gain: 0.12, attack: 0.01 });
   },
   /** You crossed the finish: a festive run up and a chord with sleigh bells. */

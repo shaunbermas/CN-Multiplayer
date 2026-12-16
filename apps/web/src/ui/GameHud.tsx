@@ -558,8 +558,8 @@ function FinalResults({ room, onLeave }: { room: TrialRoom; onLeave: () => void 
       <div style={{ display: 'flex', gap: 8 }}>
         <button className="btn" onClick={onLeave} data-testid="exit">Main menu</button>
         {room.isHost && <button className="btn" onClick={() => room.nextStage()} data-testid="back-to-lobby">Back to lobby</button>}
-        {room.isHost && <button className="btn" onClick={() => room.restartStage()} data-testid="retry-stage" title="Play the last stage again; the points it gave are taken back">↻ Retry Stage {lastNo}</button>}
-        {room.isHost && <button className="btn go" onClick={() => room.restart()} data-testid="play-again">↻ Restart game</button>}
+        {/* Owner (16 Dec 2026): one restart button, the same "Retry Stage NN" every stage's ranking has. */}
+        {room.isHost && <button className="btn go" onClick={() => room.restartStage()} data-testid="retry-stage" title="Play the last stage again; the points it gave are taken back">↻ Retry Stage {lastNo}</button>}
       </div>
     </footer>
   );

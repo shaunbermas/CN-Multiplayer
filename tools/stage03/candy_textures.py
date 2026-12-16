@@ -6,7 +6,8 @@ Every texture is painted by code with fixed seeds (no photographs, no AI images)
 candy-bright: no grime, no dirt, no wear. Each colour map comes with a height field that becomes a tangent-space
 normal map (`*_N`), so icing, bricks, stripes and snow drifts catch the light (Medium and High; Low skips them).
 
-  T03_Asphalt   blueberry-licorice road: soft marbling, sugar crystals, a few pastel sprinkles, raised white edge
+  T03_Asphalt   blueberry-licorice road: soft marbling, sugar grain and crystals, small pastel sprinkles (decision 077: no
+                painted lines, world-tiled; the lines are geometry)
                 lines and rounded candy-red centre dashes with a gloss stripe (one tile = road width x 9 m)
   T03_Cobble    gingerbread bricks with rounded corners, baked edges, piped white icing joints and icing dots
   T03_Planks    peppermint deck: rounded red and white candy stripes with soft edges and a gloss band
@@ -83,47 +84,43 @@ def wrapdraw(fn) -> np.ndarray:
 
 # ------------------------------------------------------------------------------------------------ the textures
 def asphalt(seed: int = 4601):
+    """Decision 077 (owner: "the ground texture looks distorted or stretched ... more detailed execution similar to
+    stage 1"): a square, world-tiled surface (8 m a tile) with no painted lines (the lines are geometry now), and
+    Stage 01's layering of detail: broad tone patches, a medium mottle, a fine sugar grain and a few pastel sprinkles,
+    all clean (no dirt or wear)."""
     rng = np.random.default_rng(seed)
-    n1, n2, n3 = tile_noise(rng, S, S, 3.0), tile_noise(rng, S, S, 30.0), tile_noise(rng, S, S, 90.0)
+    n1, n2, n3, n4 = tile_noise(rng, S, S, 3.0), tile_noise(rng, S, S, 12.0), tile_noise(rng, S, S, 40.0), tile_noise(rng, S, S, 110.0)
     marble = np.clip((n3 - 0.5) * 2.2 + 0.5, 0, 1)
-    col = C("#4a5a8a")[None, None] * (1 - marble[..., None] * 0.35) + C("#5d5a96")[None, None] * (marble[..., None] * 0.35)
-    col *= (0.97 + (n2[..., None] - 0.5) * 0.08 + (n1[..., None] - 0.5) * 0.04)
-    sp = sparkles(rng, 0.0016)
-    col += sp[..., None] * np.array([0.55, 0.6, 0.7])
-    # a few pastel sprinkles (short rounded rods)
+    col = C("#4a5a8a")[None, None] * (1 - marble[..., None] * 0.3) + C("#5d5a96")[None, None] * (marble[..., None] * 0.3)
+    # broad patches (poured in batches), a medium mottle, and a fine grain of sugar crystals
+    col *= (0.95 + (n1[..., None] - 0.5) * 0.10 + (n2[..., None] - 0.5) * 0.07 + (n4[..., None] - 0.5) * 0.05)
+    grain = rng.random((S, S)).astype(np.float32)
+    grain = blur(grain, 0.6)
+    col *= (0.97 + (grain[..., None] - 0.5) * 0.25)
+    # tiny embedded crystals: light and darker specks like Stage 01's aggregate, but sugar-blue
+    specks = (rng.random((S, S)) < 0.012).astype(np.float32)
+    specks = np.clip(specks + blur(specks, 0.7) * 2, 0, 1)
+    dark = (rng.random((S, S)) < 0.008).astype(np.float32)
+    dark = np.clip(dark + blur(dark, 0.7) * 2, 0, 1)
+    col = col * (1 - specks[..., None] * 0.35) + C("#b9c6f0")[None, None] * specks[..., None] * 0.35
+    col = col * (1 - dark[..., None] * 0.25)
+    sp = sparkles(rng, 0.0012)
+    col += sp[..., None] * np.array([0.5, 0.55, 0.65])
+    # a few small pastel sprinkles (short rounded rods, true size: about 6 cm)
     pastel = ["#ff9ec7", "#9de8d0", "#ffe58a", "#c9b4ff", "#9fd8ff"]
     spr = np.zeros((S, S, 3), np.float32); sprm = np.zeros((S, S), np.float32)
     for c in pastel:
         def draw(d, c=c):
-            for _ in range(14):
+            for _ in range(22):
                 x, y = S + rng.random() * S, S + rng.random() * S
                 a = rng.random() * math.pi
-                L = 7 + rng.random() * 5
-                d.line([(x - math.cos(a) * L, y - math.sin(a) * L), (x + math.cos(a) * L, y + math.sin(a) * L)], fill=255, width=5)
+                L = 3 + rng.random() * 2.5
+                d.line([(x - math.cos(a) * L, y - math.sin(a) * L), (x + math.cos(a) * L, y + math.sin(a) * L)], fill=255, width=3)
         m = wrapdraw(draw)
         spr += m[..., None] * C(c); sprm = np.maximum(sprm, m)
-    u = np.arange(S)[None, :] / S
-    v = np.arange(S)[:, None] / S
-    # skip sprinkles on the painted lines
-    lines_zone = (np.abs(u - 0.07) < 0.03) | (np.abs(u - 0.93) < 0.03) | (np.abs(u - 0.5) < 0.03)
-    sprm = np.where(lines_zone, 0, sprm)
-    col = col * (1 - sprm[..., None]) + spr * sprm[..., None] * 1.0
-    # raised edge lines with soft shoulders
-    def band(c, w):
-        return np.clip(1 - (np.abs(u - c) - w) / 0.003, 0, 1)
-    edge = np.maximum(band(0.07, 0.011), band(0.93, 0.011)) * np.ones_like(v)
-    col = col * (1 - edge[..., None]) + C("#fbfbff")[None, None] * edge[..., None]
-    # rounded candy dashes (capsules) with a gloss stripe
-    w = 0.016 * S
-    px = (u - 0.5) * S * np.ones_like(v)
-    py = (((v * 3) % 1) - 0.275) * S / 3 * np.ones_like(u)
-    half = 0.275 * S / 3 - w
-    dd = np.sqrt(px ** 2 + np.clip(np.abs(py) - half, 0, None) ** 2) - w
-    dash = np.clip(0.5 - dd / 1.5, 0, 1)
-    gloss = np.exp(-((u - 0.494) / 0.004) ** 2) * dash
-    col = col * (1 - dash[..., None]) + C("#ff4d6d")[None, None] * dash[..., None] + gloss[..., None] * 0.45
-    height = n1 * 0.15 + sp * 0.5 + sprm * 0.9 + edge * 0.7 + dash * 0.8
-    return out(col), normal_map(blur(height, 1.0), 2.2)
+    col = col * (1 - sprm[..., None]) + spr * sprm[..., None]
+    height = n2 * 0.1 + n4 * 0.12 + grain * 0.25 + specks * 0.4 - dark * 0.2 + sp * 0.4 + sprm * 0.7
+    return out(col), normal_map(blur(height, 0.8), 2.6)
 
 
 def cobble(seed: int = 4602):
@@ -208,9 +205,8 @@ def snow_field(rng, base: str, shadow: str, drift_scale: float, aniso: float = 1
 def snow_road(seed: int = 4604):
     rng = np.random.default_rng(seed)
     col, h = snow_field(rng, "#f4f8ff", "#d6e2f7", 40.0, 2.0)
-    # two gentle sledge grooves, blue not grey
-    u = np.arange(S)[None, :] / S
-    groove = (np.exp(-((u - 0.3) / 0.05) ** 2) + np.exp(-((u - 0.7) / 0.05) ** 2)) * np.ones((S, 1))
+    # decision 077: world-tiled now (no baked sledge grooves, which stretched across the wide road)
+    groove = np.zeros((S, S), np.float32)
     col = col * (1 - groove[..., None] * 0.06) + C("#bcd2f5")[None, None] * groove[..., None] * 0.05
     return out(col), normal_map(blur(h - groove * 0.15, 1.5), 3.5)
 
@@ -267,11 +263,8 @@ def metal(seed: int = 4607):
     bevel = np.clip(np.minimum(np.minimum(fx, 1 - fx), np.minimum(fy, 1 - fy)) / 0.06, 0, 1)
     col = base * (0.86 + 0.14 * bevel[..., None]) * (1 - grid[..., None] * 0.08) * (0.985 + n[..., None] * 0.03)
     col = col + (np.exp(-((fx - 0.3) ** 2 + (fy - 0.25) ** 2) / 0.05) * 0.06)[..., None]
-    u = xx / S
-    stripe = (np.abs(u - 0.05) < 0.025) | (np.abs(u - 0.95) < 0.025)
-    cane = ((xx + yy) // 24 % 2 == 0)
-    col = np.where(stripe[..., None], np.where(cane[..., None], C("#e8344a")[None, None], C("#fff7f3")[None, None]), col)
-    height = bevel * 0.6 - grid * 0.15 + stripe * 0.3
+    # decision 077: world-tiled now, so no stripes baked at the edges
+    height = bevel * 0.6 - grid * 0.15
     return out(col), normal_map(blur(height, 1.0), 3.0)
 
 

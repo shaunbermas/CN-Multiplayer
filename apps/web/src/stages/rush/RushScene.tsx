@@ -8,14 +8,14 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { projectOnTrack, rng, sampleAt, type Prop } from '@cn-trials/shared';
 import type { TrialRoom } from '../../net.ts';
 import { rushTrack as track } from './rushClient.ts';
 import { RushDressing, giantGift } from './RushDressing.tsx';
-import { Kit, candyEnv, kitLit, litMaterial } from './rushKit.ts';
+import { Kit, candyEnv, kitLit, litMaterial, snowyPine } from './rushKit.ts';
 import { RushLive } from './RushLive.tsx';
 import { RushAtmosphere, rushAtmosphereStatus } from './RushAtmosphere.tsx';
+import { RushMidground, rushMidground } from './RushMidground.tsx';
 import { RushArt, RushMatte, RushSky, rushArtStatus, rushNormal, rushTexture } from './RushArt.tsx';
 import asphaltUrl from '../../../../../blender/exports/stage03/T03_Asphalt.webp?url';
 import cobbleUrl from '../../../../../blender/exports/stage03/T03_Cobble.webp?url';
@@ -40,10 +40,12 @@ export const rushAssets = {
   watcher: 'ready' as const,
   /** Texture or backdrop load failures (from RushArt). */
   get problems(): string[] { return rushArtStatus.problems; },
-  /** Decision 066: where the midground curtains stand (outer hull and the infield). */
-  get matte() { return { curtain: rushArtStatus.curtain, infield: rushArtStatus.infield }; },
+  /** Decision 077: the painted snowy-mountain layers drawn (Stage 01's treatment). */
+  get matte() { return rushArtStatus.matte; },
   /** decision 074: mist sheets and blizzard flakes the current tier turned on. */
   get atmosphere() { return { ...rushAtmosphereStatus }; },
+  /** Decision 077: the 3D midground (pines, Stage 01 tree cutouts, drifts, giant candy). */
+  get midground() { return { ...rushMidground }; },
   length: Math.round(track.length),
   checkpoints: track.checkpoints.length,
   drawCalls: 0,
@@ -124,11 +126,13 @@ function Road() {
     for (let i = 0; i < S.length - 1; i++) {
       const p = S[i], q = S[i + 1];
       const bk = SEC_TEX[p.sec] ?? 0;
-      // uv: across the road (0 at the right edge, 1 at the left, one tile across, so tyre lanes and hazard edges line
-      // up with the lanes) and along it; cobbles tile every 4 m both ways
-      const at = (s: typeof p, off: number, dy = 0.02, k = bk) => k === 1
-        ? [s.x + s.lx * off, s.y + dy, s.z + s.lz * off, off / 4, s.s / 4]
-        : [s.x + s.lx * off, s.y + dy, s.z + s.lz * off, 0.5 + off / (2 * s.half), s.s / (k === 2 ? 6 : 9)];
+      // uv (decision 077, owner: "the ground texture looks distorted or stretched"): square, world-scaled tiles on
+      // every surface (cobbles 4 m, peppermint deck 6 m, the rest 8 m), so nothing stretches across the wide road;
+      // the road's lines are drawn as geometry below instead of being painted into the texture
+      const at = (s: typeof p, off: number, dy = 0.02, k = bk) => {
+        const T = k === 1 ? 4 : k === 2 ? 6 : 8;
+        return [s.x + s.lx * off, s.y + dy, s.z + s.lz * off, off / T, s.s / T];
+      };
       const kerb = 0.7;
       const tint = p.sec === 3 && Math.floor(p.s / 4) % 2 ? '#e4e8ee' : '#ffffff'; // coaster sleepers
       // a gap in the bridge deck is a real hole: the surface and kerbs are drawn only beside it
@@ -138,6 +142,14 @@ function Road() {
         for (const [l0, l1] of a) if (l1 > l0 + 0.01) quad(k, at(p, l1, dy, k), at(p, l0, dy, k), at(q, l0 * (q.half / p.half), dy, k), at(q, l1 * (q.half / p.half), dy, k), hex);
       };
       strip(bk, -(p.half - kerb), p.half - kerb, tint);
+      // blueberry road (plaza and coaster run-out): rounded pink centre dashes and white edge lines, as geometry
+      if (bk === 0 && !gap) {
+        if (Math.floor(p.s / 3) % 2 === 0 && p.sec !== 3) quad(B_PLAIN, at(p, 0.22, 0.03, B_PLAIN), at(p, -0.22, 0.03, B_PLAIN), at(q, -0.22, 0.03, B_PLAIN), at(q, 0.22, 0.03, B_PLAIN), '#ff4d6d');
+        for (const side of [1, -1]) {
+          const e0 = side * (p.half - kerb - 0.5), e1 = side * (p.half - kerb - 0.78), r = q.half / p.half;
+          quad(B_PLAIN, at(p, Math.max(e0, e1), 0.03, B_PLAIN), at(p, Math.min(e0, e1), 0.03, B_PLAIN), at(q, Math.min(e0, e1) * r, 0.03, B_PLAIN), at(q, Math.max(e0, e1) * r, 0.03, B_PLAIN), '#f6f7ff');
+        }
+      }
       // Gingerbread Market: a dashed white racing line down the middle, so the line through the slalom reads
       if (p.sec === 1 && Math.floor(p.s / 3) % 2 === 0) quad(B_PLAIN, at(p, 0.18, 0.03, B_PLAIN), at(p, -0.18, 0.03, B_PLAIN), at(q, -0.18, 0.03, B_PLAIN), at(q, 0.18, 0.03, B_PLAIN), '#fff3e0');
       // conveyor belts: dark rubber
@@ -257,26 +269,6 @@ function useInstances(name: string, geo: () => THREE.BufferGeometry, mat: () => 
   return mesh;
 }
 
-/** A pine of unit height centred at 0.5 (base at -0.5): three green tiers with snow on each, a trunk and a star. */
-function snowyPine(): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
-  const paint = (g: THREE.BufferGeometry, hex: string) => {
-    const c = new THREE.Color(hex), n = g.getAttribute('position').count, a = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
-    g.setAttribute('color', new THREE.BufferAttribute(a, 3));
-    return g.index ? g.toNonIndexed() : g;
-  };
-  parts.push(paint(new THREE.CylinderGeometry(0.08, 0.1, 0.16, 8).translate(0, -0.42, 0), '#8a5a3c'));
-  [[-0.36, 1, 0.42], [-0.08, 0.78, 0.36], [0.18, 0.55, 0.32]].forEach(([y, r, h]) => {
-    parts.push(paint(new THREE.ConeGeometry(r, h, 12).translate(0, y + h / 2, 0), '#22834a'));
-    parts.push(paint(new THREE.ConeGeometry(r * 0.62, h * 0.42, 12).translate(0, y + h * 0.79, 0), '#f6fbff')); // snow on the tier
-  });
-  parts.push(paint(new THREE.OctahedronGeometry(0.07, 0).scale(1, 1.3, 0.5).translate(0, 0.53, 0), '#ffd43b'));
-  const g = mergeGeometries(parts.map((p) => { p.deleteAttribute('uv'); return p; }))!;
-  g.computeVertexNormals();
-  return g;
-}
-
 const M = (x: number, y: number, z: number, sx = 1, sy = 1, sz = 1, ry = 0) =>
   new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), new THREE.Vector3(sx, sy, sz));
 
@@ -383,6 +375,7 @@ export function RushScene({ room }: { room: TrialRoom }) {
     <group name="STG03_CHRISTMAS_RUSH">
       <RushSky />
       <RushMatte />
+      <RushMidground />
       <DrawCount />
       <Ground />
       <Road />
