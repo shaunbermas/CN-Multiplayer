@@ -304,3 +304,18 @@ def frost(seed: int = 4608, F: int = 512):
     col = col + np.clip(gl, 0, 1)[..., None]
     alpha = inside * (0.78 + 0.22 * np.maximum(edge, rim))
     return out(col, alpha)
+
+
+def glaze(seed: int = 4609, F: int = 512):
+    """decision 074: a sugar-glaze roughness map shared by the roads (green channel: 0 glossy .. 1 matt). Large soft
+    patches of shinier sugar glaze with streaks along the road, like a freshly iced cake. Dry, not wet (owner, 15 Dec
+    2026: "this is not a wet surface"): it only varies how much the surface shines (x0.62 .. x1), never its colour.
+    Tiled at a larger scale than the colour maps."""
+    rng = np.random.default_rng(seed)
+    big = tile_noise(rng, F, F, 60.0)
+    streak = tile_noise(rng, F, F, 18.0, aniso=4.0)
+    fine = tile_noise(rng, F, F, 3.0)
+    g = np.clip((big - 0.42) * 3.2 + (streak - 0.5) * 0.9, 0, 1)   # 1 where the glaze pools
+    g = blur(g, 1.5)
+    rough = 1.0 - 0.38 * np.clip(g, 0, 1) + (fine - 0.5) * 0.06
+    return out(np.repeat(np.clip(rough, 0.55, 1)[..., None], 3, -1))

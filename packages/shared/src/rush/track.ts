@@ -111,6 +111,12 @@ const PIECES: Piece[] = [
 ];
 
 const STEP = 2;
+/**
+ * decision 074 (owner, 16 Dec 2026: "widen the track field as well by 50%"): every road width and every lateral
+ * position on the course (props, ice, gaps, conveyors, pads, gift boxes, Santa's lanes, obstacles) is scaled by this.
+ */
+export const TRACK_WIDEN = 1.5;
+const W = (lat: number) => lat * TRACK_WIDEN;
 /** Widths blend over this distance (m) where pieces meet, so the road never has a step in it. */
 const BLEND = 12;
 /** The start line and the finish line, measured along the course (m). */
@@ -155,7 +161,7 @@ export function buildTrack(): Track {
   const sections: TrackSection[] = SECTIONS.map((x, i) => ({ index: i, key: x.key, name: x.name, from: 0, to: 0 }));
   let x = 0, z = 0, yaw = 0, s = 0;
   const raw: { s: number; x: number; z: number; yaw: number; w: number; edge: Edge; grip: number; sec: number; pieceStart: number }[] = [];
-  const push = (p: Piece, pieceStart: number) => raw.push({ s, x, z, yaw, w: p.w, edge: p.edge ?? 'wall', grip: p.grip ?? 1, sec: p.sec, pieceStart });
+  const push = (p: Piece, pieceStart: number) => raw.push({ s, x, z, yaw, w: p.w * TRACK_WIDEN, edge: p.edge ?? 'wall', grip: p.grip ?? 1, sec: p.sec, pieceStart });
   push(PIECES[0], 0);
   for (const p of PIECES) {
     const start = s;
@@ -211,12 +217,13 @@ export function buildTrack(): Track {
   for (let i = 0; i < 30; i++) {
     const row = Math.floor(i / 5), col = i % 5;
     const p = sampleAt(track, START_S - 5 - row * 4.6);
-    const off = (col - 2) * 5 + (row % 2 ? 1.2 : -1.2); // staggered rows: nobody starts directly behind anyone
+    const off = W((col - 2) * 5 + (row % 2 ? 1.2 : -1.2)); // staggered rows: nobody starts directly behind anyone
     track.grid.push({ index: i + 1, x: p.x + p.lx * off, z: p.z + p.lz * off, yaw: p.yaw });
   }
   // Static layout props (collide like walls): they give racing lines and never block the whole road.
   const at = (id: string, kind: Prop['kind'], ss: number, lat: number, r: number) => {
     const p = sampleAt(track, ss);
+    lat = W(lat);
     track.props.push({ id, kind, x: p.x + p.lx * lat, z: p.z + p.lz * lat, r });
   };
   const [pz, m, b, c, lk, pu, f] = sections.map((x) => x.from);
@@ -243,29 +250,30 @@ export function buildTrack(): Track {
       { key: 'tunnel', from: lift + 95.5, to: lift + 123.5 }, { key: 'exit', from: lift + 123.5, to: lift + 141.5 },
     ],
   };
+  // (the inner edges stay where they were, so the snow line between the patches gets the extra width)
   track.ice = [
-    { s0: lk + 18, s1: lk + 56, lat0: -15, lat1: 2 },
-    { s0: lk + 82, s1: lk + 126, lat0: -3, lat1: 15 },
-    { s0: lk + 148, s1: lk + 192, lat0: -14, lat1: -1 },
+    { s0: lk + 18, s1: lk + 56, lat0: W(-15), lat1: 2 },
+    { s0: lk + 82, s1: lk + 126, lat0: -3, lat1: W(15) },
+    { s0: lk + 148, s1: lk + 192, lat0: W(-14), lat1: -1 },
   ];
   track.gaps = [
-    { s0: b + 60, s1: b + 66, lat0: 0, lat1: 4.6, ramp: false },
-    { s0: b + 88, s1: b + 94, lat0: -6, lat1: 0, ramp: false },
+    { s0: b + 60, s1: b + 66, lat0: W(0), lat1: W(4.6), ramp: false },
+    { s0: b + 88, s1: b + 94, lat0: W(-6), lat1: W(0), ramp: false },
     // Canyon Cliff Jump (owner, 15 Dec 2026): the cliff road ends at a kicker; an 18 m chasm, cleared only near full speed
-    { s0: b + 120, s1: b + 138, lat0: -9, lat1: 9, ramp: true, cliff: true, speed: RUSH.surface.cliffJumpSpeed },
+    { s0: b + 120, s1: b + 138, lat0: W(-9), lat1: W(9), ramp: true, cliff: true, speed: RUSH.surface.cliffJumpSpeed },
   ];
   track.conveyors = [
-    { s0: f + 8, s1: f + 36, lat0: -9, lat1: -2, dir: 1 },
-    { s0: f + 40, s1: f + 68, lat0: 2, lat1: 9, dir: -1 },
+    { s0: f + 8, s1: f + 36, lat0: W(-9), lat1: W(-2), dir: 1 },
+    { s0: f + 40, s1: f + 68, lat0: W(2), lat1: W(9), dir: -1 },
   ];
-  track.pads = [{ s0: f + 144, s1: f + 152, lat0: -6, lat1: 6 }];
+  track.pads = [{ s0: f + 144, s1: f + 152, lat0: W(-6), lat1: W(6) }];
   const spawns: [number, number][] = [
     [pz + 160, 5], [pz + 160, -5], [m + 30, 0], [m + 205, 4], [m + 205, -4], [b + 40, 0], [b + 190, 0], [c + 30, 3], [c + 30, -3],
     [lk + 10, -5], [lk + 95, 6], [lk + 205, 0], [pu + 6, 5], [pu + 6, -5], [pu + 100, 5], [pu + 180, -6], [f + 85, 0], [f + 125, 4],
   ];
-  track.boxSpawns = spawns.map(([ss, lat], id) => { const p = sampleAt(track, ss); return { id, s: ss, lat, x: p.x + p.lx * lat, z: p.z + p.lz * lat }; });
+  track.boxSpawns = spawns.map(([ss, lat], id) => { const p = sampleAt(track, ss); const l = W(lat); return { id, s: ss, lat: l, x: p.x + p.lx * l, z: p.z + p.lz * l }; });
   track.santaZones = [{ s0: pu + 15, s1: pu + 85 }, { s0: pu + 108, s1: pu + 178 }, { s0: pu + 192, s1: pu + 262 }];
-  track.santaLanes = [-5.4, 0, 5.4];
+  track.santaLanes = [W(-5.4), 0, W(5.4)];
   return track;
 }
 

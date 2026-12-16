@@ -332,10 +332,10 @@ function buildDressing(low: boolean): { lit: THREE.Group; glow: THREE.Mesh; bann
   const C = track.coaster;
   for (let s = C.from - 30; s < C.to + 4; s += 2) {
     const p = sampleAt(track, s);
-    for (const side of [1, -1]) k.add('box', '#c0c4ca', p.x + p.lx * side * 1.6, p.y + 0.12, p.z + p.lz * side * 1.6, 0.18, 0.16, 2.05, p.yaw);
+    for (const side of [1, -1]) k.add('box', '#c0c4ca', p.x + p.lx * side * 2.4, p.y + 0.12, p.z + p.lz * side * 2.4, 0.18, 0.16, 2.05, p.yaw);
     // running lights along both sides of the coaster (the ride reads as a ribbon of light)
     if (s >= C.from && Math.floor(s / 2) % 2 === 0) for (const side of [1, -1]) gl.add('ball', BULBS[(Math.floor(s / 4) + (side > 0 ? 0 : 3)) % BULBS.length], p.x + p.lx * side * (p.half + 0.15), p.y + 0.95, p.z + p.lz * side * (p.half + 0.15), 0.13, 0.13, 0.13);
-    if (s >= C.from) k.add('box', '#5c3a1e', p.x, p.y + 0.05, p.z, 4, 0.08, 0.35, p.yaw);
+    if (s >= C.from) k.add('box', '#5c3a1e', p.x, p.y + 0.05, p.z, 5.6, 0.08, 0.35, p.yaw);
     const part = C.parts.find((x) => s >= x.from && s < x.to);
     if (part?.key === 'lift') k.add('box', '#343a40', p.x, p.y + 0.1, p.z, 0.4, 0.1, 1.6, p.yaw);
     if (part?.key === 'tunnel' || (part?.key === 'turn' && s > part.to - 6)) {

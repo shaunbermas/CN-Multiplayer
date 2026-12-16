@@ -177,7 +177,7 @@ export class Kit {
  */
 export function litMaterial(p: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial {
   if (quality.tier !== 'low') return new THREE.MeshStandardMaterial(p);
-  const { roughness: _r, metalness: _m, envMap: _e, envMapIntensity: _i, flatShading: _f, normalMap: _n, normalScale: _s, ...rest } = p;
+  const { roughness: _r, metalness: _m, envMap: _e, envMapIntensity: _i, flatShading: _f, normalMap: _n, normalScale: _s, roughnessMap: _rm, metalnessMap: _mm, ...rest } = p;
   return new THREE.MeshLambertMaterial(rest as THREE.MeshLambertMaterialParameters) as unknown as THREE.MeshStandardMaterial;
 }
 

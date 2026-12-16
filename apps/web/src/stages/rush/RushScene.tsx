@@ -8,12 +8,14 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RUSH, projectOnTrack, rng, sampleAt, type Prop } from '@cn-trials/shared';
 import type { TrialRoom } from '../../net.ts';
 import { rushTrack as track } from './rushClient.ts';
 import { RushDressing, giantGift } from './RushDressing.tsx';
 import { Kit, candyEnv, kitLit, litMaterial } from './rushKit.ts';
 import { RushLive } from './RushLive.tsx';
+import { RushAtmosphere, rushAtmosphereStatus } from './RushAtmosphere.tsx';
 import { RushArt, RushMatte, RushSky, rushArtStatus, rushNormal, rushTexture } from './RushArt.tsx';
 import asphaltUrl from '../../../../../blender/exports/stage03/T03_Asphalt.webp?url';
 import cobbleUrl from '../../../../../blender/exports/stage03/T03_Cobble.webp?url';
@@ -22,7 +24,7 @@ import snowRoadUrl from '../../../../../blender/exports/stage03/T03_SnowRoad.web
 import metalUrl from '../../../../../blender/exports/stage03/T03_Metal.webp?url';
 import snowUrl from '../../../../../blender/exports/stage03/T03_Snow.webp?url';
 import iceUrl from '../../../../../blender/exports/stage03/T03_Ice.webp?url';
-// decision 073: every surface texture has a normal map (icing, bricks, stripes and drifts catch the light)
+// decision 074: every surface texture has a normal map (icing, bricks, stripes and drifts catch the light)
 import asphaltN from '../../../../../blender/exports/stage03/T03_Asphalt_N.webp?url';
 import cobbleN from '../../../../../blender/exports/stage03/T03_Cobble_N.webp?url';
 import planksN from '../../../../../blender/exports/stage03/T03_Planks_N.webp?url';
@@ -30,6 +32,7 @@ import snowRoadN from '../../../../../blender/exports/stage03/T03_SnowRoad_N.web
 import metalN from '../../../../../blender/exports/stage03/T03_Metal_N.webp?url';
 import snowNUrl from '../../../../../blender/exports/stage03/T03_Snow_N.webp?url';
 import iceNUrl from '../../../../../blender/exports/stage03/T03_Ice_N.webp?url';
+import glazeUrl from '../../../../../blender/exports/stage03/T03_Glaze.webp?url';
 
 /** Load status for tests and the HUD's loading screen (a greybox has nothing to download). */
 export const rushAssets = {
@@ -39,6 +42,8 @@ export const rushAssets = {
   get problems(): string[] { return rushArtStatus.problems; },
   /** Decision 066: where the midground curtains stand (outer hull and the infield). */
   get matte() { return { curtain: rushArtStatus.curtain, infield: rushArtStatus.infield }; },
+  /** decision 074: mist sheets and blizzard flakes the current tier turned on. */
+  get atmosphere() { return { ...rushAtmosphereStatus }; },
   length: Math.round(track.length),
   checkpoints: track.checkpoints.length,
   drawCalls: 0,
@@ -99,6 +104,12 @@ function detailTexture(kind: 'road' | 'snow' | 'ice', size = 128): THREE.CanvasT
 const SEC_TEX = [0, 1, 2, 0, 3, 3, 4];
 const TEX_URLS = [asphaltUrl, cobbleUrl, planksUrl, snowRoadUrl, metalUrl];
 const NRM_URLS = [asphaltN, cobbleN, planksN, snowRoadN, metalN];
+/** decision 074: the glaze roughness map, one texture for every road material (tiled about every 9 m of road). */
+let glazeTex: THREE.Texture | null = null;
+function glaze(): THREE.Texture {
+  if (!glazeTex) { glazeTex = rushNormal(glazeUrl, 'road glaze'); glazeTex.repeat.set(0.45, 0.45); }
+  return glazeTex;
+}
 const B_PLAIN = 5, B_ROCK = 6;
 
 /** The road surface (textured by section), red and white kerbs, and rock or snow skirts under raised road. */
@@ -168,8 +179,10 @@ function Road() {
     g.computeVertexNormals();
     // dry candy roads: a satin finish, no wet glare (owner 7:03 PM: "this is not a wet surface")
     const mats = [
-      // decision 073: glossier candy surfaces (peppermint and the wafer floor shine most, snow stays soft)
-      ...TEX_URLS.map((u, k) => litMaterial({ vertexColors: true, roughness: [0.5, 0.42, 0.28, 0.75, 0.38][k], metalness: 0.02, side: THREE.DoubleSide, map: rushTexture(u, `road texture ${k}`), normalMap: rushNormal(NRM_URLS[k], `road normals ${k}`), normalScale: new THREE.Vector2(0.9, 0.9) })),
+      // decision 074: glossier candy surfaces (peppermint and the wafer floor shine most, snow stays soft)
+      // and a shared sugar-glaze roughness map at a larger scale, so the sheen breaks up into soft patches (Stage 01's
+      // ground reads as real because its shine varies; ours stays dry and clean)
+      ...TEX_URLS.map((u, k) => litMaterial({ vertexColors: true, roughness: [0.6, 0.52, 0.36, 0.8, 0.46][k], metalness: 0.02, side: THREE.DoubleSide, map: rushTexture(u, `road texture ${k}`), normalMap: rushNormal(NRM_URLS[k], `road normals ${k}`), normalScale: new THREE.Vector2(0.9, 0.9), roughnessMap: glaze(), envMap: candyEnv(), envMapIntensity: k === 3 ? 0.1 : 0.28 })),
       litMaterial({ vertexColors: true, roughness: 0.62, side: THREE.DoubleSide, map: detailTexture('road') }),
       litMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, map: rushTexture(snowUrl, 'skirt snow'), color: '#d8e8f8' }),
     ];
@@ -246,6 +259,26 @@ function useInstances(name: string, geo: () => THREE.BufferGeometry, mat: () => 
   return mesh;
 }
 
+/** A pine of unit height centred at 0.5 (base at -0.5): three green tiers with snow on each, a trunk and a star. */
+function snowyPine(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const paint = (g: THREE.BufferGeometry, hex: string) => {
+    const c = new THREE.Color(hex), n = g.getAttribute('position').count, a = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+    return g.index ? g.toNonIndexed() : g;
+  };
+  parts.push(paint(new THREE.CylinderGeometry(0.08, 0.1, 0.16, 8).translate(0, -0.42, 0), '#8a5a3c'));
+  [[-0.36, 1, 0.42], [-0.08, 0.78, 0.36], [0.18, 0.55, 0.32]].forEach(([y, r, h]) => {
+    parts.push(paint(new THREE.ConeGeometry(r, h, 12).translate(0, y + h / 2, 0), '#22834a'));
+    parts.push(paint(new THREE.ConeGeometry(r * 0.62, h * 0.42, 12).translate(0, y + h * 0.79, 0), '#f6fbff')); // snow on the tier
+  });
+  parts.push(paint(new THREE.OctahedronGeometry(0.07, 0).scale(1, 1.3, 0.5).translate(0, 0.53, 0), '#ffd43b'));
+  const g = mergeGeometries(parts.map((p) => { p.deleteAttribute('uv'); return p; }))!;
+  g.computeVertexNormals();
+  return g;
+}
+
 const M = (x: number, y: number, z: number, sx = 1, sy = 1, sz = 1, ry = 0) =>
   new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), new THREE.Vector3(sx, sy, sz));
 
@@ -295,7 +328,8 @@ function Props() {
     byKind.snowman.flatMap((p) => [{ m: M(p.x, 0.9, p.z, p.r, p.r * 0.95, p.r) }, { m: M(p.x, 2.15, p.z, p.r * 0.65, p.r * 0.65, p.r * 0.65) }]));
   const rocks = useInstances('RUSH_PROP_ROCKS', () => new THREE.DodecahedronGeometry(1, 0), () => new THREE.MeshStandardMaterial({ color: '#a9cbe0', roughness: 0.3, metalness: 0.1 }),
     byKind.rock.map((p) => ({ m: M(p.x, 0.6, p.z, p.r, p.r * 0.7, p.r) })));
-  const trees = useInstances('RUSH_PROP_TREES', () => new THREE.ConeGeometry(1, 1, 10), () => new THREE.MeshStandardMaterial({ color: '#1f6b3a', roughness: 0.8 }),
+  // decision 074: a layered, snow-dusted candy pine with a gold star instead of the blockout cone (one instanced mesh)
+  const trees = useInstances('RUSH_PROP_TREES', snowyPine, kitLit,
     byKind.tree.filter((p) => p.id !== 'PLAZA_TREE').map((p) => ({ m: M(p.x, yAt(p) + 3.2, p.z, p.r * 1.6, 6.4, p.r * 1.6) }))); // the plaza tree is RushDressing's grand tree
   return <>{[stalls, snow, rocks, trees].map((m) => <primitive key={m.name} object={m} />)}</>;
 }
@@ -360,6 +394,7 @@ export function RushScene({ room }: { room: TrialRoom }) {
       <RushDressing />
       <RushArt />
       <RushLive room={room} />
+      <RushAtmosphere />
     </group>
   );
 }

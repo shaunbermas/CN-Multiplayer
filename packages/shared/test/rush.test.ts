@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CONTESTANT_COLORWAYS, RUSH, RUSH_ITEMS, RUSH_STAGE_ID, RushEngine, SECTIONS, OFFICIAL_ORDER, STAGES, SIM_DT, constrainToRoad, forwardSpeed, getStage,
-  newKart, newRoundPlayer, obstacleAt, obstaclesOf, projectOnTrack, sampleAt, speedLimit, stageNumber, stepKart, zoneAt, type KartState, type RushBody,
+  newKart, newRoundPlayer, obstacleAt, obstaclesOf, projectOnTrack, sampleAt, speedLimit, stageNumber, stepKart, zoneAt, TRACK_WIDEN, type KartState, type RushBody,
 } from '../src/index.ts';
 
 const def = getStage(RUSH_STAGE_ID);
@@ -123,8 +123,9 @@ describe('course', () => {
 
   it('has narrow sections, elevated sections, open (fall-off) edges, a slippery lake and jumps', () => {
     const halves = track.samples.map((s) => s.half);
-    expect(Math.max(...halves)).toBeGreaterThan(12);
-    expect(Math.min(...halves)).toBeLessThan(5);
+    // decision 074: every width is TRACK_WIDEN (1.5x) what Phase 01 laid out
+    expect(Math.max(...halves)).toBeGreaterThan(12 * TRACK_WIDEN);
+    expect(Math.min(...halves)).toBeLessThan(5 * TRACK_WIDEN);
     expect(Math.max(...track.samples.map((s) => s.y))).toBeGreaterThan(8);
     const open = track.samples.filter((s) => s.edge === 'open');
     expect(open.length).toBeGreaterThan(10);
@@ -632,12 +633,13 @@ describe('Phase 02: Santa', () => {
     st.item = 'decoy';
     const s0 = zone.s0 - 10;
     // decoy dropped just behind a kart in the right lane, then the kart drives on
-    park(r.e, ps[0], s0, 5.4);
+    const lane = track.santaLanes[2];
+    park(r.e, ps[0], s0, lane);
     r.e.useItem(ps[0], st);
     const d = r.e.decoys[0];
     expect(d).toBeTruthy();
-    hold(r, ps, () => [zone.s0 - 30, -5.4], (e) => e.santa.st === 'warn');
-    expect(r.e.santa.lane).toBe(5.4);
+    hold(r, ps, () => [zone.s0 - 30, -lane], (e) => e.santa.st === 'warn');
+    expect(r.e.santa.lane).toBe(lane);
   });
 });
 

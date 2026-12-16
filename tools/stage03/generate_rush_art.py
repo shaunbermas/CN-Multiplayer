@@ -17,13 +17,9 @@ the evening turns to night in the course's night section.
 
 Sprites and textures:
   T03_Trees          four tree sprites (snowy pine, slim spruce, heavy fir, a decorated tree) for the roadside
-  T03_Asphalt        snowy dark asphalt with grit, slush, cracks and tyre tracks (plaza, coaster station, factory)
-  T03_Cobble         frosted cobblestones (Gingerbread Market)
-  T03_Planks         peppermint-painted bridge planks, worn, with snow dust (Peppermint Bridge)
-  T03_SnowRoad       packed snow with ruts and tyre tracks (Frozen Lake shore, Reindeer Pursuit)
-  T03_Snow           fresh snow with drifts and sparkle (all ground)
-  T03_Ice            blue lake ice with cracks and trapped bubbles (Frozen Lake)
-  T03_Metal          a toy-factory floor of diamond plate with painted lane marks (Toy Factory)
+  T03_Asphalt, T03_Cobble, T03_Planks, T03_SnowRoad, T03_Snow, T03_Ice, T03_Metal (+ *_N normal maps), T03_Glaze
+  and T03_Frost: decision 074 surface textures, painted by candy_textures.py (see surface_textures(); re-paint only
+  them with `python tools/stage03/generate_rush_art.py textures`). The 512 px versions below are kept for reference.
   (T03_Rock retired: the cliff is a snow mountain now; rock() is kept for reference)
 
 Output:
@@ -577,6 +573,29 @@ def rock(seed: int = 3608, S: int = 512) -> np.ndarray:
     return _out(col)
 
 
+def surface_textures(manifest: dict) -> None:
+    """decision 074: the road, ground and power-up textures come from candy_textures.py (1024 px, clean candy, each
+    with a normal map; a shared glaze roughness map; the Frost Trail patch). The older 512 px functions above
+    (asphalt(), cobble() ...) are kept for reference only."""
+    import candy_textures as CT  # noqa: PLC0415 (same folder)
+    for name, fn in [("T03_Asphalt", CT.asphalt), ("T03_Cobble", CT.cobble), ("T03_Planks", CT.planks), ("T03_SnowRoad", CT.snow_road),
+                     ("T03_Snow", CT.fresh_snow), ("T03_Ice", CT.ice), ("T03_Metal", CT.metal)]:
+        col, nrm = fn()
+        manifest["textures"][name] = save(name, col, 86, alpha=False)
+        manifest["textures"][name + "_N"] = save(name + "_N", nrm, 86, alpha=False)
+    manifest["textures"]["T03_Glaze"] = save("T03_Glaze", CT.glaze(), 86, alpha=False)
+    manifest["textures"]["T03_Frost"] = save("T03_Frost", CT.frost(), 88)
+
+
+def textures_only() -> None:
+    """Re-paint only the surface textures and update their manifest entries (python generate_rush_art.py textures)."""
+    path = RUN / "STAGE_03_ART.json"
+    manifest = json.loads(path.read_text())
+    manifest["textures"] = {}
+    surface_textures(manifest)
+    path.write_text(json.dumps(manifest, indent=2) + "\n")
+
+
 def main() -> None:
     manifest = {
         "stage": "STAGE_03_CHRISTMAS_RUSH",
@@ -597,13 +616,12 @@ def main() -> None:
     manifest["layers"].append({"id": "MP05_Candyland", "lights": "MP05_Candyland_Lights", "repeat": 3, "role": "the candyland midground just outside the course: gingerbread village, frozen lake, lollipop forest, Sugarplum City, candy river, pine woods", **info, "lights_bytes": linfo["runtime_bytes"]})
     trees, cells = tree_sprites()
     manifest["sprites"]["T03_Trees"] = {"cells": cells, **save("T03_Trees", trees, 86)}
-    for name, fn in [("T03_Asphalt", asphalt), ("T03_Cobble", cobble), ("T03_Planks", planks), ("T03_SnowRoad", snow_road),
-                     ("T03_Snow", fresh_snow), ("T03_Ice", ice), ("T03_Metal", metal)]:
-        manifest["textures"][name] = save(name, fn(), 84, alpha=False)
+    surface_textures(manifest)
     (RUN / "STAGE_03_ART.json").write_text(json.dumps(manifest, indent=2) + "\n")
     total = sum(p.stat().st_size for p in RUN.glob("*.webp"))
     print(f"wrote {len(list(RUN.glob('*.webp')))} textures, {total / 1024:.0f} KB")
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    textures_only() if sys.argv[1:] == ["textures"] else main()

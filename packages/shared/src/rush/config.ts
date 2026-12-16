@@ -113,7 +113,7 @@ export const RUSH = {
 
   /** North Pole Roller Coaster: a guided ride (no physics). Speeds (m/s) by part of the ride (never over the speed
    *  cap); steering moves the kart across the rails by at most `latMax` (m) at `latRate` m/s. About 7 s in all. */
-  coaster: { lift: 16, dropTop: 23, turn: 22, tunnel: 22, exit: 21, latMax: 2.2, latRate: 2.4 },
+  coaster: { lift: 16, dropTop: 23, turn: 22, tunnel: 22, exit: 21, latMax: 3.3, latRate: 3.2 },
 
   /** Surfaces. Ice patches (Frozen Lake only), the Frost Trail, conveyors and the factory boost ramp. */
   surface: {
