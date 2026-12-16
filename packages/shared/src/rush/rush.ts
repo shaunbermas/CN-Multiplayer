@@ -414,6 +414,10 @@ export class RushEngine implements StageEngine {
     }
     // Later samples are dropped: the next rewind (if any) reaches back past this one, not to the drop.
     s.hist = s.hist.filter((h) => h.t <= pick!.t);
+    // owner 16 Dec 2026: "respawn the player to a safe place": never onto thin ice, a gap or its run-up, the coaster
+    // or a prop, and facing down the road near its middle
+    const spot = this.safeSpot(pick.s, projectOnTrack(this.track, pick.x, pick.z, s.kart.hint, 200).lat);
+    pick = { ...pick, x: spot.x, z: spot.z, h: spot.h, s: spot.s };
     b.x = pick.x; b.z = pick.z; b.yaw = pick.h; b.vx = 0; b.vz = 0;
     s.kart = { ...newKart(pick.x, pick.z, pick.h), boostCd: s.kart.boostCd, hint: projectOnTrack(this.track, pick.x, pick.z, s.kart.hint, 200).i };
     s.s = pick.s; s.cp = Math.min(s.cp, pick.cp);
@@ -422,6 +426,36 @@ export class RushEngine implements StageEngine {
     s.protectUntil = this.now + RUSH.rewind.protectS;
     s.rewinds++;
     this.events.push({ kind: 'rewind', id: b.id, fallback });
+  }
+
+  /** Is distance s along the course a bad place to put a kart back (thin ice, a gap or its run-up, the coaster)? */
+  unsafeAt(sNow: number): boolean {
+    const t = this.track, R = RUSH.rewind;
+    for (const z of t.ice) if (sNow > z.s0 - R.iceClear && sNow < z.s1 + R.iceClear) return true;
+    for (const g of t.gaps) if (sNow > g.s0 - (g.ramp ? R.rampRunup : R.iceClear) && sNow < g.s1 + R.iceClear) return true;
+    if (t.coaster.to > t.coaster.from && sNow > t.coaster.from - 4 && sNow < t.coaster.to + 4) return true;
+    return false;
+  }
+
+  /**
+   * A safe place to put a kart back near (s, lat): stepping back along the course past any unsafe stretch, then a
+   * lane well inside the road (nearer the middle where the edge is open) that no prop or moving obstacle is on,
+   * facing down the road.
+   */
+  safeSpot(sAt: number, lat: number): { x: number; z: number; h: number; s: number; lat: number } {
+    let sNow = Math.max(0, sAt);
+    for (let k = 0; k < 200 && sNow > 0 && (this.unsafeAt(sNow) || this.unsafeAt(sNow + 1.5)); k++) sNow = Math.max(0, sNow - 2);
+    const p = sampleAt(this.track, sNow);
+    const inner = Math.max(0, p.half - RUSH.rewind.laneMargin);
+    const want = Math.max(-inner, Math.min(inner, p.edge === 'open' ? lat * 0.35 : lat));
+    const solids = [...this.track.props, ...solidsNear(this.hazardList, this.raceT(), sNow, 12)];
+    const clear = (l: number) => {
+      const x = p.x + p.lx * l, z = p.z + p.lz * l;
+      return solids.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + RUSH.kart.radius + 1);
+    };
+    const lanes = [want, 0, inner * 0.5, -inner * 0.5, inner, -inner];
+    const l = lanes.find(clear) ?? want;
+    return { x: p.x + p.lx * l, z: p.z + p.lz * l, h: p.yaw, s: sNow, lat: l };
   }
 
   /** The thin-ice patch at (s, lat), or -1. */

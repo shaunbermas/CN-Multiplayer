@@ -75,6 +75,12 @@ export const RUSH = {
     backS: 5,
     /** A sample is safe only this far (m) inside the road edge (not hanging over a drop). */
     safeMargin: 1.6,
+    /** Owner 16 Dec 2026 ("respawn the player to a safe place"): a kart is put back at least this far (m) from thin
+     *  ice and side gaps, never on the coaster, and this far (m) before a ramp gap so it can build speed again. */
+    iceClear: 5,
+    rampRunup: 45,
+    /** ...and at least this far (m) inside the road edge. */
+    laneMargin: 3,
     /** The fall plays for this long before the kart is put back (s); no control meanwhile. */
     fallS: 1.1,
     /** Recovery protection after a rewind (s): ghost to other karts, cannot be bumped. */

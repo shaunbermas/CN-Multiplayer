@@ -43,6 +43,13 @@ export function rushTexture(url: string, label: string, repeat = true): THREE.Te
   return t;
 }
 
+/** A normal map (linear data, not colour); decision 073 surface textures come with one each. */
+export function rushNormal(url: string, label: string): THREE.Texture {
+  const t = rushTexture(url, label);
+  t.colorSpace = THREE.NoColorSpace;
+  return t;
+}
+
 // ------------------------------------------------------------------------------------------------ day and night
 /**
  * How dark it is at a distance along the course: the evening (0) through the plaza, market, bridge and coaster; the
@@ -650,6 +657,30 @@ function gumdrop(k: Kit, x: number, z: number, s: number, c: string): void {
   k.add('dome', c, x, 0, z, s, s * 1.25, s);
   k.add('ball', '#ffffff', x, s * 1.15, z, s * 0.18, s * 0.1, s * 0.18); // a sugary highlight
 }
+/** decision 073: a giant glossy Christmas bauble resting in the snow (gold cap and loop, a white sheen). */
+function bauble(k: Kit, x: number, z: number, s: number, c: string): void {
+  k.add('ball', c, x, s * 0.92, z, s, s * 0.96, s);
+  k.add('ball', '#ffffff', x - s * 0.35, s * 1.35, z - s * 0.35, s * 0.16, s * 0.1, s * 0.16); // window glint
+  k.add('cyl', '#f2c94c', x, s * 1.92, z, s * 0.26, s * 0.22, s * 0.26);
+  k.add('ring', '#f2c94c', x, s * 2.1, z, s * 0.16, s * 0.16, s * 0.16, 0, Math.PI / 2);
+}
+/** decision 073: a stack of three pastel macarons with cream between. */
+function macarons(k: Kit, x: number, z: number, s: number, r: () => number): void {
+  let y = 0;
+  for (let i = 0; i < 3; i++) {
+    const c = CANDY[Math.floor(r() * 6)];
+    k.add('dome', c, x, y, z, s, s * 0.38, s);
+    k.add('cyl', '#fff6ea', x, y + s * 0.44, z, s * 0.9, s * 0.14, s * 0.9);
+    k.add('dome', c, x, y + s * 0.9, z, s, -s * 0.38, s);
+    y += s * 0.98;
+  }
+}
+/** decision 073: soft marshmallows (rounded pastel cylinders), one leaning on the other. */
+function marshmallows(k: Kit, x: number, z: number, s: number, yaw: number): void {
+  k.add('cyl', '#fff3f8', x, s * 0.55, z, s * 0.6, s * 1.1, s * 0.6);
+  k.add('ball', '#fff3f8', x, s * 1.1, z, s * 0.6, s * 0.12, s * 0.6);
+  k.add('cyl', '#ffd6e8', x + Math.cos(yaw) * s * 0.95, s * 0.42, z - Math.sin(yaw) * s * 0.95, s * 0.5, s * 0.9, s * 0.5, yaw, 0, 0.5);
+}
 function chocolate(k: Kit, x: number, z: number, s: number, yaw: number, tilt: number): void {
   const L = 3 * s, W = 1.6 * s, T = 0.45 * s;
   const y = T / 2 + Math.abs(Math.sin(tilt)) * L * 0.45;
@@ -738,6 +769,7 @@ export function reindeer(k: Kit, x: number, z: number, s: number, yaw: number): 
 
 /** One roadside piece, mixed (owner, 15 Dec 2026: "Do not just use trees on the sides mix it in with different
  *  assets"): sweets, desserts and Christmas things; `big` for the far band (things that read from a distance). */
+const BAUBLE = ['#e8364a', '#2f9e44', '#f2c94c', '#4dabf7', '#cc5de8', '#ff8fbf'];
 function mixedProp(k: ArtBuild, x: number, z: number, yaw: number, r: () => number, big: boolean): void {
   // decision 069 (owner 7:03 PM: "make it slanted so its playful"): every piece leans a little, its own way
   const ax = (r() - 0.5) * 0.42, az = (r() - 0.5) * 0.42;
@@ -745,7 +777,7 @@ function mixedProp(k: ArtBuild, x: number, z: number, yaw: number, r: () => numb
 }
 function mixedPiece(k: ArtBuild, x: number, z: number, yaw: number, r: () => number, big: boolean): void {
   const c = CANDY[Math.floor(r() * 6)];
-  const pick = Math.floor(r() * (big ? 6 : 12));
+  const pick = Math.floor(r() * (big ? 7 : 15));
   const kit = k.candy;
   if (big) {
     if (pick === 0) giantCane(kit, x, z, 6 + r() * 4, yaw, 0.45);
@@ -753,7 +785,8 @@ function mixedPiece(k: ArtBuild, x: number, z: number, yaw: number, r: () => num
     else if (pick === 2) giftPile(k, x, 0, z, 2.6 + r() * 1.2, r);
     else if (pick === 3) reindeer(kit, x, z, 1.8 + r() * 0.6, yaw);
     else if (pick === 4) donut(kit, x, z, 1.6 + r() * 0.6, yaw, c);
-    else cupcake(kit, x, z, 2 + r() * 0.8, c, r);
+    else if (pick === 5) cupcake(kit, x, z, 2 + r() * 0.8, c, r);
+    else bauble(kit, x, z, 1.6 + r() * 0.6, BAUBLE[Math.floor(r() * BAUBLE.length)]);
     return;
   }
   switch (pick) {
@@ -768,6 +801,9 @@ function mixedPiece(k: ArtBuild, x: number, z: number, yaw: number, r: () => num
     case 8: gingerbread(kit, x, z, 1.3 + r() * 0.5, yaw); break;
     case 9: iceCream(kit, x, z, 1.1 + r() * 0.4, r); break;
     case 10: stocking(kit, x, z, 1.1 + r() * 0.3, yaw, r() < 0.7 ? '#e8364a' : '#2f9e44'); break;
+    case 12: bauble(kit, x, z, 0.9 + r() * 0.4, BAUBLE[Math.floor(r() * BAUBLE.length)]); break;
+    case 13: macarons(kit, x, z, 0.8 + r() * 0.3, r); break;
+    case 14: marshmallows(kit, x, z, 0.9 + r() * 0.3, yaw); break;
     default: if (r() < 0.5) snowman(kit, x, z, 1 + r() * 0.3, yaw); else reindeer(kit, x, z, 1.2 + r() * 0.3, yaw); break;
   }
 }

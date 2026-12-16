@@ -12,9 +12,9 @@ import { RUSH, projectOnTrack, rng, sampleAt, type Prop } from '@cn-trials/share
 import type { TrialRoom } from '../../net.ts';
 import { rushTrack as track } from './rushClient.ts';
 import { RushDressing, giantGift } from './RushDressing.tsx';
-import { Kit, kitLit, litMaterial } from './rushKit.ts';
+import { Kit, candyEnv, kitLit, litMaterial } from './rushKit.ts';
 import { RushLive } from './RushLive.tsx';
-import { RushArt, RushMatte, RushSky, rushArtStatus, rushTexture } from './RushArt.tsx';
+import { RushArt, RushMatte, RushSky, rushArtStatus, rushNormal, rushTexture } from './RushArt.tsx';
 import asphaltUrl from '../../../../../blender/exports/stage03/T03_Asphalt.webp?url';
 import cobbleUrl from '../../../../../blender/exports/stage03/T03_Cobble.webp?url';
 import planksUrl from '../../../../../blender/exports/stage03/T03_Planks.webp?url';
@@ -22,6 +22,14 @@ import snowRoadUrl from '../../../../../blender/exports/stage03/T03_SnowRoad.web
 import metalUrl from '../../../../../blender/exports/stage03/T03_Metal.webp?url';
 import snowUrl from '../../../../../blender/exports/stage03/T03_Snow.webp?url';
 import iceUrl from '../../../../../blender/exports/stage03/T03_Ice.webp?url';
+// decision 073: every surface texture has a normal map (icing, bricks, stripes and drifts catch the light)
+import asphaltN from '../../../../../blender/exports/stage03/T03_Asphalt_N.webp?url';
+import cobbleN from '../../../../../blender/exports/stage03/T03_Cobble_N.webp?url';
+import planksN from '../../../../../blender/exports/stage03/T03_Planks_N.webp?url';
+import snowRoadN from '../../../../../blender/exports/stage03/T03_SnowRoad_N.webp?url';
+import metalN from '../../../../../blender/exports/stage03/T03_Metal_N.webp?url';
+import snowNUrl from '../../../../../blender/exports/stage03/T03_Snow_N.webp?url';
+import iceNUrl from '../../../../../blender/exports/stage03/T03_Ice_N.webp?url';
 
 /** Load status for tests and the HUD's loading screen (a greybox has nothing to download). */
 export const rushAssets = {
@@ -90,6 +98,7 @@ function detailTexture(kind: 'road' | 'snow' | 'ice', size = 128): THREE.CanvasT
  *  market cobbles, bridge peppermint planks, lake and pursuit packed snow road, factory steel plate. */
 const SEC_TEX = [0, 1, 2, 0, 3, 3, 4];
 const TEX_URLS = [asphaltUrl, cobbleUrl, planksUrl, snowRoadUrl, metalUrl];
+const NRM_URLS = [asphaltN, cobbleN, planksN, snowRoadN, metalN];
 const B_PLAIN = 5, B_ROCK = 6;
 
 /** The road surface (textured by section), red and white kerbs, and rock or snow skirts under raised road. */
@@ -159,7 +168,8 @@ function Road() {
     g.computeVertexNormals();
     // dry candy roads: a satin finish, no wet glare (owner 7:03 PM: "this is not a wet surface")
     const mats = [
-      ...TEX_URLS.map((u, k) => litMaterial({ vertexColors: true, roughness: [0.72, 0.62, 0.6, 0.7, 0.42][k], metalness: k === 4 ? 0.2 : 0.02, side: THREE.DoubleSide, map: rushTexture(u, `road texture ${k}`) })),
+      // decision 073: glossier candy surfaces (peppermint and the wafer floor shine most, snow stays soft)
+      ...TEX_URLS.map((u, k) => litMaterial({ vertexColors: true, roughness: [0.5, 0.42, 0.28, 0.75, 0.38][k], metalness: 0.02, side: THREE.DoubleSide, map: rushTexture(u, `road texture ${k}`), normalMap: rushNormal(NRM_URLS[k], `road normals ${k}`), normalScale: new THREE.Vector2(0.9, 0.9) })),
       litMaterial({ vertexColors: true, roughness: 0.62, side: THREE.DoubleSide, map: detailTexture('road') }),
       litMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, map: rushTexture(snowUrl, 'skirt snow'), color: '#d8e8f8' }),
     ];
@@ -301,15 +311,17 @@ function Ground() {
     const snow = rushTexture(snowUrl, 'snow'); snow.repeat.set(W / 14, D / 14);
     const ice = rushTexture(iceUrl, 'lake ice'); ice.repeat.set(12, 12);
     const rock = rushTexture(snowUrl, 'canyon floor'); rock.repeat.set(4, 22);
-    return { snow, ice, rock };
+    const snowN = rushNormal(snowNUrl, 'snow normals'); snowN.repeat.copy(snow.repeat);
+    const iceN = rushNormal(iceNUrl, 'lake ice normals'); iceN.repeat.copy(ice.repeat);
+    return { snow, ice, rock, snowN, iceN };
   }, [W, D]);
   // Low tier: diffuse-only ground (the snow fills most of the screen)
   const mats = useMemo(() => ({
-    snow: litMaterial({ color: '#ffffff', roughness: 0.95, map: tex.snow }),
+    snow: litMaterial({ color: '#ffffff', roughness: 0.9, map: tex.snow, normalMap: tex.snowN }),
     rock: litMaterial({ color: '#e6f0fa', roughness: 0.6, map: tex.rock }),
-    ice: litMaterial({ color: '#e6f4fb', roughness: 0.12, metalness: 0.15, map: tex.ice }),
+    ice: litMaterial({ color: '#e6f4fb', roughness: 0.08, metalness: 0.15, map: tex.ice, normalMap: tex.iceN, normalScale: new THREE.Vector2(0.6, 0.6), envMap: candyEnv(), envMapIntensity: 0.6 }),
   }), [tex]);
-  useEffect(() => () => { tex.snow.dispose(); tex.ice.dispose(); tex.rock.dispose(); mats.snow.dispose(); mats.rock.dispose(); mats.ice.dispose(); }, [tex, mats]);
+  useEffect(() => () => { tex.snow.dispose(); tex.ice.dispose(); tex.rock.dispose(); tex.snowN.dispose(); tex.iceN.dispose(); mats.snow.dispose(); mats.rock.dispose(); mats.ice.dispose(); }, [tex, mats]);
   return (
     <group name="RUSH_GROUND">
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[(b.minX + b.maxX) / 2, -0.12, (b.minZ + b.maxZ) / 2]} receiveShadow>

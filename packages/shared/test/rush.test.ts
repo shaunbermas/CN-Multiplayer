@@ -298,6 +298,30 @@ describe('race engine', () => {
     expect(b.x).toBeCloseTo(bStart.x, 5); expect(b.z).toBeCloseTo(bStart.z, 5);
   });
 
+  it('a rewind puts the kart somewhere safe: off thin ice, before a gap\'s run-up, off the coaster, inside the road, facing down it', () => {
+    const a = body('a', 0);
+    const r = race([a]);
+    const st = r.e.state.get('a')!;
+    const cases: number[] = [
+      ...track.ice.map((z) => (z.s0 + z.s1) / 2),
+      ...track.gaps.map((g) => g.s0 - 2),
+      (track.coaster.from + track.coaster.to) / 2,
+    ];
+    for (const sBad of cases) {
+      const q = sampleAt(track, sBad);
+      const lat = q.half - 1.7; // near the edge
+      st.hist = [{ t: r.at() - 6, x: q.x + q.lx * lat, z: q.z + q.lz * lat, h: q.yaw + 2.5, s: sBad, cp: st.cp }];
+      st.fallEndsAt = r.at() - 0.01;
+      r.e.rewind(a, st);
+      const p = projectOnTrack(track, a.x, a.z);
+      expect(r.e.unsafeAt(p.s), `respawn at s ${p.s.toFixed(1)} from ${sBad.toFixed(1)}`).toBe(false);
+      expect(p.s).toBeLessThanOrEqual(sBad + 0.5);
+      expect(Math.abs(p.lat)).toBeLessThanOrEqual(p.half - RUSH.rewind.laneMargin + 0.05);
+      expect(Math.abs(Math.atan2(Math.sin(a.yaw - sampleAt(track, p.s).yaw), Math.cos(a.yaw - sampleAt(track, p.s).yaw)))).toBeLessThan(0.05);
+      for (const pr of track.props) expect(Math.hypot(pr.x - a.x, pr.z - a.z)).toBeGreaterThan(pr.r + RUSH.kart.radius);
+    }
+  });
+
   it('with no sample 5 s old, a rewind falls back to the last checkpoint (or the grid)', () => {
     const a = body('a', 0);
     const r = race([a]);
