@@ -54,6 +54,24 @@ describe('match', () => {
     expect(st.find((s) => s.id === 'a')!.perStage).toEqual([3, 2, 2]);
   });
 
+  it('retry stage: takes back only the last stage\'s points, so the replay replaces them (owner, 16 Dec 2026)', () => {
+    const m = new Match(['S', 'S']);
+    m.record(1, [pl('a', 1, 'finished', 40), pl('b', 2, 'finished', 45)], refs(['a', 'b']));
+    m.advance();
+    m.record(2, [pl('a', 1, 'finished', 40), pl('b', 2, 'spotted')], refs(['a', 'b']));
+    expect(m.undoLastStage()).toBe(true);
+    expect(m.undoLastStage()).toBe(false); // once per recording
+    let st = Object.fromEntries(m.standings().map((s) => [s.id, s]));
+    expect(st.a.points).toBe(2); expect(st.b.points).toBe(1);
+    expect(st.a.perStage).toEqual([2, null]); expect(st.a.wins).toBe(1); expect(st.a.stagesPlayed).toBe(1);
+    expect(m.completedStages).toBe(1);
+    // The replay is recorded in the same slot and counts once.
+    m.record(3, [pl('b', 1, 'finished', 38), pl('a', 2, 'finished', 41)], refs(['a', 'b']));
+    st = Object.fromEntries(m.standings().map((s) => [s.id, s]));
+    expect(st.a.points).toBe(3); expect(st.b.points).toBe(3);
+    expect(st.b.perStage).toEqual([1, 2]); expect(st.b.stagesPlayed).toBe(2);
+  });
+
   it('records a stage exactly once (no duplicate awards)', () => {
     const m = new Match(['S']);
     const placings = [pl('a', 1, 'finished', 40)];

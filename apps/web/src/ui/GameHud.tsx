@@ -451,8 +451,8 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
       </div>
 
       {confirm === 'restart' && (
-        <Confirm title={`Restart stage ${pad2(stage.number)}?`} testid="restart-ask" yesId="restart-yes" noId="restart-no" yes="Restart stage"
-          text={r.phase === 'results' ? 'The whole game starts again from stage 1 and points reset.' : 'Everyone goes back to the start of this stage. Points from earlier stages are kept.'}
+        <Confirm title={`${r.phase === 'results' ? 'Retry' : 'Restart'} stage ${pad2(stage.number)}?`} testid="restart-ask" yesId="restart-yes" noId="restart-no" yes={r.phase === 'results' ? 'Retry stage' : 'Restart stage'}
+          text={r.phase === 'results' ? 'Everyone plays this stage again. The points it just gave are taken back; points from earlier stages are kept.' : 'Everyone goes back to the start of this stage. Points from earlier stages are kept.'}
           onNo={() => setConfirm('none')} onYes={() => { setConfirm('none'); setMenuOpen(false); room.restartStage(); }} />
       )}
       {confirm === 'leave' && (
@@ -483,9 +483,11 @@ function StageResults({ room, onLeave }: { room: TrialRoom; onLeave: () => void 
   const nextNo = stageNoAt(m.total, m.stage + 1);
   const footer = (
     <footer className="card-foot">
-      <span className="next-line">{room.isHost ? `Up next: Stage ${nextNo}. Points so far are kept.` : `Waiting for the host to continue to Stage ${nextNo}. Points so far are kept.`}</span>
+      <span className="next-line">{room.isHost ? `Up next: Stage ${nextNo}. Points so far are kept.` : `Waiting for the host to continue to Stage ${nextNo}, or to retry Stage ${doneNo}.`}</span>
       <div style={{ display: 'flex', gap: 8 }}>
         <button className="btn" onClick={onLeave} data-testid="exit">Main menu</button>
+        {/* Owner (16 Dec 2026): replay the stage from here instead of going back to the main menu to restart. */}
+        {room.isHost && <button className="btn" onClick={() => room.restartStage()} data-testid="retry-stage" title="Play this stage again; the points it gave are taken back">↻ Retry Stage {doneNo}</button>}
         {room.isHost && <button className="btn go" onClick={() => room.nextStage()} data-testid="next-stage">Next stage: Stage {nextNo} →</button>}
       </div>
     </footer>
@@ -549,12 +551,14 @@ function StandingsTable({ room, standings, compact = false }: { room: TrialRoom;
 function FinalResults({ room, onLeave }: { room: TrialRoom; onLeave: () => void }) {
   const st = room.standings;
   const m = room.resultsMeta?.match ?? room.round.match;
+  const lastNo = room.round.stage ? pad2(stageNumber(room.round.stage)) : stageNoAt(m.total, m.stage);
   const footer = (
     <footer className="card-foot">
-      <span className="next-line">{room.isHost ? 'Play again, or take everyone back to the lobby.' : 'Waiting for the host to play again.'} Ties: points, then stage wins, finishes, total time</span>
+      <span className="next-line">{room.isHost ? '' : 'Waiting for the host. '}Ties: points, stage wins, finishes, total time</span>
       <div style={{ display: 'flex', gap: 8 }}>
         <button className="btn" onClick={onLeave} data-testid="exit">Main menu</button>
         {room.isHost && <button className="btn" onClick={() => room.nextStage()} data-testid="back-to-lobby">Back to lobby</button>}
+        {room.isHost && <button className="btn" onClick={() => room.restartStage()} data-testid="retry-stage" title="Play the last stage again; the points it gave are taken back">↻ Retry Stage {lastNo}</button>}
         {room.isHost && <button className="btn go" onClick={() => room.restart()} data-testid="play-again">↻ Restart game</button>}
       </div>
     </footer>
