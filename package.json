@@ -36,6 +36,9 @@
     "test:e2e:switch": "tsx tests/e2e/stage-switch.mjs",
     "test:e2e:ceremony": "tsx tests/e2e/ceremony.mjs",
     "test:perf": "tsx tests/e2e/stage-perf.mjs",
+    "test:draws": "tsx tests/e2e/draw-breakdown.mjs",
+    "test:netsize": "tsx tests/load/snapshot-size.mjs",
+    "shots:hud": "tsx tests/e2e/hud-shots.mjs",
     "test:rush": "tsx tests/integration/rush.mjs",
     "test:e2e:rush": "tsx tests/e2e/rush-browser.mjs"
   },

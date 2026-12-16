@@ -1,5 +1,5 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { COLLISION, inputFromKeys, MOVEMENT, progress, redStep, ROUND, segmentAt, SIM_DT, type RedWatch } from '@cn-trials/shared';
+import { COLLISION, inputFromKeys, progress, redStep, ROUND, segmentAt, SIM_DT, type RedWatch } from '@cn-trials/shared';
 import { freezeView, isFrozen, markCaught } from './freeze.ts';
 import { IceShell, iceWarmupObject } from './ice.ts';
 import { Component, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';

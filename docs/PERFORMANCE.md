@@ -1,6 +1,6 @@
 # Performance: all three stages
 
-Last measured **26 Nov 2026** with `npm run test:perf`.
+Last measured **16 Dec 2026** (final pass, decision 073) with `npm run test:perf`.
 
 **Where:** the cloud container, which has no GPU. That means:
 - the browser is headless Chromium with SwiftShader software rendering
@@ -15,15 +15,17 @@ Last measured **26 Nov 2026** with `npm run test:perf`.
 
 | Stage | Tier | Draw calls | Triangles | Lights (shadow) | Shaders | Compiled mid-play |
 |---|---|---|---|---|---|---|
-| 01 Red Light | High | 163 | 253 k | 13 (1) | 76 | 0 |
-| 01 Red Light | Medium | 142 | 258 k | 9 (0) | 29 | 0 |
-| 01 Red Light | Low | 137 | 239 k | 2 (0) | 28 | 0 |
-| 02 Agawan Base | High | 80 | 187 k | 3 (0) | 62 | 0 |
-| 02 Agawan Base | Medium | 80 | 192 k | 3 (0) | 57 | 0 |
-| 02 Agawan Base | Low | 80 | 178 k | 3 (0) | 55 | 0 |
-| 03 The Hunt | High | 50 | 100 k | 9 (0) | 47 | 0 |
-| 03 The Hunt | Medium | 52 | 117 k | 6 (0) | 23 | 0 |
-| 03 The Hunt | Low | 46 | 67 k | 1 (0) | 23 | 0 |
+| 01 Red Light | High | 156 to 242 | 252 k | 13 (1) | 93 | 0 |
+| 01 Red Light | Medium | 131 to 135 | 246 k | 9 (0) | 37 | 0 |
+| 01 Red Light | Low | 130 to 134 | 233 k | 2 (0) | 36 | 0 |
+| 02 Agawan Base | High | 92 | 216 k | 4 (0) | 82 | 0 |
+| 02 Agawan Base | Medium | 90 | 211 k | 4 (0) | 63 | 0 |
+| 02 Agawan Base | Low | 88 | 197 k | 4 (0) | 63 | 0 |
+| 03 Jingle Rush | High | 100 | 425 k | 3 (0) | 85 | 0 |
+| 03 Jingle Rush | Medium | 100 | 449 k | 3 (0) | 68 | 0 |
+| 03 Jingle Rush | Low | 97 | 328 k | 3 (0) | 69 | 0 |
+
+Stage 01 High draws its shadow map every second frame, so its count alternates between the two numbers shown.
 
 **Budgets** (enforced by `test:perf`), for 30 players:
 
@@ -36,6 +38,8 @@ Last measured **26 Nov 2026** with `npm run test:perf`.
 Every stage and tier is inside its budget. Stage 01 is the heaviest stage: on High it adds bloom, 4x MSAA and one shadow light. Agawan Base and The Hunt draw well under half of Stage 01's calls.
 
 Triangle counts vary by about 10 % between runs, because they depend on where the bots are standing.
+
+Final pass, decision 073 (16 Dec 2026): before it, Stage 01 measured 268 / 145 / 162 calls (High / Medium / Low), over budget on High and Low, and every contestant frozen in ice added 9 calls (so a red light that froze ten players added 90). The floodlight beams and lamp glares are now two baked meshes (16 calls to 2) and a held block of ice is one baked mesh (9 calls to 3 per frozen player, Stages 01 and 03). `npm run test:draws` lists which objects make the calls of one frame. Network (`npm run test:netsize`, 30 players): snapshots are about 1.6 / 2.9 / 2.8 kB at 20 Hz in Stages 01 / 02 / 03, and Chrome negotiates permessage-deflate with the room, so the wire carries a fraction of that.
 
 Decision 057 (3 Dec 2026): Stage 02's fog, mist and lamp cones measured 90 / 88 / 85 draw calls (High / Medium / Low, 30 players), no shaders compiled mid-play. Stage 01's scattered barricades keep the same merged kit meshes. Stage 01 Low measured 157 to 158 calls in this container on both main and this branch (148 the day before): bot positions move it by about 10, so it sits at the edge of its 150 budget whatever this change does.
 

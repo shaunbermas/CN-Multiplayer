@@ -1,10 +1,10 @@
 // In-game interface driven by the live room state (no demo values). Stage 01 refinement redesign (24 Nov 2026):
 // visual reference docs/ui/STAGE_01_UI_MOCKUP.html (same stylesheet). Screens: lobby (ready / start, add random
-// players, player count) · briefing and next-stage intro · countdown · HUD (stage of match, your points, signal
-// lens, timer, counts) · spotted / finished / knocked-down banners · feed · spectator · stage results with points
+// players, player count) · briefing and next-stage intro · countdown · HUD (stage of match, your points, GO / STOP
+// banner, timer) · frozen / finished / knocked-down banners · feed · spectator · stage results with points
 // and overall standings · final winner and leaderboard.
 import { useEffect, useState } from 'react';
-import { AGAWAN_STAGE_ID, BOT_LIMITS, DEFAULT_STAGE_ID, MATCH, MAX_PLAYERS, OFFICIAL_ORDER, ROUND, STARTABLE_STAGES, colorwayById, getStage, matchOrder, stageNumber, tieBreakReason, type Standing, type TeamSlot } from '@cn-trials/shared';
+import { AGAWAN_STAGE_ID, BOT_LIMITS, DEFAULT_STAGE_ID, MATCH, MAX_PLAYERS, OFFICIAL_ORDER, ROUND, STARTABLE_STAGES, colorwayById, getStage, matchOrder, stageNumber, type Standing, type TeamSlot } from '@cn-trials/shared';
 import type { TrialRoom } from '../net.ts';
 import { inviteLink } from '../net.ts';
 import { hud } from '../game/hudStore.ts';
@@ -15,7 +15,7 @@ import { STAGE_SCENES } from '../stages/registry.ts';
 import { Brand, HowToPlay, SettingsPanel } from './Menu.tsx';
 import { useSettings } from './settings.ts';
 import { settings, updateSettings } from './settings.ts';
-import { IconBars, IconCheck, IconFlag, IconGear, IconHome, IconMouse, IconPause, IconPin, IconPlay, IconRestart, IconRestartCcw, IconUsers, IconVolume, IconVolumeOff, IconX } from './icons.tsx';
+import { IconBars, IconFlag, IconGear, IconHome, IconMouse, IconPause, IconPin, IconPlay, IconRestart, IconRestartCcw, IconVolume, IconVolumeOff } from './icons.tsx';
 import { setMuted } from '../game/audio.ts';
 import { HuntBriefingRole, HuntPanel, HuntRoleChip, HuntTop, captureText } from './HuntHud.tsx';
 import { RushClock, RushNameCard, RushNotices, RushPlaceCard, rushFeedLines } from './RushHud.tsx';
@@ -167,15 +167,16 @@ function Lobby({ room }: { room: TrialRoom }) {
             : <button className={`btn big wide${me?.ready ? ' on' : ''}`} onClick={() => room.setReady(!me?.ready)} data-testid="ready" aria-pressed={!!me?.ready}>{me?.ready ? '✓ Ready' : 'Ready'}</button>}
           {room.isHost && (
             <>
+              {/* Final pass (16 Dec 2026): a full room says so once, instead of a "+0" button beside a greyed "Room is full". */}
               <button className="btn wide" disabled={free <= 0} onClick={() => room.addBots()} data-testid="add-bots">
-                Add random players <span className="k">+{Math.min(BOT_LIMITS.addStep, Math.max(free, 0))}</span>
+                {free > 0 ? <>Add random players <span className="k">+{Math.min(BOT_LIMITS.addStep, free)}</span></> : `Room is full · ${MAX_PLAYERS} players`}
               </button>
-              <div className="bot-tools">
+              {(free > 0 || bots > 0) && <div className="bot-tools">
                 <div className="row">
-                  <button className="btn ghost" disabled={free <= 0} onClick={() => room.fillBots()} data-testid="fill-bots">{free > 0 ? `Fill all ${free} free slots` : 'Room is full'}</button>
-                  <button className="btn ghost" disabled={bots === 0} onClick={() => room.clearBots()} data-testid="clear-bots">Remove random players</button>
+                  {free > 0 && <button className="btn ghost" onClick={() => room.fillBots()} data-testid="fill-bots">Fill all {free} free slots</button>}
+                  {bots > 0 && <button className="btn ghost" onClick={() => room.clearBots()} data-testid="clear-bots">Remove random players</button>}
                 </div>
-              </div>
+              </div>}
             </>
           )}
         </div>
@@ -271,10 +272,6 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
   /** Stages without Stage 01's walking finish line (The Hunt, Agawan Base; Christmas Rush has its own progress strip). */
   const noCourse = isHunt || isAgawan || isRush;
   const recentCaught = room.events.find((e) => e.kind === 'captured' && e.id === room.id && now - e.at < 3000);
-  const leaderProgress = Math.max(0, ...inRound.filter((p) => p.id !== room.id).map((p) => {
-    const g = activeStage(room).geo;
-    return Math.max(0, Math.min(1, (p.z - g.startZ) / (g.finishZ - g.startZ)));
-  }));
   const playing = r.phase === 'briefing' || r.phase === 'countdown' || r.phase === 'active';
   const paused = !!r.paused;
   // The host's pause menu is the room's pause: opening it pauses everyone, Resume carries on.

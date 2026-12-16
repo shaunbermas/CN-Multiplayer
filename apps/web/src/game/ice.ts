@@ -6,6 +6,7 @@
 // adds no shader compiles (the warm-up block below is compiled with the scene) and only a few draw calls each.
 // It is world art, not HUD (the HUD stays green and red only, decision 037) and has no particles (decision 043).
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 let shared: { block: THREE.BufferGeometry; shard: THREE.BufferGeometry; frost: THREE.BufferGeometry; ice: THREE.MeshStandardMaterial; frostMat: THREE.MeshStandardMaterial } | null = null;
 
@@ -48,7 +49,7 @@ function build() {
   block.scale(0.6, 1.1, 0.6);
   block.translate(0, 0.98, 0);
   block.computeVertexNormals();
-  const shard = new THREE.ConeGeometry(0.075, 0.46, 4, 1);
+  const shard = new THREE.ConeGeometry(0.075, 0.46, 4, 1).toNonIndexed();
   shard.translate(0, 0.23, 0);
   const frost = new THREE.CircleGeometry(0.8, 10);
   frost.rotateX(-Math.PI / 2);
@@ -66,6 +67,9 @@ export class IceShell {
   private burst = 0;
   private shards: THREE.Mesh[] = [];
   private base: THREE.Vector3[] = [];
+  /** Block and shards baked into one mesh while the contestant is held (final pass, 16 Dec 2026): one draw call
+   *  instead of eight per frozen player. The separate pieces only show for the short burst when the ice breaks. */
+  private solid: THREE.Mesh;
 
   constructor(seed = 1) {
     const s = build();
@@ -86,6 +90,13 @@ export class IceShell {
       this.base.push(m.position.clone());
       this.shell.add(m);
     }
+    this.shell.updateMatrixWorld(true);
+    const baked = [s.block.clone(), ...this.shards.map((m) => s.shard.clone().applyMatrix4(m.matrix))];
+    this.solid = new THREE.Mesh(mergeGeometries(baked, false)!, s.ice);
+    for (const g of baked) g.dispose();
+    this.solid.renderOrder = 2;
+    this.solid.visible = false; // the separate pieces start visible; setSolid swaps them
+    this.shell.add(this.solid);
     const frost = new THREE.Mesh(s.frost, s.frostMat);
     frost.position.y = 0.012;
     frost.renderOrder = 1;
@@ -105,6 +116,7 @@ export class IceShell {
       this.shards.forEach((m, i) => m.position.copy(this.base[i]));
       this.shell.children[0].visible = true;
     }
+    this.setSolid(frozen);
     if (!frozen && this.wasFrozen) this.burst = 1; // the ice breaks
     this.wasFrozen = frozen;
     if (frozen) this.amount = Math.min(1, this.amount + step * 7); // freezes in about 0.15 s
@@ -136,7 +148,15 @@ export class IceShell {
     return this.burst;
   }
 
-  dispose(): void { this.root.removeFromParent(); }
+  /** Held: the baked mesh only. Breaking: the separate block and shards, which fly apart. */
+  private setSolid(on: boolean): void {
+    if (this.solid.visible === on) return;
+    this.solid.visible = on;
+    this.shell.children[0].visible = !on;
+    for (const m of this.shards) m.visible = !on;
+  }
+
+  dispose(): void { this.root.removeFromParent(); this.solid.geometry.dispose(); }
 }
 
 /**
