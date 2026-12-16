@@ -443,3 +443,14 @@ gingerbread man, swinging sock, cookie wheel, falling cupcake. All in the one ca
 - **Midground** (`RushMidground.tsx`): instanced 3D snowy pines, Stage 01 tree cut-outs (dusted with snow), snow drifts and a few giant sweets outside the barriers. Counts per tier: Low 110/260/26/10, Medium 280/520/44/18, High 520/760/60/26 (pines/cut-outs/drifts/sweets).
 - **Sky** (`RushSky`): misty frosted-blue day and teal-blue night, fog 0.0094, a moon disc + halo, aurora by day (0.16) and night (0.34).
 - **Effects** (`rushFxMaterials.ts`): boost/Turbo flame cones and your own speed lines; glass bubble Shield; snow-globe Float; Pulse shockwave. Review hooks: `window.__cnFx = { id: 'T'|'S'|'F' }`, `__cnBoostLook = 1`, `__cnPulseAt(x, y, z)`.
+
+### Follow-up (owner, 16 Dec 2026 5:49 PM Manila)
+
+- **Menu**: stage cards have no icons.
+- **Roads**: UVs in world metres (4 m cobble, 6 m planks, 8 m elsewhere), no stretching; finer grain in `T03_Asphalt`; pink centre dashes and white edge lines are geometry, not painted into the texture.
+- **Background lines**: the Rush mist walls are gone (they drew tall vertical bands); Stage 01's vertical mist banks fade out edge-on.
+- **Santa**: idle beside the road on the ground; warn, charge down the zone, turn on the road (a blocker, `turnS` 1.0 s), warn and charge back up another lane (`passes` 2), then rest on the road as a blocker (`restS` 1.4 s) and leave. Never in the air.
+- **Canyon ridge**: arc-length UVs, snow normal map, no icicles.
+- **New obstacles**: glove boxes (spring punch toward the road centre: warn 0.7 s, punch 0.14 s, hold 0.55 s, back 0.35 s), reindeer walking sideways across the road, giant lollipops that topple across a lane (warn 1 s, fall 0.4 s, down 1.8 s, rise 0.7 s). Placed in the plaza, market, bridge approach and pursuit sections.
+- **Power-ups**: Snowglobe Float is not given by gift boxes (`RUSH_BOX_ITEMS`); the course has no jumps that need it.
+- **Final results**: one restart button (Retry Stage).

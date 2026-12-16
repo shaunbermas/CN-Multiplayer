@@ -12,7 +12,7 @@
         1024,
         1024
       ],
-      "runtime_bytes": 40026
+      "runtime_bytes": 153776
     },
     "T03_Asphalt_N": {
       "texture": "blender/exports/stage03/T03_Asphalt_N.webp",
@@ -21,7 +21,7 @@
         1024,
         1024
       ],
-      "runtime_bytes": 30680
+      "runtime_bytes": 140894
     },
     "T03_Cobble": {
       "texture": "blender/exports/stage03/T03_Cobble.webp",
@@ -66,7 +66,7 @@
         1024,
         1024
       ],
-      "runtime_bytes": 44804
+      "runtime_bytes": 44764
     },
     "T03_SnowRoad_N": {
       "texture": "blender/exports/stage03/T03_SnowRoad_N.webp",
@@ -75,7 +75,7 @@
         1024,
         1024
       ],
-      "runtime_bytes": 13684
+      "runtime_bytes": 13704
     },
     "T03_Snow": {
       "texture": "blender/exports/stage03/T03_Snow.webp",
@@ -120,7 +120,7 @@
         1024,
         1024
       ],
-      "runtime_bytes": 78614
+      "runtime_bytes": 62410
     },
     "T03_Metal_N": {
       "texture": "blender/exports/stage03/T03_Metal_N.webp",
@@ -129,7 +129,7 @@
         1024,
         1024
       ],
-      "runtime_bytes": 61340
+      "runtime_bytes": 61656
     },
     "T03_Glaze": {
       "texture": "blender/exports/stage03/T03_Glaze.webp",

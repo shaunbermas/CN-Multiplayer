@@ -121,12 +121,20 @@ try {
   let offDone = false, fellAtS = null;
   // A careful driver's lane: the solid half beside a bridge gap, and out of the lane Santa is warning about.
   // Layout props and obstacle hubs on the course (distance, lane, radius), for steering round them like a person.
-  const blockers = [...track.props, ...obstacles.map((o) => ({ x: o.x, z: o.z, r: o.kind === 'peppermint' ? 5.2 : o.kind === 'gear' ? 4.2 : o.kind === 'cane' ? 1.2 : 1.6 }))]
+  const blockers = [...track.props, ...obstacles.map((o) => ({ x: o.x, z: o.z, r: o.kind === 'peppermint' ? 5.2 : o.kind === 'gear' ? 4.2 : o.kind === 'cane' ? 1.2 : o.kind === 'glove' || o.kind === 'lollipop' ? 2.6 : o.kind === 'reindeer' ? 2.4 : 1.6 }))]
     .map((b) => { const q = projectOnTrack(track, b.x, b.z); return { s: q.s, lat: q.lat, r: b.r }; });
   const safe = (c, s) => {
     for (const g of track.gaps) if (!g.ramp && s > g.s0 - 22 && s < g.s1 + 1) return { lat: g.lat0 >= 0 ? -2 : 2 };
     const sa = c.round.rush?.santa, z = sa && track.santaZones[sa.z];
     if (z && (sa.st === 'warn' || sa.st === 'charge') && s > z.s0 - RUSH.santa.triggerAheadM && s < z.s1) return { lat: sa.lane >= 0 ? sa.lane - 5.4 : sa.lane + 5.4 };
+    // thin ice another kart has claimed or broken (decision 069): drive on the solid snow beside it
+    const iceNow = c.round.rush?.ice ?? [];
+    for (let i = 0; i < track.ice.length; i++) {
+      const z = track.ice[i];
+      if (!(iceNow[i] > 0) || s < z.s0 - 25 || s > z.s1 + 1) continue;
+      const half = sampleAt(track, Math.max(z.s0, Math.min(z.s1, s))).half, m = RUSH.kart.radius + 1.2;
+      return { lat: half - z.lat1 >= z.lat0 + half ? (z.lat1 + half) / 2 + m / 2 : (z.lat0 - half) / 2 - m / 2 };
+    }
     let lat = 0;
     // no power-up held: drive through the next gift box (like a person would)
     if (!c.round.rush?.inv?.[c.id]) for (const id of c.round.rush?.boxes ?? []) { const b = track.boxSpawns[id]; if (b.s > s + 4 && b.s < s + 32) { lat = b.lat; break; } }

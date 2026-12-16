@@ -126,11 +126,13 @@ function Road() {
     for (let i = 0; i < S.length - 1; i++) {
       const p = S[i], q = S[i + 1];
       const bk = SEC_TEX[p.sec] ?? 0;
-      // uv: across the road (0 at the right edge, 1 at the left, one tile across, so tyre lanes and hazard edges line
-      // up with the lanes) and along it; cobbles tile every 4 m both ways
-      const at = (s: typeof p, off: number, dy = 0.02, k = bk) => k === 1
-        ? [s.x + s.lx * off, s.y + dy, s.z + s.lz * off, off / 4, s.s / 4]
-        : [s.x + s.lx * off, s.y + dy, s.z + s.lz * off, 0.5 + off / (2 * s.half), s.s / (k === 2 ? 6 : 9)];
+      // uv (decision 077, owner: "the ground texture looks distorted or stretched"): square, world-scaled tiles on
+      // every surface (cobbles 4 m, peppermint deck 6 m, the rest 8 m), so nothing stretches across the wide road;
+      // the road's lines are drawn as geometry below instead of being painted into the texture
+      const at = (s: typeof p, off: number, dy = 0.02, k = bk) => {
+        const T = k === 1 ? 4 : k === 2 ? 6 : 8;
+        return [s.x + s.lx * off, s.y + dy, s.z + s.lz * off, off / T, s.s / T];
+      };
       const kerb = 0.7;
       const tint = p.sec === 3 && Math.floor(p.s / 4) % 2 ? '#e4e8ee' : '#ffffff'; // coaster sleepers
       // a gap in the bridge deck is a real hole: the surface and kerbs are drawn only beside it
@@ -140,6 +142,14 @@ function Road() {
         for (const [l0, l1] of a) if (l1 > l0 + 0.01) quad(k, at(p, l1, dy, k), at(p, l0, dy, k), at(q, l0 * (q.half / p.half), dy, k), at(q, l1 * (q.half / p.half), dy, k), hex);
       };
       strip(bk, -(p.half - kerb), p.half - kerb, tint);
+      // blueberry road (plaza and coaster run-out): rounded pink centre dashes and white edge lines, as geometry
+      if (bk === 0 && !gap) {
+        if (Math.floor(p.s / 3) % 2 === 0 && p.sec !== 3) quad(B_PLAIN, at(p, 0.22, 0.03, B_PLAIN), at(p, -0.22, 0.03, B_PLAIN), at(q, -0.22, 0.03, B_PLAIN), at(q, 0.22, 0.03, B_PLAIN), '#ff4d6d');
+        for (const side of [1, -1]) {
+          const e0 = side * (p.half - kerb - 0.5), e1 = side * (p.half - kerb - 0.78), r = q.half / p.half;
+          quad(B_PLAIN, at(p, Math.max(e0, e1), 0.03, B_PLAIN), at(p, Math.min(e0, e1), 0.03, B_PLAIN), at(q, Math.min(e0, e1) * r, 0.03, B_PLAIN), at(q, Math.max(e0, e1) * r, 0.03, B_PLAIN), '#f6f7ff');
+        }
+      }
       // Gingerbread Market: a dashed white racing line down the middle, so the line through the slalom reads
       if (p.sec === 1 && Math.floor(p.s / 3) % 2 === 0) quad(B_PLAIN, at(p, 0.18, 0.03, B_PLAIN), at(p, -0.18, 0.03, B_PLAIN), at(q, -0.18, 0.03, B_PLAIN), at(q, 0.18, 0.03, B_PLAIN), '#fff3e0');
       // conveyor belts: dark rubber

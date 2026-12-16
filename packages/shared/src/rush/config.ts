@@ -171,8 +171,9 @@ export const RUSH = {
     chargeSpeed: 27, chargeLen: 70,
     /** Lane half-width hit band (m) and the sleigh's length along the lane (m). */
     hitHalfWidth: 2.3, hitHalfLength: 2.6,
-    /** Back to the route after a charge, and the gap before the next charge (s). */
-    returnS: 1.6, restS: 1.4,
+    /** Decision 077: back and forth. Passes per rush (down the zone, then back up it), the turn on the road between
+     *  them, and the rest parked on the road after the last pass (s). */
+    passes: 2, turnS: 1.0, restS: 1.4,
     /** A zone charges only when a kart is this far (m) before its end or inside it. */
     triggerAheadM: 55,
     /** Same-player repeated hit protection (s). */
@@ -217,6 +218,9 @@ export const RUSH_WALK_SCALE = RUSH.kart.maxSpeed / 4;
 /** The six power-ups (reference pack). */
 export const RUSH_ITEMS = ['turbo', 'float', 'shield', 'decoy', 'frost', 'pulse'] as const;
 export type RushItem = (typeof RUSH_ITEMS)[number];
+/** Decision 077 (owner: "there's no point in adding a power up or a booster of jump power here if there's nothing to
+ *  jump on to"): gift boxes no longer give the Snowglobe Float (its code stays; the bridge gaps are cleared at speed). */
+export const RUSH_BOX_ITEMS: readonly RushItem[] = RUSH_ITEMS.filter((i) => i !== 'float');
 export const RUSH_ITEM_NAMES: Record<RushItem, string> = {
   turbo: 'Peppermint Turbo', float: 'Snowglobe Float', shield: 'Bubble Shield', decoy: 'Gingerbread Decoy', frost: 'Frost Trail', pulse: 'Jingle Bell Pulse',
 };

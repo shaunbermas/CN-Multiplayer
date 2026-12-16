@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { energyShell, flameCone, flameGeometry, shockGeometry, shockwave, speedLines } from './rushFxMaterials.ts';
 import { RUSH, obstacleAt, rng, sampleAt, type Obstacle } from '@cn-trials/shared';
-import { CANDY, cupcake, gingerbread, reindeer } from './RushArt.tsx';
+import { CANDY, cupcake, gingerbread, lollipop, reindeer } from './RushArt.tsx';
 import type { TrialRoom } from '../../net.ts';
 import { rushSound } from './rushAudio.ts';
 import { RushFx } from './RushFx.tsx';
@@ -216,6 +216,39 @@ function obstacleModel(o: Obstacle): { root: THREE.Group; part: THREE.Object3D; 
       lamp.userData.warn = true;
       break;
     }
+    case 'glove': {
+      // decision 077: a jack-in-the-box gift by the road that punches a big red boxing glove across the lane
+      const inward = -Math.sign(o.lat) || 1, dx = -inward; // lat to the left is the model's -X
+      k.add('box', '#2f9e44', 0, 0.8, 0, 1.7, 1.6, 1.7); k.add('box', '#e8364a', 0, 0.8, 0, 0.32, 1.62, 1.72); k.add('box', '#e8364a', 0, 0.8, 0, 1.72, 1.62, 0.32);
+      k.add('ring', '#e8364a', -0.22, 1.72, 0, 0.32, 0.32, 0.32, 0.6); k.add('ring', '#e8364a', 0.22, 1.72, 0, 0.32, 0.32, 0.32, -0.6);
+      k.add('box', '#ffd43b', dx * 0.86, 0.95, 0, 0.06, 0.7, 0.7); // the hatch the glove comes out of
+      add(k.build('glovebox', lit), root);
+      const spring = new Kit({ soft: true });
+      for (let i = 0; i < 8; i++) spring.add('box', i % 2 ? '#c0c4ca' : '#9aa0a8', dx * (i + 0.5) / 8, 0, 0, 0.1 / 1, 0.32, 0.42, 0, 0, (i % 2 ? 0.5 : -0.5));
+      const sp = add(spring.build('spring', lit), root); sp.position.set(dx * 0.86, 0.95, 0); sp.userData.spring = true;
+      const glove = new Kit({ soft: true });
+      glove.add('ball', '#e8364a', dx * 0.35, 0, 0, 0.55, 0.5, 0.48); glove.add('ball', '#e8364a', dx * 0.2, 0.32, -0.28, 0.24, 0.22, 0.2);
+      glove.add('cyl', '#fff8f0', -dx * 0.12, 0, 0, 0.36, 0.3, 0.36, 0, 0, Math.PI / 2); glove.add('ball', '#ffffff', dx * 0.5, 0.25, 0.1, 0.12, 0.08, 0.1);
+      part = add(glove.build('glove', lit), root); part.position.set(dx * 0.9, 0.95, 0);
+      break;
+    }
+    case 'reindeer': {
+      // decision 077: a reindeer trotting back and forth across the road
+      const r = new Kit({ soft: true }); reindeer(r, 0, 0, 1.05, 0);
+      part = add(r.build('reindeer', lit), root);
+      break;
+    }
+    case 'lollipop': {
+      // decision 077: a giant swirl lollipop at the roadside that topples across the road and swings back up
+      const inner = new THREE.Group(); root.add(inner);
+      const h = o.size / 1.256;
+      lollipop(k, 0, 0, h, 0, () => ((o.s * 7.13) % 1));
+      add(k.build('lollipop', lit), inner);
+      const base = new Kit({ soft: true }); base.add('dome', '#fbfdff', 0, 0, 0, 0.9, 0.6, 0.9);
+      add(base.build('drift', lit), root);
+      part = inner;
+      break;
+    }
     case 'gift': {
       k.add('box', '#2f9e44', 0, 0.75, 0, 1.6, 1.5, 1.6); k.add('box', '#ffd43b', 0, 0.75, 0, 0.3, 1.52, 1.62); k.add('box', '#ffd43b', 0, 0.75, 0, 1.62, 1.52, 0.3);
       k.add('ring', '#ffd43b', -0.2, 1.65, 0, 0.3, 0.3, 0.3, 0.6); k.add('ring', '#ffd43b', 0.2, 1.65, 0, 0.3, 0.3, 0.3, -0.6);
@@ -247,7 +280,7 @@ function Obstacles({ room }: { room: TrialRoom }) {
   useEffect(() => () => { for (const m of models) { m.root.traverse((x) => { const me = x as THREE.Mesh; if (me.isMesh) { me.geometry.dispose(); (me.material as THREE.Material).dispose(); } }); for (const mm of m.mat) mm.dispose(); } }, [models]);
   const warnSeen = useRef(new Map<string, boolean>());
   useFrame(() => {
-    const t = rushRaceT(room);
+    const t = (window as unknown as { __cnObsT?: number }).__cnObsT ?? rushRaceT(room); // review hook: pose the obstacles
     let out = 0;
     for (const { o, root, part } of models) {
       const n = obstacleAt(o, t);
@@ -284,6 +317,28 @@ function Obstacles({ room }: { room: TrialRoom }) {
           root.children.forEach((ch) => { if (ch.userData.warn) ch.visible = n.warn && Math.floor(t * 6) % 2 === 0; });
           break;
         }
+        case 'glove': {
+          const inward = -Math.sign(o.lat) || 1, dx = -inward;
+          const reach = 1.2 + n.a * o.size; // where the glove's centre is, out from the box (m)
+          part.position.x = dx * (0.9 + Math.max(0, reach - 1.2));
+          root.children.forEach((ch) => { if (ch.userData.spring) { ch.scale.x = Math.max(0.05, reach - 1.2); ch.visible = n.a > 0.02; } });
+          part.rotation.x = n.warn ? Math.sin(t * 40) * 0.05 : 0;
+          root.rotation.z = n.warn ? Math.sin(t * 34) * 0.03 : 0;
+          break;
+        }
+        case 'reindeer': {
+          const cyc = (((t + o.offset) % o.period) + o.period) % o.period;
+          const goingLeft = Math.cos((cyc / o.period) * Math.PI * 2) >= 0; // lat rising: moving to the left (-X)
+          part.position.x = -n.a;
+          part.rotation.y = goingLeft ? -Math.PI / 2 : Math.PI / 2;
+          part.position.y = Math.abs(Math.sin(t * 9 + o.s)) * 0.12; // a trot
+          break;
+        }
+        case 'lollipop': {
+          const inward = -Math.sign(o.lat) || 1;
+          part.rotation.z = inward * n.a * Math.PI / 2 + (n.warn ? Math.sin(t * 22) * 0.06 : 0);
+          break;
+        }
         case 'gift': {
           part.visible = n.a > 0 || n.out;
           part.position.y = (1 - n.a) * 12;
@@ -293,7 +348,7 @@ function Obstacles({ room }: { room: TrialRoom }) {
       }
       // a warning sound once per cycle when your kart is close (drum for soldiers, a creak for gifts)
       const seen = warnSeen.current.get(o.id) ?? false;
-      if (n.warn && !seen && (o.kind === 'soldier' || o.kind === 'gift' || o.kind === 'elf' || o.kind === 'snowman') && Math.abs(localKart.s - o.s) < 45) rushSound.hazard(o.kind);
+      if (n.warn && !seen && (o.kind === 'soldier' || o.kind === 'gift' || o.kind === 'elf' || o.kind === 'snowman' || o.kind === 'glove' || o.kind === 'lollipop') && Math.abs(localKart.s - o.s) < 45) rushSound.hazard(o.kind);
       warnSeen.current.set(o.id, n.warn);
     }
     rushLive.obstacles = models.length;
@@ -423,7 +478,8 @@ function Santa({ room }: { room: TrialRoom }) {
     (ribbons[0]?.material as THREE.Material | undefined)?.dispose();
   }, [santa, ribbons]);
   useFrame((st) => {
-    const sa = room.round.rush?.santa;
+    const review = (window as unknown as { __cnSanta?: NonNullable<typeof room.round.rush>['santa'] }).__cnSanta; // review hook
+    const sa = review ?? room.round.rush?.santa;
     const zones = track.santaZones;
     const t = st.clock.elapsedTime;
     if (!sa || !zones.length) { santa.visible = false; for (const r of ribbons) r.visible = false; return; }
@@ -434,27 +490,40 @@ function Santa({ room }: { room: TrialRoom }) {
     const into = Math.max(0, rushRaceT(room) - sa.at);
     const arm = santa.getObjectByName('SANTA_ARM')!, deer = santa.getObjectByName('SANTA_DEER')!;
     let gallop = 4, wave = Math.sin(t * 5) * 0.5 - 2.2;
-    if (sa.st === 'idle' || sa.st === 'rest' || room.round.phase !== 'active') {
-      const h = sampleAt(track, z.s1 + 8);
-      santa.position.set(h.x + Math.sin(t * 0.6) * 3, h.y + 9 + Math.sin(t * 1.3) * 0.6, h.z + Math.cos(t * 0.6) * 3);
-      santa.rotation.set(Math.sin(t * 1.3) * 0.05, h.yaw + Math.PI + Math.sin(t * 0.6) * 0.4, Math.sin(t * 0.6) * 0.08, 'YXZ');
+    // decision 077 (owner: "It should not be floating above the players ... make it back and forth rushing through
+    // players"): Santa is always on the ground. Waiting, he is parked beside the road at the zone's end; he swoops
+    // onto his lane to warn, charges down the zone, swings round on the road, charges back up it with the race, and
+    // rests parked on the road (a blocker) before the next rush.
+    const dir = sa.dir ?? 1;
+    const back = dir === 1 ? Math.PI : 0; // facing the karts (dir 1) or racing with them (dir -1)
+    if (sa.st === 'idle' || (room.round.phase !== 'active' && !review)) {
+      const h = sampleAt(track, z.s1 + 6), side = h.half + 5;
+      santa.position.set(h.x + h.lx * side, h.y, h.z + h.lz * side);
+      santa.rotation.set(0, h.yaw + Math.PI * 0.5 + Math.sin(t * 0.5) * 0.15, 0, 'YXZ');
+      wave = Math.sin(t * 2.5) * 0.6 - 1.8; gallop = 2.5;
     } else {
-      // warning: Santa swoops down onto the lane, the sleigh rears and shakes, and he points down the lane
+      yaw = p.yaw + back;
       if (sa.st === 'warn') {
+        // the sleigh rears and shakes in place, and Santa points down the lane
         const u = Math.min(1, into / RUSH.santa.warnS);
-        y += Math.max(0, 6 * (1 - u));
         tilt = -0.3 * Math.sin(u * Math.PI) + Math.sin(t * 40) * 0.04 * u;
         wave = -1.6 + Math.sin(t * 14) * 0.15; gallop = 9;
       }
       if (sa.st === 'charge') { tilt = 0.12; wave = -1.4; gallop = 14; }
-      if (sa.st === 'return') { y += 2 + 5 * Math.min(1, into / RUSH.santa.returnS); yaw = p.yaw; tilt = -0.15; }
+      if (sa.st === 'turn') {
+        // swing round on the road: from facing one way to the other
+        const u = Math.min(1, into / RUSH.santa.turnS);
+        yaw = p.yaw + back + Math.PI * (u * u * (3 - 2 * u));
+        tilt = -0.08; gallop = 7;
+      }
+      if (sa.st === 'rest') { yaw = p.yaw + back + Math.PI; wave = Math.sin(t * 3) * 0.5 - 2.0; gallop = 2; }
       santa.position.set(p.x + p.lx * lane, y + (sa.st === 'charge' ? Math.abs(Math.sin(t * 16)) * 0.15 : 0), p.z + p.lz * lane);
       santa.rotation.set(tilt, yaw, sa.st === 'charge' ? Math.sin(t * 8) * 0.05 : 0, 'YXZ');
     }
     arm.rotation.set(wave, 0, 0.3);
     deer.position.y = Math.abs(Math.sin(t * gallop)) * 0.18;
     deer.rotation.x = Math.sin(t * gallop) * 0.04;
-    santa.visible = room.round.phase === 'active' || room.round.phase === 'lobby' || room.round.phase === 'countdown';
+    santa.visible = !!review || room.round.phase === 'active' || room.round.phase === 'lobby' || room.round.phase === 'countdown';
     const on = sa.st === 'warn' || sa.st === 'charge';
     const li = track.santaLanes.indexOf(lane);
     ribbons.forEach((r, i) => { r.visible = on && i === sa.z * track.santaLanes.length + li; });

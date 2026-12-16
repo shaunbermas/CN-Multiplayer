@@ -593,6 +593,23 @@ describe('Phase 02: Santa', () => {
     return ev;
   };
 
+  it('rushes back and forth: down the zone, a turn on the road, back up it with the race, then rests on the road (decision 077)', () => {
+    const { ps, r } = setup(3);
+    const lanes = track.santaLanes;
+    const at = (j: number): [number, number] => [zone.s0 - 40, lanes[j]];
+    hold(r, ps, (j) => [(zone.s0 + zone.s1) / 2, lanes[j]], (e) => e.santa.st === 'charge');
+    expect(r.e.santa.dir).toBe(1);
+    hold(r, ps, at, (e) => e.santa.st === 'turn');
+    expect(r.e.santa.s).toBeCloseTo(zone.s0, 0);
+    hold(r, ps, at, (e) => e.santa.st === 'charge');
+    expect(r.e.santa.dir).toBe(-1);
+    const s0 = r.e.santa.s;
+    hold(r, ps, at, () => false, 20);
+    expect(r.e.santa.s).toBeGreaterThan(s0); // moving with the race now
+    hold(r, ps, at, (e) => e.santa.st === 'rest');
+    expect(r.e.santa.s).toBeCloseTo(zone.s1, 0);
+  });
+
   it('warns for 1.2 s, charges along one lane, and a qualifying hit means a knock, then one five-second rewind', () => {
     const { ps, r } = setup(3);
     const lanes = track.santaLanes;
@@ -604,7 +621,7 @@ describe('Phase 02: Santa', () => {
     hold(r, ps, (j) => [(zone.s0 + zone.s1) / 2, lanes[j]], (e) => e.santa.st === 'charge');
     expect(r.at() - warnAt).toBeGreaterThanOrEqual(RUSH.santa.warnS - DT);
     expect(r.at() - warnAt).toBeLessThan(RUSH.santa.warnS + 0.1);
-    const ev = hold(r, ps, (j) => [(zone.s0 + zone.s1) / 2, lanes[j]], (e) => e.santa.st === 'return');
+    const ev = hold(r, ps, (j) => [(zone.s0 + zone.s1) / 2, lanes[j]], (e) => e.santa.st === 'turn');
     const hit = ev.filter((x) => x.kind === 'santa').map((x) => (x as { id: string }).id);
     expect(hit).toEqual([`k${lanes.indexOf(lane)}`]); // only the kart in Santa's lane
     // the knock, then exactly one rewind

@@ -63,11 +63,13 @@ try {
   await page.screenshot({ path: `${shots}/02_after_restart.png` });
 
   await waitFor(async () => (await page.locator('[data-testid=final]').count()) > 0, 'final results', 60_000);
-  check('final results offer Restart game', await page.locator('[data-testid=play-again]').isVisible());
+  // owner (16 Dec 2026): one restart button on the final board, "Retry Stage NN" like every stage's ranking
+  check('final results offer Retry Stage', await page.locator('[data-testid=retry-stage]').isVisible());
+  check('final results have no second restart button', (await page.locator('[data-testid=play-again]').count()) === 0);
   await page.screenshot({ path: `${shots}/03_final_restart.png` });
-  await press(page, 'play-again');
-  await waitFor(async () => (await phase(page)) === 'briefing', 'briefing after restart from final', 5_000);
-  check('Restart game on the final results starts a new match', true);
+  await press(page, 'retry-stage');
+  await waitFor(async () => (await phase(page)) === 'briefing', 'briefing after retry from final', 5_000);
+  check('Retry Stage on the final results replays the stage', true);
   check('no page errors', errors.length === 0, errors.join(' | '));
   report.ok = true;
 } catch (e) {

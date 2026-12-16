@@ -27,8 +27,9 @@ import ridgesUrl from '../../../../../blender/exports/stage03/RS03_Ridges.webp?u
 import woodsUrl from '../../../../../blender/exports/stage03/RS04_SnowWoods.webp?url';
 import treesUrl from '../../../../../blender/exports/stage03/T03_Trees.webp?url';
 import snowUrl from '../../../../../blender/exports/stage03/T03_Snow.webp?url';
+import snowNUrl from '../../../../../blender/exports/stage03/T03_Snow_N.webp?url';
 import giftAtlasUrl from '../../../../../blender/exports/stage02/T02_StreetAtlas.webp?url';
-import { Kit, candyPost, chunked, disposeChunked, kitLit, peppermint } from './rushKit.ts';
+import { Kit, candyPost, chunked, disposeChunked, kitLit, litMaterial, peppermint } from './rushKit.ts';
 import { localKart, rushTrack as track } from './rushClient.ts';
 
 /** Load problems, for the HUD's error panel and the tests. */
@@ -458,10 +459,20 @@ function snowMountain(k: ArtBuild): void {
       if (inChasm) y = floorY + (side === 0 ? 0 : Math.max(0, t - 20) * 0.08); // the canyon floor, rising gently at the sides
       y = Math.max(floorY, y);
       pos.push(p.x + p.lx * lat, y, p.z + p.lz * lat);
-      uv.push(lat / 7, s / 7);
     }
   }
   const nc = cols.length, idx: number[] = [];
+  // decision 077 (owner: "fix the texture of the cliff and the snow"): texture co-ordinates by distance over the
+  // surface itself (across each row and along each column), so steep faces and the chasm walls get the same texel
+  // size as the flat snow instead of long vertical streaks
+  {
+    const P = (r: number, c: number) => (r * nc + c) * 3;
+    const d3 = (a: number, b: number) => Math.hypot(pos[a] - pos[b], pos[a + 1] - pos[b + 1], pos[a + 2] - pos[b + 2]);
+    const U = new Float32Array(rows.length * nc), V = new Float32Array(rows.length * nc);
+    for (let r = 0; r < rows.length; r++) for (let c = 1; c < nc; c++) V[r * nc + c] = V[r * nc + c - 1] + d3(P(r, c), P(r, c - 1));
+    for (let c = 0; c < nc; c++) for (let r = 1; r < rows.length; r++) U[r * nc + c] = U[(r - 1) * nc + c] + d3(P(r, c), P(r - 1, c));
+    for (let i = 0; i < rows.length * nc; i++) uv.push(V[i] / 7, U[i] / 7);
+  }
   for (let r = 0; r < rows.length - 1; r++) for (let c = 0; c < nc - 1; c++) {
     const a = r * nc + c, b2 = a + 1, d = a + nc, e = d + 1;
     idx.push(a, d, b2, b2, d, e);
@@ -496,14 +507,10 @@ function snowMountain(k: ArtBuild): void {
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   k.rock = g;
-  // icicles hanging under both cliff lips, and a candy-striped warning post at each corner of the chasm
-  for (const [s0, dir] of [[cliff.s0, 1], [cliff.s1, -1]] as const) {
+  // a candy-striped warning post at each corner of the chasm (decision 077: the icicles under the lips are gone; they
+  // ran past the road's width and hung in the air beside the cliff)
+  for (const [s0] of [[cliff.s0], [cliff.s1]] as const) {
     const p = sampleAt(track, s0);
-    const r = rng(Math.floor(s0 * 7));
-    for (let o = -p.half - 6; o <= p.half + 6; o += 0.8) {
-      const len = 0.6 + r() * 1.4;
-      k.kicker.add('cone', '#d9f1ff', p.x + p.lx * o + p.tx * dir * 0.15, p.y - 0.4 - len / 2, p.z + p.lz * o + p.tz * dir * 0.15, 0.16, len, 0.16, 0, Math.PI);
-    }
     for (const side of [1, -1]) candyPost(k.kicker, p.x + p.lx * side * (p.half + 0.6), p.y - 0.3, p.z + p.lz * side * (p.half + 0.6), 2.2, 0.14, '#e8364a', '#fff8f0', 8);
   }
 }
@@ -876,7 +883,8 @@ export function RushArt() {
     const trees = new THREE.Mesh(k.trees, new THREE.MeshBasicMaterial({ map: treeTex, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide }));
     trees.name = 'RUSH_TREES';
     const rockTex = rushTexture(snowUrl, 'mountain snow');
-    const rock = new THREE.Mesh(k.rock, new THREE.MeshStandardMaterial({ map: rockTex, vertexColors: true, roughness: 0.42, metalness: 0.02, side: THREE.DoubleSide }));
+    // decision 077: the snow's normal map too, so the mountain and cliff read as packed snow like the ground
+    const rock = new THREE.Mesh(k.rock, litMaterial({ map: rockTex, normalMap: rushNormal(snowNUrl, 'mountain snow normals'), normalScale: new THREE.Vector2(1.2, 1.2), vertexColors: true, roughness: 0.55, metalness: 0.02, side: THREE.DoubleSide }));
     rock.name = 'RUSH_SNOW_MOUNTAIN';
     const kicker = k.kicker.build('RUSH_CLIFF_KICKER', kitLit());
     const candy = chunked(k.candy.build('RUSH_CANDY', kitLit()), 80); // decision 066: culled by area
