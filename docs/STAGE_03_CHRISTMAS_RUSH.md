@@ -436,3 +436,10 @@ gingerbread man, swinging sock, cookie wheel, falling cupcake. All in the one ca
 - **Wider track.** `TRACK_WIDEN` (1.5) in `track.ts` scales every road width and every lateral position (props, gaps, conveyors, pads, gift boxes, Santa's lanes, obstacles, the grid). The thin-ice patches keep their inner edges, so the snow line between them gets the extra width. Coaster steering `RUSH.coaster.latMax` 3.3 m.
 - **Budgets (30 players, `test:perf`).** High 103 calls / 432k triangles, Medium 105 / 439k, Low 101 / 351k.
 
+
+## Stage 01's environment treatment in snow, realistic power-up effects (decision 076)
+
+- **Backdrop**: four painted snowy matte layers (`tools/stage03/snow_matte.py`, `STAGE_03_MATTE.json`): RS01 clouds (1000 m past the course edge), RS02 high peaks (700 m), RS03 ridges with pines (360 m), RS04 snowy woods (190 m). Each fades into the fog by distance with a cap per layer. The old MP04/MP05 panoramas are no longer painted or loaded.
+- **Midground** (`RushMidground.tsx`): instanced 3D snowy pines, Stage 01 tree cut-outs (dusted with snow), snow drifts and a few giant sweets outside the barriers. Counts per tier: Low 110/260/26/10, Medium 280/520/44/18, High 520/760/60/26 (pines/cut-outs/drifts/sweets).
+- **Sky** (`RushSky`): misty frosted-blue day and teal-blue night, fog 0.0094, a moon disc + halo, aurora by day (0.16) and night (0.34).
+- **Effects** (`rushFxMaterials.ts`): boost/Turbo flame cones and your own speed lines; glass bubble Shield; snow-globe Float; Pulse shockwave. Review hooks: `window.__cnFx = { id: 'T'|'S'|'F' }`, `__cnBoostLook = 1`, `__cnPulseAt(x, y, z)`.

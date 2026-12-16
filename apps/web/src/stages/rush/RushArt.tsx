@@ -4,9 +4,8 @@
 //    at least a png of it. Use the gift boxes same as in stage 2. Add those christmas lights as well" ... "add a part of
 //    the map where it became night so its more engaging".
 // Everything here follows what Stages 01 and 02 already do:
-//   - painted panoramas on inward cylinders round the course (Stage 02 MatteLayers): the North Pole ranges and the
-//     forest outside the course, painted by tools/stage03/generate_rush_art.py. They replace the 3D mountain cones
-//     and the forest of cone pines: two draw calls and a few hundred triangles instead of thousands.
+//   - decision 076: Stage 01's layered matte treatment, in snow (RushMatte below, tools/stage03/snow_matte.py); the
+//     real 3D midground is RushMidground.tsx.
 //   - tree images on three crossed planes (Stage 01 MidgroundTrees), alpha-clipped, one draw call for every tree.
 //   - Christmas lights as soft point sprites with glows (Stage 02 string lights) and warm light pools on the road.
 //   - Stage 02's gift boxes: the same wrapping-paper atlas cells and bows, in piles along the course.

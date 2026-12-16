@@ -23,8 +23,8 @@ export const rushMidground = { pines: 0, cutouts: 0, drifts: 0, candy: 0 };
 
 /** Per tier: 3D pines, tree cutouts, snow drifts, giant candy. */
 export const MIDGROUND: Record<Quality, { pines: number; cutouts: number; drifts: number; candy: number }> = {
-  low: { pines: 160, cutouts: 260, drifts: 26, candy: 10 },
-  medium: { pines: 340, cutouts: 520, drifts: 44, candy: 18 },
+  low: { pines: 110, cutouts: 260, drifts: 26, candy: 10 },
+  medium: { pines: 280, cutouts: 520, drifts: 44, candy: 18 },
   high: { pines: 520, cutouts: 760, drifts: 60, candy: 26 },
 };
 

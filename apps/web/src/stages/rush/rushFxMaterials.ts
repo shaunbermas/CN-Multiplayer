@@ -138,8 +138,8 @@ export function shockwave(color: string): THREE.ShaderMaterial {
         float ndv = abs(dot(normalize(vN), normalize(vV)));
         float rim = pow(1.0 - ndv, 1.5);
         float up = (1.0 - vH) * (1.0 - vH);
-        vec3 col = mix(uColor, vec3(1.0), up * 0.5) * (0.25 + rim) * up * (0.35 + vLife);
-        gl_FragColor = vec4(col * 1.4, 1.0);
+        vec3 col = mix(uColor, vec3(1.0), up * 0.25) * (0.2 + rim) * up * (0.3 + vLife);
+        gl_FragColor = vec4(col * 0.8, 1.0);
         #include <colorspace_fragment>
       }`,
   });

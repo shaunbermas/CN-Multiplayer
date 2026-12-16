@@ -607,8 +607,8 @@ function PowerUps({ room }: { room: TrialRoom }) {
     }
     const hook = window as unknown as { __cnPulseAt?: (x: number, y: number, z: number) => void };
     hook.__cnPulseAt ??= (x, y, z) => { pulses.current.push({ x, y, z, t: 0 }); };
-    // two rings a beat apart, like a sound wave from the bell
-    pulses.current = pulses.current.filter((p) => (p.t += dt) < 0.75).slice(-4);
+    // two rings a beat apart, like a sound wave from the bell (a frame hitch does not skip the ring)
+    pulses.current = pulses.current.filter((p) => (p.t += Math.min(dt, 0.05)) < 0.75).slice(-4);
     let rn = 0;
     for (const p of pulses.current) for (const lag of [0, 0.15]) {
       const u = (p.t - lag) / 0.6;
