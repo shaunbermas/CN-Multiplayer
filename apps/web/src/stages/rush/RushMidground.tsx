@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import { rng, sampleAt } from '@cn-trials/shared';
 import treesUrl from '../../../../../blender/exports/stage15/TREE_Cutout_Atlas.webp?url';
 import { useQuality, type Quality } from '../../game/quality.ts';
-import { Kit, kitLit, litMaterial, snowyPine } from './rushKit.ts';
+import { Kit, kitLit, litMaterial } from './rushKit.ts';
 import { giantCane, gumdrop, lollipop, rushArtStatus, rushTexture } from './RushArt.tsx';
 import { rushTrack as track } from './rushClient.ts';
 
@@ -23,9 +23,9 @@ export const rushMidground = { pines: 0, cutouts: 0, drifts: 0, candy: 0 };
 
 /** Per tier: 3D pines, tree cutouts, snow drifts, giant candy. */
 export const MIDGROUND: Record<Quality, { pines: number; cutouts: number; drifts: number; candy: number }> = {
-  low: { pines: 110, cutouts: 260, drifts: 26, candy: 10 },
-  medium: { pines: 280, cutouts: 520, drifts: 44, candy: 18 },
-  high: { pines: 520, cutouts: 760, drifts: 60, candy: 26 },
+  low: { pines: 0, cutouts: 220, drifts: 26, candy: 10 },
+  medium: { pines: 0, cutouts: 420, drifts: 44, candy: 18 },
+  high: { pines: 0, cutouts: 600, drifts: 60, candy: 26 },
 };
 
 /** The four conifer cells of the Stage 01 tree atlas (top row of a 4 x 2 grid; u0, v0, du, dv with v up). */
@@ -60,6 +60,36 @@ function crossedQuad(): THREE.BufferGeometry {
   return g;
 }
 
+/** One pine cutout: base point, height (m), turn and which of the four conifer cells. */
+export interface PinePlacement { x: number; y: number; z: number; h: number; yaw: number; cell: number }
+
+/**
+ * Stage 01's realistic conifer cutouts as crossed quads, one instanced mesh, with a dusting of snow on the upper
+ * branches. Used for the midground woods and the pines beside the road.
+ */
+export function pineCutouts(name: string, place: PinePlacement[], tint: string): THREE.InstancedMesh {
+  const tex = rushTexture(treesUrl, 'Stage 01 tree cutouts', false);
+  const geo = crossedQuad();
+  const n = Math.max(1, place.length);
+  const cellAttr = new Float32Array(n * 4);
+  const mesh = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide, color: tint }), n);
+  mesh.name = name;
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  place.forEach((p, i) => {
+    m.compose(v.set(p.x, p.y, p.z), q.setFromAxisAngle(up, p.yaw), s.set(p.h, p.h, p.h));
+    mesh.setMatrixAt(i, m);
+    cellAttr.set(CONIFERS[p.cell % 4], i * 4);
+  });
+  mesh.count = place.length;
+  geo.setAttribute('aCell', new THREE.InstancedBufferAttribute(cellAttr, 4));
+  (mesh.material as THREE.MeshLambertMaterial).onBeforeCompile = (sh) => {
+    sh.vertexShader = 'attribute vec4 aCell;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n  vMapUv = aCell.xy + uv * aCell.zw;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.96, 1.0), smoothstep(0.62, 0.95, fract(vMapUv.y * 2.0)) * 0.55);');
+  };
+  mesh.computeBoundingSphere();
+  return mesh;
+}
+
 export function RushMidground() {
   const quality = useQuality();
   const o = useMemo(() => {
@@ -82,56 +112,28 @@ export function RushMidground() {
     };
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
 
-    // ---- 3D pine woods in clumps: a clump centre, then 3 to 8 trees round it
-    const pines = new THREE.InstancedMesh(snowyPine(), kitLit(), cfg.pines);
-    pines.name = 'RUSH_MID_PINES';
-    let n = 0;
-    while (n < cfg.pines) {
-      const c = spot(20, 140);
+    // ---- pines: Stage 01's realistic conifer cutouts in loose clumps (owner, 16 Dec 2026 8:36 PM: "I prefer you use
+    // actual pine tree, the ones at the back ... as it looks too fake. maybe lessen it": the layered cone pines are gone)
+    const place: PinePlacement[] = [];
+    for (let tries = 0; place.length < cfg.cutouts && tries < cfg.cutouts * 4; tries++) {
+      const c = spot(22, 200);
       if (!c) break;
-      const k = 3 + Math.floor(r() * 6);
-      for (let i = 0; i < k && n < cfg.pines; i++) {
-        const x = c[0] + (r() - 0.5) * 22, z = c[1] + (r() - 0.5) * 22;
-        if (clear(x, z) < 16) continue;
-        const h = 6 + r() * 11, w = h * (0.42 + r() * 0.12);
-        m.compose(v.set(x, h / 2 - 0.4, z), q.setFromAxisAngle(up, r() * 6.28), s.set(w, h, w));
-        pines.setMatrixAt(n++, m);
+      const k = 2 + Math.floor(r() * 5);
+      for (let i = 0; i < k && place.length < cfg.cutouts; i++) {
+        const x = c[0] + (r() - 0.5) * 26, z = c[1] + (r() - 0.5) * 26;
+        if (clear(x, z) < 18) continue;
+        place.push({ x, y: -0.3, z, h: 9 + r() * 14, yaw: r() * 6.28, cell: Math.floor(r() * 4) });
       }
     }
-    pines.count = n;
-    pines.computeBoundingSphere();
-    rushMidground.pines = n;
-
-    // ---- Stage 01's tree cutouts, farther out (they read as misty silhouettes behind the 3D woods)
-    const tex = rushTexture(treesUrl, 'Stage 01 tree cutouts', false);
-    const cutGeo = crossedQuad();
-    const cellAttr = new Float32Array(cfg.cutouts * 4);
-    const cutouts = new THREE.InstancedMesh(cutGeo, new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide, color: '#c9d6e6' }), cfg.cutouts);
-    cutouts.name = 'RUSH_MID_TREE_CUTOUTS';
-    n = 0;
-    while (n < cfg.cutouts) {
-      const c = spot(60, 200);
-      if (!c) break;
-      const h = 9 + r() * 14;
-      m.compose(v.set(c[0], -0.3, c[1]), q.setFromAxisAngle(up, r() * 6.28), s.set(h, h, h));
-      cutouts.setMatrixAt(n, m);
-      cellAttr.set(CONIFERS[Math.floor(r() * 4)], n * 4);
-      n++;
-    }
-    cutouts.count = n;
-    cutGeo.setAttribute('aCell', new THREE.InstancedBufferAttribute(cellAttr, 4));
-    (cutouts.material as THREE.MeshLambertMaterial).onBeforeCompile = (sh) => {
-      sh.vertexShader = 'attribute vec4 aCell;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n  vMapUv = aCell.xy + uv * aCell.zw;');
-      // a dusting of snow on the upper branches of every cutout
-      sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.96, 1.0), smoothstep(0.62, 0.95, fract(vMapUv.y * 2.0)) * 0.55);');
-    };
-    cutouts.computeBoundingSphere();
-    rushMidground.cutouts = n;
+    const cutouts = pineCutouts('RUSH_MID_TREE_CUTOUTS', place, '#c9d6e6');
+    const tex = (cutouts.material as THREE.MeshLambertMaterial).map!;
+    rushMidground.pines = 0;
+    rushMidground.cutouts = place.length;
 
     // ---- snow drifts and hills (squashed spheres), a few with a boulder poking out
     const drifts = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), litMaterial({ color: '#f3f7ff', roughness: 0.85 }), cfg.drifts);
     drifts.name = 'RUSH_MID_DRIFTS';
-    n = 0;
+    let n = 0;
     while (n < cfg.drifts) {
       const c = spot(24, 160);
       if (!c) break;
@@ -158,15 +160,14 @@ export function RushMidground() {
     const candy = kit.build('RUSH_MID_CANDY', kitLit());
     rushMidground.candy = nc;
     void rushArtStatus;
-    return { pines, cutouts, drifts, candy, tex };
+    return { cutouts, drifts, candy, tex };
   }, [quality]);
   useEffect(() => () => {
-    for (const mesh of [o.pines, o.cutouts, o.drifts, o.candy]) { mesh.geometry.dispose(); (mesh.material as THREE.Material).dispose(); }
+    for (const mesh of [o.cutouts, o.drifts, o.candy]) { mesh.geometry.dispose(); (mesh.material as THREE.Material).dispose(); }
     o.tex.dispose();
   }, [o]);
   return (
     <group name="RUSH_MIDGROUND">
-      <primitive object={o.pines} />
       <primitive object={o.cutouts} />
       <primitive object={o.drifts} />
       <primitive object={o.candy} />

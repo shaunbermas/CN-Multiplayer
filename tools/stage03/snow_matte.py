@@ -11,7 +11,8 @@ the game darkens and tints them for the night and mixes them toward the fog colo
   RS01_Clouds    soft snow-cloud decks over the ranges (translucent, fades out at the top)
   RS02_FarPeaks  three ranges of high snowy peaks: sunlit snow faces, blue shadow faces, a few rock ribs
   RS03_Ridges    nearer rolling snowy ridges with snow-dusted pine woods on their slopes
-  RS04_SnowWoods rows of snow-laden conifers at the edge of the valley, with mist pooling between the trunks
+  (RS04_SnowWoods, rows of striped conifers, was dropped on the owner's ask, 16 Dec 2026 8:36 PM: "remove those
+   patterned horizontal line trees and just add more mist"; snow_woods() is kept for reference)
 
 Every image is original procedural artwork with fixed seeds (no photographs, third-party or AI images).
 Usage: python tools/stage03/snow_matte.py  (writes art/stage03/source/*.png, blender/exports/stage03/*.webp and the
@@ -175,10 +176,9 @@ def snow_woods(seed: int = 7604) -> np.ndarray:
 
 # radius = metres past the course's half diagonal (the game measures it); distances grow as Stage 01's do
 LAYERS = [
-    ("RS01_Clouds", clouds, {"past": 1000, "height": 700, "bottom": -40, "fog": 0.35, "order": 0, "drift": 0.0012}),
-    ("RS02_FarPeaks", far_peaks, {"past": 700, "height": 340, "bottom": -40, "fog": 0.42, "order": 1}),
-    ("RS03_Ridges", ridges, {"past": 360, "height": 150, "bottom": -20, "fog": 0.34, "order": 2}),
-    ("RS04_SnowWoods", snow_woods, {"past": 190, "height": 64, "bottom": -5, "fog": 0.26, "order": 3}),
+    ("RS01_Clouds", clouds, {"past": 1000, "height": 700, "bottom": -40, "fog": 0.5, "order": 0, "drift": 0.0012}),
+    ("RS02_FarPeaks", far_peaks, {"past": 700, "height": 340, "bottom": -40, "fog": 0.62, "order": 1}),
+    ("RS03_Ridges", ridges, {"past": 360, "height": 150, "bottom": -20, "fog": 0.55, "order": 2}),
 ]
 
 
