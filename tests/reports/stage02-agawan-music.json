@@ -1,0 +1,75 @@
+{
+  "moods": [
+    {
+      "label": "lobby",
+      "music": {
+        "playing": true,
+        "mood": "lobby",
+        "bar": 5
+      },
+      "audio": {
+        "state": "running",
+        "muted": false,
+        "volume": 0.7,
+        "ambience": false,
+        "scanning": false,
+        "heartbeat": false
+      }
+    },
+    {
+      "label": "play",
+      "music": {
+        "playing": true,
+        "mood": "play",
+        "bar": 1
+      },
+      "audio": {
+        "state": "running",
+        "muted": false,
+        "volume": 0.7,
+        "ambience": false,
+        "scanning": false,
+        "heartbeat": false
+      }
+    },
+    {
+      "label": "tense",
+      "music": {
+        "playing": true,
+        "mood": "tense",
+        "bar": 4
+      },
+      "audio": {
+        "state": "running",
+        "muted": false,
+        "volume": 0.7,
+        "ambience": false,
+        "scanning": false,
+        "heartbeat": false
+      }
+    },
+    {
+      "label": "results",
+      "music": {
+        "playing": true,
+        "mood": "lobby",
+        "bar": 13
+      },
+      "audio": {
+        "state": "running",
+        "muted": false,
+        "volume": 0.7,
+        "ambience": false,
+        "scanning": false,
+        "heartbeat": false
+      }
+    }
+  ],
+  "recording": {
+    "path": "/home/claude/CN-Multiplayer/tests/reports/audio/stage02-theme.webm",
+    "bytes": 2337435
+  },
+  "pageErrors": [],
+  "errors": [],
+  "passed": true
+}

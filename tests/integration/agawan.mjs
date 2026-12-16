@@ -91,7 +91,11 @@ try {
 
   // B: let the bots play; watch the feed
   let maxPrisoners = 0, maxCapture = 0;
+  // Bases held score at the whistle (agawan.ts scoreHeldBases). If the teams are tied there, sudden death follows and
+  // a base can still change hands, so remember who held what when sudden death began.
+  let heldAtWhistle = null;
   while (host.round.phase === 'active') {
+    if (host.round.agawan?.sudden && !heldAtWhistle) heldAtWhistle = Object.fromEntries(host.round.agawan.teams.map((t) => [t.slot, t.held]));
     maxPrisoners = Math.max(maxPrisoners, host.round.agawan?.prisoners.length ?? 0);
     for (const b of host.round.agawan?.bases ?? []) maxCapture = Math.max(maxCapture, b.cap?.p ?? 0);
     await sleep(200);
@@ -114,7 +118,8 @@ try {
   const fin = host.round.agawan;
   const scoreOf = Object.fromEntries((fin?.teams ?? []).map((t) => [t.slot, t.score]));
   // Scores add up from the feed (base takeovers, captures, rescues) plus the bases each team held at the whistle.
-  const heldOf = Object.fromEntries((fin?.teams ?? []).map((t) => [t.slot, t.held]));
+  const heldOf = heldAtWhistle ?? Object.fromEntries((fin?.teams ?? []).map((t) => [t.slot, t.held]));
+  report.scenarios.B.suddenDeath = !!heldAtWhistle;
   for (const s of ['A', 'B', 'C']) {
     const fromFeed = heldOf[s] * AGAWAN.points.baseHeld + feed.filter((e) => (e.kind === 'base' && e.team === s) || ((e.kind === 'tag' || e.kind === 'rescue') && fin.teamOf[e.by] === s)).reduce((n, e) => n + (e.points ?? 0), 0);
     check(fromFeed === scoreOf[s], `team ${s} score ${scoreOf[s]} vs feed ${fromFeed}`);
