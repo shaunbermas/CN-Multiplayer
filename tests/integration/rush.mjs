@@ -127,6 +127,8 @@ try {
     for (const g of track.gaps) if (!g.ramp && s > g.s0 - 22 && s < g.s1 + 1) return { lat: g.lat0 >= 0 ? -2 : 2 };
     const sa = c.round.rush?.santa, z = sa && track.santaZones[sa.z];
     if (z && (sa.st === 'warn' || sa.st === 'charge') && s > z.s0 - RUSH.santa.triggerAheadM && s < z.s1) return { lat: sa.lane >= 0 ? sa.lane - 5.4 : sa.lane + 5.4 };
+    // Santa parked on the road (turning, or resting where his last charge stopped): pass him in another lane
+    if (sa && (sa.st === 'rest' || sa.st === 'turn') && s > sa.s - 30 && s < sa.s + 3) return { lat: sa.lane >= 0 ? sa.lane - 5.4 : sa.lane + 5.4 };
     // thin ice another kart has claimed or broken (decision 069): drive on the solid snow beside it
     const iceNow = c.round.rush?.ice ?? [];
     for (let i = 0; i < track.ice.length; i++) {

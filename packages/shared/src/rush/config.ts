@@ -172,7 +172,8 @@ export const RUSH = {
     /** Lane half-width hit band (m) and the sleigh's length along the lane (m). */
     hitHalfWidth: 2.3, hitHalfLength: 2.6,
     /** Decision 077: back and forth. Passes per rush (down the zone, then back up it), the turn on the road between
-     *  them, and the rest parked on the road after the last pass (s). */
+     *  them, and the shortest rest after the last pass (s): he then stays parked on the road where he stopped, a
+     *  blocker, until karts come up to a zone again (owner, 16 Dec 2026). */
     passes: 2, turnS: 1.0, restS: 1.4,
     /** A zone charges only when a kart is this far (m) before its end or inside it. */
     triggerAheadM: 55,

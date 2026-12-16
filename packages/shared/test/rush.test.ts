@@ -608,6 +608,12 @@ describe('Phase 02: Santa', () => {
     expect(r.e.santa.s).toBeGreaterThan(s0); // moving with the race now
     hold(r, ps, at, (e) => e.santa.st === 'rest');
     expect(r.e.santa.s).toBeCloseTo(zone.s1, 0);
+    // owner, 16 Dec 2026: he stays parked on the track where the last charge stopped, as a blocker
+    const parkedAt = r.e.santa.s, lane = r.e.santa.lane;
+    hold(r, ps, () => [zone.s1 + 200, 0], () => false, 30 * 10);
+    expect(r.e.santa.st).toBe('rest');
+    expect(r.e.santa.s).toBe(parkedAt);
+    expect(r.e.santa.lane).toBe(lane);
   });
 
   it('warns for 1.2 s, charges along one lane, and a qualifying hit means a knock, then one five-second rewind', () => {

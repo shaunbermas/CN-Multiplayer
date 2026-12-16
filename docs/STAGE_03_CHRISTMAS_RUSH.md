@@ -449,7 +449,7 @@ gingerbread man, swinging sock, cookie wheel, falling cupcake. All in the one ca
 - **Menu**: stage cards have no icons.
 - **Roads**: UVs in world metres (4 m cobble, 6 m planks, 8 m elsewhere), no stretching; finer grain in `T03_Asphalt`; pink centre dashes and white edge lines are geometry, not painted into the texture.
 - **Background lines**: the Rush mist walls are gone (they drew tall vertical bands); Stage 01's vertical mist banks fade out edge-on.
-- **Santa**: idle beside the road on the ground; warn, charge down the zone, turn on the road (a blocker, `turnS` 1.0 s), warn and charge back up another lane (`passes` 2), then rest on the road as a blocker (`restS` 1.4 s) and leave. Never in the air.
+- **Santa**: idle beside the road on the ground; warn, charge down the zone, turn on the road (a blocker, `turnS` 1.0 s), warn and charge back up another lane (`passes` 2), then stop on the road as a blocker. He stays parked where the last charge stopped (owner, 16 Dec 2026 6:55 PM) and only leaves that spot to warn and charge again once karts come up to a zone (at least `restS` 1.4 s later). Bots and the test driver pass him in another lane. Never in the air.
 - **Canyon ridge**: arc-length UVs, snow normal map, no icicles.
 - **New obstacles**: glove boxes (spring punch toward the road centre: warn 0.7 s, punch 0.14 s, hold 0.55 s, back 0.35 s), reindeer walking sideways across the road, giant lollipops that topple across a lane (warn 1 s, fall 0.4 s, down 1.8 s, rise 0.7 s). Placed in the plaza, market, bridge approach and pursuit sections.
 - **Power-ups**: Snowglobe Float is not given by gift boxes (`RUSH_BOX_ITEMS`); the course has no jumps that need it.

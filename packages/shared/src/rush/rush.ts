@@ -775,27 +775,29 @@ export class RushEngine implements StageEngine {
     const zone = Z[sa.z];
     const el = this.now - sa.at;
     const go = (st: RushSanta['st']) => { sa.st = st; sa.at = this.now; };
+    // the next rush: the zone with the most karts coming up to it (karts recently hit or rewound do not count)
+    const start = (): boolean => {
+      let best = -1, bestN = 0;
+      Z.forEach((z, i) => {
+        let n = 0;
+        for (const b of bodies) {
+          const st = this.state.get(b.id);
+          if (b.status === 'active' && st && st.fallEndsAt === 0 && st.santaSafeUntil <= this.now && st.s > z.s0 - S.triggerAheadM && st.s < z.s1 - 12) n++;
+        }
+        if (n > bestN) { bestN = n; best = i; }
+      });
+      if (best < 0) return false;
+      sa.z = best;
+      const zz = Z[best];
+      const decoy = this.decoys.find((d) => d.s > zz.s0 - S.decoyRangeM && d.s < zz.s1 + 5);
+      sa.lane = this.santaLane(bodies, zz, decoy?.lat);
+      sa.s = zz.s1; sa.prevS = zz.s1; sa.dir = 1; sa.passes = 0;
+      go('warn');
+      this.events.push({ kind: 'santaWarn', id: 'SANTA', z: sa.z, lane: sa.lane });
+      return true;
+    };
     switch (sa.st) {
-      case 'idle': {
-        let best = -1, bestN = 0;
-        Z.forEach((z, i) => {
-          let n = 0;
-          for (const b of bodies) {
-            const st = this.state.get(b.id);
-            if (b.status === 'active' && st && st.fallEndsAt === 0 && st.santaSafeUntil <= this.now && st.s > z.s0 - S.triggerAheadM && st.s < z.s1 - 12) n++;
-          }
-          if (n > bestN) { bestN = n; best = i; }
-        });
-        if (best < 0) break;
-        sa.z = best;
-        const zz = Z[best];
-        const decoy = this.decoys.find((d) => d.s > zz.s0 - S.decoyRangeM && d.s < zz.s1 + 5);
-        sa.lane = this.santaLane(bodies, zz, decoy?.lat);
-        sa.s = zz.s1; sa.prevS = zz.s1; sa.dir = 1; sa.passes = 0;
-        go('warn');
-        this.events.push({ kind: 'santaWarn', id: 'SANTA', z: sa.z, lane: sa.lane });
-        break;
-      }
+      case 'idle': start(); break;
       case 'warn': if (el >= S.warnS) { go('charge'); sa.prevS = sa.s; } break;
       case 'charge': {
         // dir 1: from the zone's end back toward its start (against the race); dir -1: with the race, from behind
@@ -817,9 +819,11 @@ export class RushEngine implements StageEngine {
         }
         break;
       case 'rest':
-        // parked on the road at the end of the zone: a blocking obstacle until he takes off for the next rush
+        // owner, 16 Dec 2026 6:55 PM: "after charging and rushing on players, retain santa's last stop position as a
+        // blocker on the track". He stays parked where the last charge stopped (a blocking obstacle) and only leaves
+        // that spot to warn and charge again, once restS has passed and karts come up to a zone.
         this.santaHits(bodies, sa.s - S.hitHalfLength, sa.s + S.hitHalfLength);
-        if (el >= S.restS) go('idle');
+        if (el >= S.restS) start();
         break;
     }
   }
@@ -1052,7 +1056,8 @@ export class RushEngine implements StageEngine {
     }
     // Santa's warned lane: get out of it
     const sa = this.santa, zone = this.track.santaZones[sa.z];
-    if (zone && (sa.st === 'warn' || sa.st === 'charge') && s.s > zone.s0 - RUSH.santa.triggerAheadM && s.s < zone.s1 && s.shieldUntil <= this.now) {
+    const parked = (sa.st === 'rest' || sa.st === 'turn') && s.s > sa.s - 35 && s.s < sa.s + RUSH.santa.hitHalfLength;
+    if (zone && (parked || ((sa.st === 'warn' || sa.st === 'charge') && s.s > zone.s0 - RUSH.santa.triggerAheadM && s.s < zone.s1)) && s.shieldUntil <= this.now) {
       if (Math.abs(latT - sa.lane) < RUSH.santa.hitHalfWidth + 1.4) latT = sa.lane + (sa.lane > 0 ? -5.4 : sa.lane < 0 ? 5.4 : (s.lane >= 0 ? 5.4 : -5.4));
     }
     const tx = ahead.x + ahead.lx * latT, tz = ahead.z + ahead.lz * latT;
