@@ -17,7 +17,7 @@ export const SHOTS = {
   STG01: { stage: 'STAGE_01_RED_LIGHT', view: JSON.parse(process.env.V1 ?? 'null') ?? { pos: [-4, 2.4, -95], look: [-17, 9, -185] } },
   STG02: { stage: 'STAGE_02_AGAWAN_BASE', view: JSON.parse(process.env.V2 ?? 'null') ?? { pos: [-24, 2.0, 31], look: [8, 5, 31] } }, // 27 Nov 2026: the dim, lit Christmas street
   // Christmas Rush (decision 060): the 30-kart starting grid is the subject, so this shot keeps the karts (bots).
-  STG03: { stage: 'STAGE_03_CHRISTMAS_RUSH', bots: true, view: JSON.parse(process.env.V3 ?? 'null') ?? { pos: [-22, 8, 22], look: [60, 2, -110] } }, // decision 066: the grid with the candyland city lit behind it
+  STG03: { stage: 'STAGE_03_CHRISTMAS_RUSH', bots: true, view: JSON.parse(process.env.V3 ?? 'null') ?? { pos: [-14, 6.5, -14], look: [14, 0.5, -120] } }, // decision 074: the 30-kart grid on the wider road, the arch and the misty candyland behind it
   // The Hunt left the match order (decision 060); its old menu art is kept as MENU_HUNT.webp.
   HUNT: { stage: 'STAGE_03_THE_HUNT', view: { pos: [-22, 2.2, -24], look: [18, 2.4, 8] } },
 };

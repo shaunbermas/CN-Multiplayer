@@ -31,11 +31,11 @@ export const RUSH_ATMOSPHERE: Record<Quality, { ground: number; bankEvery: numbe
 
 // ------------------------------------------------------------------------------------------ mist
 const mistVertex = /* glsl */ `
-attribute float aA; varying vec2 vUv; varying vec3 vWorld; varying float vA;
-void main() { vUv = uv; vA = aA; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
+attribute float aA; varying vec2 vUv; varying vec3 vWorld; varying vec3 vN; varying float vA;
+void main() { vUv = uv; vA = aA; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
 
 const mistFragment = /* glsl */ `
-uniform float uTime; uniform vec3 uColor; uniform float uOpacity; uniform float uVertical; varying vec2 vUv; varying vec3 vWorld; varying float vA;
+uniform float uTime; uniform vec3 uColor; uniform float uOpacity; uniform float uVertical; varying vec2 vUv; varying vec3 vWorld; varying vec3 vN; varying float vA;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
@@ -48,6 +48,8 @@ void main() {
     : smoothstep(0.22, 0.8, n) * smoothstep(0.0, 0.2, vUv.y) * (1.0 - smoothstep(0.8, 1.0, vUv.y));
   // never a hard edge: fade right in front of the camera, and wherever the sheet's own alpha says so
   a *= smoothstep(3.0, 14.0, distance(cameraPosition, vWorld)) * vA;
+  // a vertical sheet seen edge-on would show as a bright seam: fade it as the view slides along it
+  if (uVertical > 0.5) { vec3 v = normalize(cameraPosition - vWorld); a *= smoothstep(0.08, 0.45, abs(dot(normalize(vN), v))); }
   gl_FragColor = vec4(uColor, a * uOpacity);
   #include <colorspace_fragment>
 }`;
@@ -60,6 +62,7 @@ function toGeometry(s: Strip): THREE.BufferGeometry {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(s.uv, 2));
   g.setAttribute('aA', new THREE.Float32BufferAttribute(s.a, 1));
   g.setIndex(s.idx);
+  g.computeVertexNormals();
   g.computeBoundingSphere();
   return g;
 }
