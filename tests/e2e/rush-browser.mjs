@@ -64,8 +64,9 @@ try {
 
   const room = `rush-e2e-${Date.now() % 100000}`;
   // a 2-minute race (like the real one): the swiftshader CI runner draws the 30 karts, particles and ice slowly, and a
-  // 90 s race could end before the Phase 02 checks ran (PR #52)
-  const q = `autojoin=1&quality=medium&room=${room}&startStage=STAGE_03_CHRISTMAS_RUSH&testSeed=11&testRound=120&testBriefing=1`;
+  // 90 s race could end before the Phase 02 checks ran (PR #52); the mist and blizzard (decision 074) slow it further,
+  // and a 120 s race ended before the Santa check on CI (PR #59), so the test race is 3 minutes
+  const q = `autojoin=1&quality=medium&room=${room}&startStage=STAGE_03_CHRISTMAS_RUSH&testSeed=11&testRound=180&testBriefing=1`;
   const host = await open('host');
   await host.goto(`http://127.0.0.1:${PORT}/?name=Host&${q}`);
   await until(host, () => window.__cn?.round().stage === 'STAGE_03_CHRISTMAS_RUSH' && window.__cn.assets().environment === 'ready' && window.__cn.contestants()?.ready, 90_000, 'host ready');
@@ -193,7 +194,7 @@ try {
   report.phase03 = { audio: await host.evaluate(() => window.__cnRushAudio?.() ?? null), music: await host.evaluate(() => window.__cnRushMusic?.() ?? null), audioEngine: await host.evaluate(() => window.__cnAudio?.() ?? null) };
   if (report.phase03.audioEngine?.state === 'running') check(report.phase03.audio?.ambience && report.phase03.audio?.engine, `Christmas Rush sound loops not running: ${JSON.stringify(report.phase03.audio)}`);
   check(!report.phase03.audioEngine?.ambience, 'the Stage 01 night drone plays in Christmas Rush');
-  await until(host, () => window.__cn.round().phase !== 'active', 180_000, 'race end (timer)');
+  await until(host, () => window.__cn.round().phase !== 'active', 240_000, 'race end (timer)');
   report.phase03.final30 = await host.evaluate(() => window.__final30);
   check(report.phase03.final30, 'the final 30 seconds notice never showed');
   // Decision 066: same results as the other stages: the podium ceremony plus the shared stage board (placement points).
