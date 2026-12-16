@@ -132,7 +132,7 @@ export function buildMist(t: Track, q: Quality) {
   return { ground: toGeometry(ground), banks: toGeometry(banks), walls: toGeometry(walls), counts: { ground: layers.length, banks: nb, walls: wallLayers.length * 2 } };
 }
 
-const MIST_DAY = new THREE.Color('#f2eefc'), MIST_NIGHT = new THREE.Color('#8d93d8');
+const MIST_DAY = new THREE.Color('#e8f0f8'), MIST_NIGHT = new THREE.Color('#6f8fa8');
 
 export function RushMist() {
   const quality = useQuality();

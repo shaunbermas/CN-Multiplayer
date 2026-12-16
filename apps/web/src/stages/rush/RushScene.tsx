@@ -8,14 +8,14 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { projectOnTrack, rng, sampleAt, type Prop } from '@cn-trials/shared';
 import type { TrialRoom } from '../../net.ts';
 import { rushTrack as track } from './rushClient.ts';
 import { RushDressing, giantGift } from './RushDressing.tsx';
-import { Kit, candyEnv, kitLit, litMaterial } from './rushKit.ts';
+import { Kit, candyEnv, kitLit, litMaterial, snowyPine } from './rushKit.ts';
 import { RushLive } from './RushLive.tsx';
 import { RushAtmosphere, rushAtmosphereStatus } from './RushAtmosphere.tsx';
+import { RushMidground, rushMidground } from './RushMidground.tsx';
 import { RushArt, RushMatte, RushSky, rushArtStatus, rushNormal, rushTexture } from './RushArt.tsx';
 import asphaltUrl from '../../../../../blender/exports/stage03/T03_Asphalt.webp?url';
 import cobbleUrl from '../../../../../blender/exports/stage03/T03_Cobble.webp?url';
@@ -40,10 +40,12 @@ export const rushAssets = {
   watcher: 'ready' as const,
   /** Texture or backdrop load failures (from RushArt). */
   get problems(): string[] { return rushArtStatus.problems; },
-  /** Decision 066: where the midground curtains stand (outer hull and the infield). */
-  get matte() { return { curtain: rushArtStatus.curtain, infield: rushArtStatus.infield }; },
+  /** Decision 076: the painted snowy-mountain layers drawn (Stage 01's treatment). */
+  get matte() { return rushArtStatus.matte; },
   /** decision 074: mist sheets and blizzard flakes the current tier turned on. */
   get atmosphere() { return { ...rushAtmosphereStatus }; },
+  /** Decision 076: the 3D midground (pines, Stage 01 tree cutouts, drifts, giant candy). */
+  get midground() { return { ...rushMidground }; },
   length: Math.round(track.length),
   checkpoints: track.checkpoints.length,
   drawCalls: 0,
@@ -257,26 +259,6 @@ function useInstances(name: string, geo: () => THREE.BufferGeometry, mat: () => 
   return mesh;
 }
 
-/** A pine of unit height centred at 0.5 (base at -0.5): three green tiers with snow on each, a trunk and a star. */
-function snowyPine(): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
-  const paint = (g: THREE.BufferGeometry, hex: string) => {
-    const c = new THREE.Color(hex), n = g.getAttribute('position').count, a = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
-    g.setAttribute('color', new THREE.BufferAttribute(a, 3));
-    return g.index ? g.toNonIndexed() : g;
-  };
-  parts.push(paint(new THREE.CylinderGeometry(0.08, 0.1, 0.16, 8).translate(0, -0.42, 0), '#8a5a3c'));
-  [[-0.36, 1, 0.42], [-0.08, 0.78, 0.36], [0.18, 0.55, 0.32]].forEach(([y, r, h]) => {
-    parts.push(paint(new THREE.ConeGeometry(r, h, 12).translate(0, y + h / 2, 0), '#22834a'));
-    parts.push(paint(new THREE.ConeGeometry(r * 0.62, h * 0.42, 12).translate(0, y + h * 0.79, 0), '#f6fbff')); // snow on the tier
-  });
-  parts.push(paint(new THREE.OctahedronGeometry(0.07, 0).scale(1, 1.3, 0.5).translate(0, 0.53, 0), '#ffd43b'));
-  const g = mergeGeometries(parts.map((p) => { p.deleteAttribute('uv'); return p; }))!;
-  g.computeVertexNormals();
-  return g;
-}
-
 const M = (x: number, y: number, z: number, sx = 1, sy = 1, sz = 1, ry = 0) =>
   new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), new THREE.Vector3(sx, sy, sz));
 
@@ -383,6 +365,7 @@ export function RushScene({ room }: { room: TrialRoom }) {
     <group name="STG03_CHRISTMAS_RUSH">
       <RushSky />
       <RushMatte />
+      <RushMidground />
       <DrawCount />
       <Ground />
       <Road />

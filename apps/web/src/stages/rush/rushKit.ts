@@ -263,3 +263,23 @@ export function disposeChunked(group: THREE.Object3D): void {
   group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); mat = m.material as THREE.Material; } });
   (mat as THREE.Material | null)?.dispose();
 }
+
+/** A pine of unit height centred at 0.5 (base at -0.5): three green tiers with snow on each, a trunk and a star. */
+export function snowyPine(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const paint = (g: THREE.BufferGeometry, hex: string) => {
+    const c = new THREE.Color(hex), n = g.getAttribute('position').count, a = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+    return g.index ? g.toNonIndexed() : g;
+  };
+  parts.push(paint(new THREE.CylinderGeometry(0.08, 0.1, 0.16, 8).translate(0, -0.42, 0), '#8a5a3c'));
+  [[-0.36, 1, 0.42], [-0.08, 0.78, 0.36], [0.18, 0.55, 0.32]].forEach(([y, r, h]) => {
+    parts.push(paint(new THREE.ConeGeometry(r, h, 12).translate(0, y + h / 2, 0), '#22834a'));
+    parts.push(paint(new THREE.ConeGeometry(r * 0.62, h * 0.42, 12).translate(0, y + h * 0.79, 0), '#f6fbff')); // snow on the tier
+  });
+  parts.push(paint(new THREE.OctahedronGeometry(0.07, 0).scale(1, 1.3, 0.5).translate(0, 0.53, 0), '#ffd43b'));
+  const g = mergeGeometries(parts.map((p) => { p.deleteAttribute('uv'); return p; }))!;
+  g.computeVertexNormals();
+  return g;
+}

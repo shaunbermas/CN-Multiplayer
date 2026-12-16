@@ -185,7 +185,7 @@ export function RushFx({ room }: { room: TrialRoom }) {
       e.set(pose.pitch, pose.yaw, pose.roll, 'YXZ'); q.setFromEuler(e);
       const near = dCam < 30 ? 1 : 0.35;
       const flipping = !!r?.flip?.includes(id) || (id === room.id && localKart.flipT >= 0);
-      const fxs = r?.fx?.[id] ?? '';
+      const fxs = r?.fx?.[id] ?? (window as unknown as { __cnFx?: Record<string, string> }).__cnFx?.[id] ?? '';
       // backwards (the kart's +Z), for sprays and exhaust
       const bx = Math.sin(pose.yaw), bz = Math.cos(pose.yaw);
       let a = acc.current.get(id) ?? 0;
@@ -232,7 +232,7 @@ export function RushFx({ room }: { room: TrialRoom }) {
           const jitter = () => (Math.random() - 0.5) * 0.8;
           const tone = Math.random();
           add.emit(v.x, v.y, v.z, bx * (3 + Math.random() * 2) + jitter(), 0.4 + Math.random() * 0.6, bz * (3 + Math.random() * 2) + jitter(),
-            c.set(tone < 0.4 ? '#ffe066' : tone < 0.75 ? '#ff922b' : '#ff4d8d'), 0.34, 0.06, 0.28 + Math.random() * 0.12, 0, -1.5, 2.5, 0.95);
+            c.set(tone < 0.4 ? '#ffe066' : tone < 0.75 ? '#ff922b' : '#ff4d8d'), 0.46, 0.08, 0.28 + Math.random() * 0.12, 0, -1.5, 2.5, 0.95);
           if (Math.random() < 0.25) add.emit(v.x, v.y, v.z, bx * 2 + jitter() * 2, 0.8 + Math.random(), bz * 2 + jitter() * 2, c.set(CANDY[Math.floor(Math.random() * CANDY.length)]), 0.18, 0.04, 0.5, 1, 1.5, 1.2, 1);
         }
         if (id === room.id && Math.random() < 0.6 * rate) {

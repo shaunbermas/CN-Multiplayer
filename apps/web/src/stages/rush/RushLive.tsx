@@ -9,6 +9,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { energyShell, flameCone, flameGeometry, shockGeometry, shockwave, speedLines } from './rushFxMaterials.ts';
 import { RUSH, obstacleAt, rng, sampleAt, type Obstacle } from '@cn-trials/shared';
 import { CANDY, cupcake, gingerbread, reindeer } from './RushArt.tsx';
 import type { TrialRoom } from '../../net.ts';
@@ -41,7 +42,7 @@ function iceShards(r: number): THREE.BufferGeometry {
   return out;
 }
 
-export const rushLive = { boxes: 0, santa: 'idle', santaVisible: false, warnLane: '', decoys: 0, frost: 0, shields: 0, trails: 0, globes: 0, obstacles: 0, obstaclesOut: 0 };
+export const rushLive = { boxes: 0, santa: 'idle', santaVisible: false, warnLane: '', decoys: 0, frost: 0, shields: 0, trails: 0, globes: 0, obstacles: 0, obstaclesOut: 0, flames: 0, speedLines: 0 };
 
 
 /** Which obstacles wear a different look (by id). */
@@ -487,25 +488,36 @@ function PowerUps({ room }: { room: TrialRoom }) {
       // Gingerbread Decoy: a brief, see-through gingerbread double of a kart (owner brief: translucent duplicate)
       decoys: mk(decoy.geometry(), Object.assign(kitLit(), { transparent: true, opacity: 0.62, depthWrite: false }), 32, 'RUSH_DECOYS'),
       // Snowglobe Float: a faint glowing globe round the kart and a soft glow on the road under it
-      globes: mk(new THREE.SphereGeometry(1.9, 16, 12), new THREE.MeshBasicMaterial({ color: '#a5d8ff', transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }), 32, 'RUSH_FLOAT_GLOBES'),
+      // decision 076: a snow-globe shell with a glass rim, a soap-film sheen and snow swirling inside
+      globes: mk(new THREE.SphereGeometry(1.9, 28, 18), energyShell({ color: '#a5d8ff', rim: '#dff1ff', kind: 'globe' }), 32, 'RUSH_FLOAT_GLOBES'),
       glows: mk(new THREE.CircleGeometry(1.6, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#74c0fc', transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }), 32, 'RUSH_FLOAT_GLOWS'),
       // Frost Trail (owner 16 Dec 2026: "make it look like an actual ice instead of just a circle shape with color"):
       // a frozen puddle of faceted crystals with a frosted rim and an uneven edge (T03_Frost), glossy, each patch
       // turned its own way, with a little cluster of standing ice shards in it
       frost: mk(new THREE.PlaneGeometry(RUSH.items.frost.patchR * 2.3, RUSH.items.frost.patchR * 2.3).rotateX(-Math.PI / 2), litMaterial({ map: rushTexture(frostUrl, 'frost trail', false), color: '#ffffff', roughness: 0.06, metalness: 0.1, envMap: candyEnv(), envMapIntensity: 1, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, emissive: '#2a6f9e', emissiveIntensity: 0.25 }), 320, 'RUSH_FROST'),
       shards: mk(iceShards(RUSH.items.frost.patchR), litMaterial({ color: '#d8f3ff', roughness: 0.05, metalness: 0.1, envMap: candyEnv(), envMapIntensity: 1.1, transparent: true, opacity: 0.88, emissive: '#3a8cc4', emissiveIntensity: 0.3, flatShading: true }), 320, 'RUSH_FROST_SHARDS'),
-      shields: mk(new THREE.SphereGeometry(1.7, 16, 12), new THREE.MeshBasicMaterial({ color: '#63e6be', transparent: true, opacity: 0.25, depthWrite: false }), 32, 'RUSH_SHIELDS'),
-      rings: mk(new THREE.TorusGeometry(1, 0.12, 6, 32).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd43b', transparent: true, opacity: 0.8, depthWrite: false, toneMapped: false }), 8, 'RUSH_PULSE_RINGS'),
+      // decision 076: a real bubble: clear in the middle, a bright rim, rainbow film and faint rippling cells
+      shields: mk(new THREE.SphereGeometry(1.7, 28, 18), energyShell({ color: '#63e6be', rim: '#c3fae8', kind: 'shield' }), 32, 'RUSH_SHIELDS'),
+      // decision 076: the Pulse is a wall of golden air that rushes out and fades (two a beat apart)
+      rings: mk(shockGeometry(), shockwave('#ffd43b'), 8, 'RUSH_PULSE_RINGS'),
+      // decision 076: boost and Turbo flames from both exhausts (the particles in RushFx.tsx ride on top of these)
+      flames: mk(flameGeometry(), flameCone(), 64, 'RUSH_BOOST_FLAMES'),
     };
   }, []);
   useEffect(() => () => { for (const im of Object.values(sets)) { im.geometry.dispose(); (im.material as THREE.Material).dispose(); } }, [sets]);
   const pulses = useRef<{ x: number; y: number; z: number; t: number }[]>([]);
   const feedSeen = useRef(0);
   const tmp = useMemo(() => ({ m: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(), v: new THREE.Vector3(), s: new THREE.Vector3(), c: new THREE.Color() }), []);
+  const lines = useMemo(() => speedLines(), []);
+  useEffect(() => () => { lines.geometry.dispose(); (lines.material as THREE.Material).dispose(); }, [lines]);
+  const boostLook = useRef(0);
   useFrame((st, dt) => {
     const r = room.round.rush;
     const t = st.clock.elapsedTime;
     const { m, q, e, v, s, c } = tmp;
+    // effects per kart (the room's, plus a review/test hook that can show any effect on any kart)
+    const fxMap: Record<string, string> = { ...(r?.fx ?? {}), ...((window as unknown as { __cnFx?: Record<string, string> }).__cnFx ?? {}) };
+    for (const k of ['globes', 'shields', 'flames'] as const) (sets[k].material as THREE.ShaderMaterial).uniforms.uTime.value = t;
     // gift boxes: bob and turn
     const ids = r?.boxes ?? [];
     ids.forEach((id, i) => {
@@ -535,7 +547,7 @@ function PowerUps({ room }: { room: TrialRoom }) {
     sets.frost.count = sets.shards.count = fr.length; sets.frost.instanceMatrix.needsUpdate = sets.shards.instanceMatrix.needsUpdate = true;
     // Bubble Shields round karts that have one up
     let n = 0;
-    for (const [id, fx] of Object.entries(r?.fx ?? {})) {
+    for (const [id, fx] of Object.entries(fxMap)) {
       if (!fx.includes('S')) continue;
       const pose = kartPoses.get(id);
       if (!pose || !pose.visible) continue;
@@ -545,12 +557,28 @@ function PowerUps({ room }: { room: TrialRoom }) {
     }
     sets.shields.count = n; sets.shields.instanceMatrix.needsUpdate = true;
     // Peppermint Turbo trails (and your own Space boost), Snowglobe Float glow
-    let tn = 0, gn = 0;
+    let tn = 0, gn = 0, fn = 0;
     for (const [id, pose] of kartPoses) {
       if (!pose.visible || !room.players.has(id)) continue;
-      const fx = r?.fx?.[id] ?? '';
+      const fx = fxMap[id] ?? '';
       // decision 067: boost and Turbo flames are particles now (RushFx.tsx); count the karts boosting for tests
-      if (fx.includes('T') || (id === room.id && localKart.boostFx > 0)) tn += 2;
+      const turbo = fx.includes('T'), mine = id === room.id && localKart.boostFx > 0;
+      if (turbo || mine) {
+        tn += 2;
+        // two flames out of the exhausts, licking longer at full boost; Turbo burns bigger than a Space boost
+        if (fn < 63 && !(r?.flip?.includes(id))) {
+          e.set(pose.pitch, pose.yaw, pose.roll, 'YXZ'); q.setFromEuler(e);
+          const big = turbo ? 1.25 : 1;
+          const fade = mine && !turbo ? Math.min(1, localKart.boostFx / 0.35) : 1;
+          for (const side of [-0.22, 0.22]) {
+            const len = (1.6 + Math.sin(t * 31 + side * 50 + fn) * 0.25 + Math.random() * 0.35) * big * fade;
+            const rad = 0.17 * big * (0.6 + 0.4 * fade);
+            v.set(side, 0.52, 1.36).applyQuaternion(q);
+            v.x += pose.x; v.y += pose.y; v.z += pose.z;
+            m.compose(v, q, s.set(rad, rad, len)); sets.flames.setMatrixAt(fn++, m);
+          }
+        }
+      }
       if (fx.includes('F') && gn < 32) {
         const k = 1 + Math.sin(t * 4 + gn) * 0.05;
         m.compose(v.set(pose.x, pose.y + 0.8, pose.z), q.identity(), s.set(k, k, k)); sets.globes.setMatrixAt(gn, m);
@@ -560,6 +588,16 @@ function PowerUps({ room }: { room: TrialRoom }) {
       }
     }
     sets.globes.count = sets.glows.count = gn; sets.globes.instanceMatrix.needsUpdate = sets.glows.instanceMatrix.needsUpdate = true;
+    sets.flames.count = fn; sets.flames.instanceMatrix.needsUpdate = true;
+    // your own boost: speed lines rush out from the middle of the screen
+    const myFx = fxMap[room.id] ?? '';
+    const forced = (window as unknown as { __cnBoostLook?: number }).__cnBoostLook; // review/test hook
+    const want = forced ?? (localKart.active && (localKart.boostFx > 0 || myFx.includes('T')) ? 1 : 0);
+    boostLook.current += (want - boostLook.current) * (1 - Math.exp(-dt * (want ? 10 : 4)));
+    const lu = (lines.material as THREE.ShaderMaterial).uniforms;
+    lu.uAmount.value = boostLook.current; lu.uTime.value = t; lu.uAspect.value = st.size.width / Math.max(1, st.size.height);
+    lines.visible = boostLook.current > 0.01;
+    rushLive.flames = fn; rushLive.speedLines = boostLook.current;
     rushLive.trails = tn / 2; rushLive.globes = gn;
     // Jingle Bell Pulse: a golden ring that grows to the pulse radius
     for (const ev of room.rushFeed) {
@@ -567,6 +605,8 @@ function PowerUps({ room }: { room: TrialRoom }) {
       feedSeen.current = ev.n;
       if (ev.kind === 'use' && ev.item === 'pulse') { const pose = kartPoses.get(ev.id); if (pose) pulses.current.push({ x: pose.x, y: pose.y + 0.5, z: pose.z, t: 0 }); }
     }
+    const hook = window as unknown as { __cnPulseAt?: (x: number, y: number, z: number) => void };
+    hook.__cnPulseAt ??= (x, y, z) => { pulses.current.push({ x, y, z, t: 0 }); };
     // two rings a beat apart, like a sound wave from the bell
     pulses.current = pulses.current.filter((p) => (p.t += dt) < 0.75).slice(-4);
     let rn = 0;
@@ -574,12 +614,12 @@ function PowerUps({ room }: { room: TrialRoom }) {
       const u = (p.t - lag) / 0.6;
       if (u < 0 || u > 1) continue;
       const rr = 0.5 + (RUSH.items.pulse.radius - 0.5) * u;
-      m.compose(v.set(p.x, p.y + lag, p.z), q.identity(), s.set(rr, 1 + (1 - u) * 2, rr)); sets.rings.setMatrixAt(rn++, m);
+      m.compose(v.set(p.x, p.y - 0.4, p.z), q.identity(), s.set(rr, 0.15 + (1 - u) * 2.45, rr)); sets.rings.setMatrixAt(rn++, m);
     }
     sets.rings.count = rn; sets.rings.instanceMatrix.needsUpdate = true;
     rushLive.boxes = ids.length; rushLive.decoys = dec.length; rushLive.frost = fr.length; rushLive.shields = n;
   });
-  return <>{Object.values(sets).map((im) => <primitive key={im.name} object={im} />)}</>;
+  return <>{Object.values(sets).map((im) => <primitive key={im.name} object={im} />)}<primitive object={lines} /></>;
 }
 
 const hintG = { i: -1 };
