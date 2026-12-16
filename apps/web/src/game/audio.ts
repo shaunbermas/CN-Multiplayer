@@ -79,7 +79,6 @@ export function applyVolume(): void {
   master.gain.setTargetAtTime(v * v, ctx.currentTime, 0.03); // perceptual curve
 }
 
-export function isMuted(): boolean { return settings.muted; }
 export function setMuted(m: boolean): void { updateSettings({ muted: m }); applyVolume(); }
 export function toggleMute(): void { setMuted(!settings.muted); }
 

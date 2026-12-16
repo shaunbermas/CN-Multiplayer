@@ -14,6 +14,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import lighting from '../../../../../blender/exports/STAGE_01_LIGHTING.json';
 import type { TrialRoom } from '../../net.ts';
 import type { Quality } from '../../game/quality.ts';
@@ -124,6 +125,23 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
+// Lamp glare: camera-facing quads, all floods in one draw call (the eight separate sprites cost eight calls).
+const glareVertex = /* glsl */ `
+attribute vec2 corner; varying vec2 vUv; uniform float uSize;
+void main() {
+  vec4 mv = viewMatrix * vec4(position, 1.0);
+  mv.xy += corner * uSize;
+  vUv = corner + 0.5;
+  gl_Position = projectionMatrix * mv;
+}`;
+const glareFragment = /* glsl */ `
+uniform sampler2D map; uniform vec3 uColor; uniform float uOpacity; varying vec2 vUv;
+void main() {
+  vec4 t = texture2D(map, vUv);
+  gl_FragColor = vec4(uColor * t.rgb, t.a * uOpacity);
+  #include <colorspace_fragment>
+}`;
+
 function LightCones() {
   const group = useMemo(() => {
     const g = new THREE.Group();
@@ -133,33 +151,53 @@ function LightCones() {
       vertexShader: coneVertex, fragmentShader: coneFragment, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
       uniforms: { uColor: { value: new THREE.Color(SKY.amber) }, uStrength: { value: 0.085 } }, // Phase 10: softer beams (was 0.13)
     });
-    const glareMat = new THREE.SpriteMaterial({ map: lampGlowTexture(), color: new THREE.Color(SKY.amber), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false, opacity: 0.6 }); // Phase 10: less glare (was 0.85)
+    // Final pass (16 Dec 2026): every cone is baked into one mesh, and every glare into another, so the floods cost
+    // two draw calls instead of sixteen. Additive and without depth writes, so the draw order inside a mesh is free.
+    const cones: THREE.BufferGeometry[] = [];
+    const centres: number[] = [], corners: number[] = [], index: number[] = [];
     for (const l of floods) {
       const len = 26;
       const r = Math.tan(THREE.MathUtils.degToRad((l.angleDeg ?? 40) * 0.5)) * len * 0.85;
       const geo = new THREE.ConeGeometry(r, len, 24, 1, true);
       geo.translate(0, -len / 2, 0); // apex at the lamp
-      const cone = new THREE.Mesh(geo, mat);
-      cone.position.set(...(l.position as [number, number, number]));
       const dir = new THREE.Vector3(...(l.direction as [number, number, number])).normalize();
-      cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir);
-      cone.renderOrder = 5;
-      g.add(cone);
+      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir);
+      geo.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...(l.position as [number, number, number])), q, new THREE.Vector3(1, 1, 1)));
+      cones.push(geo);
       // Lamp glare on the flood head, so every floodlight reads as switched on (all tiers).
-      const glare = new THREE.Sprite(glareMat);
-      glare.position.copy(cone.position);
-      glare.scale.set(5.5, 5.5, 1);
-      glare.renderOrder = 6;
-      g.add(glare);
+      const base = centres.length / 3;
+      for (const [cx, cy] of [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]) { centres.push(...(l.position as [number, number, number])); corners.push(cx, cy); }
+      index.push(base, base + 1, base + 2, base, base + 2, base + 3);
     }
+    const coneMesh = new THREE.Mesh(mergeGeometries(cones, false)!, mat);
+    for (const c of cones) c.dispose();
+    coneMesh.renderOrder = 5;
+    g.add(coneMesh);
+    const glareGeo = new THREE.BufferGeometry();
+    glareGeo.setAttribute('position', new THREE.Float32BufferAttribute(centres, 3));
+    glareGeo.setAttribute('corner', new THREE.Float32BufferAttribute(corners, 2));
+    glareGeo.setIndex(index);
+    const glareMat = new THREE.ShaderMaterial({
+      vertexShader: glareVertex, fragmentShader: glareFragment, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+      uniforms: { map: { value: lampGlowTexture() }, uColor: { value: new THREE.Color(SKY.amber) }, uOpacity: { value: 0.6 }, uSize: { value: 5.5 } }, // Phase 10: less glare (was 0.85)
+    });
+    const glare = new THREE.Mesh(glareGeo, glareMat);
+    glare.renderOrder = 6;
+    glare.frustumCulled = false; // the quads grow in the vertex shader, so the bounds of the centres are too small
+    g.add(glare);
     atmosphereStatus.cones = floods.length;
     atmosphereStatus.glares = floods.length;
     return g;
   }, []);
   useEffect(() => () => {
-    const mats = new Set<THREE.Material>();
-    group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { if (!(o as THREE.Sprite).isSprite) m.geometry.dispose(); mats.add(m.material as THREE.Material); } });
-    for (const m of mats) { (m as THREE.SpriteMaterial).map?.dispose(); m.dispose(); }
+    group.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      m.geometry.dispose();
+      const mat = m.material as THREE.ShaderMaterial;
+      (mat.uniforms.map?.value as THREE.Texture | undefined)?.dispose();
+      mat.dispose();
+    });
     atmosphereStatus.cones = 0; atmosphereStatus.glares = 0;
   }, [group]);
   return <primitive object={group} />;

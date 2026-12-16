@@ -16,5 +16,3 @@ export const FOG = {
   horizonMix: 0.92,
 };
 
-/** Share of fog at a distance (for tests and docs). */
-export const fogAmount = (d: number) => 1 - Math.exp(-((FOG.density * d) ** 2));

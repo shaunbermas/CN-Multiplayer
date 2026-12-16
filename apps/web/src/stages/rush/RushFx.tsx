@@ -21,7 +21,6 @@ import { sampleAt, sectionAt, type RushItem } from '@cn-trials/shared';
 import type { TrialRoom } from '../../net.ts';
 import { useQuality } from '../../game/quality.ts';
 import { groundAt, kartPoses, localKart, rushTrack as track } from './rushClient.ts';
-import { rushSound } from './rushAudio.ts';
 
 /** Test and perf hook. */
 export const rushFx = { alive: 0, add: 0, alpha: 0, emitted: 0 };

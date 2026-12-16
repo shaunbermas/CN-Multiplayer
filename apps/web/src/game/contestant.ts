@@ -17,7 +17,6 @@ import detailUrl from '../../../../blender/exports/contestant/CNT_Detail.webp?ur
 import normalUrl from '../../../../blender/exports/contestant/CNT_Normal.webp?url';
 import manifest from '../../../../blender/exports/contestant/CNTRIAL_CONTESTANT_MANIFEST.json';
 
-export const CONTESTANT_URLS = { glb: glbUrl, detail: detailUrl, normal: normalUrl };
 
 // Region ids (manifest.regions): 0-4 colourway colours, 5+ fixed for everyone.
 const FIXED = manifest.fixed_region_colours as Record<string, string>;

@@ -27,6 +27,5 @@ export function activeStage(room: { round: { stage: string }; stage: string }): 
 
 // Default-stage aliases for code that runs before any room exists (preload, asset hooks).
 const initial = stageFor(DEFAULT_STAGE_ID);
-export const stageDef = initial.def;
 export const stageGeo = initial.geo;
 export const stageObstacles: ResolvedObstacles | null = initial.obstacles;

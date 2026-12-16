@@ -15,7 +15,7 @@
 //   5. better place in the last stage played
 //   6. earlier to join the room (deterministic last resort, so there is always exactly one winner)
 import { ROUND, type Placing } from './round.ts';
-import { DEFAULT_STAGE_ID, MATCH_ORDER, OFFICIAL_ORDER, resolveStageId } from './stages.ts';
+import { MATCH_ORDER, OFFICIAL_ORDER, resolveStageId } from './stages.ts';
 import { TeamChampionship, type TeamStageResult, type TeamStanding } from './teamChampionship.ts';
 import type { TeamSlot } from './teams.ts';
 
