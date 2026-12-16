@@ -12,7 +12,8 @@ import { projectOnTrack, rng, sampleAt, type Prop } from '@cn-trials/shared';
 import type { TrialRoom } from '../../net.ts';
 import { rushTrack as track } from './rushClient.ts';
 import { RushDressing, giantGift } from './RushDressing.tsx';
-import { Kit, candyEnv, kitLit, litMaterial, snowyPine } from './rushKit.ts';
+import { Kit, candyEnv, kitLit, litMaterial } from './rushKit.ts';
+import { pineCutouts } from './RushMidground.tsx';
 import { RushLive } from './RushLive.tsx';
 import { RushAtmosphere, rushAtmosphereStatus } from './RushAtmosphere.tsx';
 import { RushMidground, rushMidground } from './RushMidground.tsx';
@@ -318,9 +319,13 @@ function Props() {
     byKind.snowman.flatMap((p) => [{ m: M(p.x, 0.9, p.z, p.r, p.r * 0.95, p.r) }, { m: M(p.x, 2.15, p.z, p.r * 0.65, p.r * 0.65, p.r * 0.65) }]));
   const rocks = useInstances('RUSH_PROP_ROCKS', () => new THREE.DodecahedronGeometry(1, 0), () => new THREE.MeshStandardMaterial({ color: '#a9cbe0', roughness: 0.3, metalness: 0.1 }),
     byKind.rock.map((p) => ({ m: M(p.x, 0.6, p.z, p.r, p.r * 0.7, p.r) })));
-  // decision 074: a layered, snow-dusted candy pine with a gold star instead of the blockout cone (one instanced mesh)
-  const trees = useInstances('RUSH_PROP_TREES', snowyPine, kitLit,
-    byKind.tree.filter((p) => p.id !== 'PLAZA_TREE').map((p) => ({ m: M(p.x, yAt(p) + 3.2, p.z, p.r * 1.6, 6.4, p.r * 1.6) }))); // the plaza tree is RushDressing's grand tree
+  // owner, 16 Dec 2026 8:36 PM ("I prefer you use actual pine tree, the ones at the back ... maybe lessen it"): the
+  // roadside pines are Stage 01's realistic conifer cutouts now, about 60 % of the old count (the plaza tree is
+  // RushDressing's grand tree)
+  const trees = useMemo(() => pineCutouts('RUSH_PROP_TREES',
+    byKind.tree.filter((p, i) => p.id !== 'PLAZA_TREE' && i % 5 < 3).map((p, i) => ({ x: p.x, y: yAt(p) - 0.2, z: p.z, h: 7.5 + (i % 4) * 1.4, yaw: i * 1.7, cell: i })), '#e2eaf3'),
+  [byKind]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { trees.geometry.dispose(); (trees.material as THREE.Material).dispose(); }, [trees]);
   return <>{[stalls, snow, rocks, trees].map((m) => <primitive key={m.name} object={m} />)}</>;
 }
 

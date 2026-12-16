@@ -24,13 +24,13 @@ import matte from '../../../../../blender/exports/stage03/STAGE_03_MATTE.json';
 import cloudsUrl from '../../../../../blender/exports/stage03/RS01_Clouds.webp?url';
 import peaksUrl from '../../../../../blender/exports/stage03/RS02_FarPeaks.webp?url';
 import ridgesUrl from '../../../../../blender/exports/stage03/RS03_Ridges.webp?url';
-import woodsUrl from '../../../../../blender/exports/stage03/RS04_SnowWoods.webp?url';
 import treesUrl from '../../../../../blender/exports/stage03/T03_Trees.webp?url';
 import snowUrl from '../../../../../blender/exports/stage03/T03_Snow.webp?url';
 import snowNUrl from '../../../../../blender/exports/stage03/T03_Snow_N.webp?url';
 import giftAtlasUrl from '../../../../../blender/exports/stage02/T02_StreetAtlas.webp?url';
 import { Kit, candyPost, chunked, disposeChunked, kitLit, litMaterial, peppermint } from './rushKit.ts';
 import { localKart, rushTrack as track } from './rushClient.ts';
+import { pineCutouts, type PinePlacement } from './RushMidground.tsx';
 
 /** Load problems, for the HUD's error panel and the tests. */
 export const rushArtStatus = { problems: [] as string[], trees: 0, bulbs: 0, gifts: 0, pools: 0, matte: 0 };
@@ -66,6 +66,21 @@ export function nightAt(s: number): number {
 /** The current night level (0 evening .. 1 night), eased; written by RushSky every frame, read by the materials. */
 export const rushNight = { n: 0, target: 0 };
 
+/**
+ * The whiteout (owner, 16 Dec 2026 8:36 PM: "add a part of the track wherein the wind is strong due to the snow so it
+ * should have much less visibility on the track"): the open shore past the Frozen Lake's thin ice, up to Santa's
+ * Pursuit. The wind howls snow across the road and the fog closes in (fog x3.4: half gone at about 26 m), easing in and
+ * out over `ramp` m. Looks only: the race rules are the same. Review hook: window.__cnWhiteout (0..1).
+ */
+export const RUSH_WHITEOUT = { s0: 1065, s1: 1160, ramp: 35, fog: 3.4 };
+/** The current whiteout level (0..1), eased; written by RushSky, read by the matte layers and the blizzard. */
+export const rushWeather = { whiteout: 0 };
+export function whiteoutAt(s: number): number {
+  const W = RUSH_WHITEOUT;
+  const t = Math.max(0, Math.min(1, Math.min(s - (W.s0 - W.ramp), W.s1 + W.ramp - s) / W.ramp));
+  return t * t * (3 - 2 * t);
+}
+
 // a bright, cheerful late afternoon and a festive blue-violet Christmas night (owner, 15 Dec 2026: "more christmassy,
 // more lively ... this should not feel more of a thriller"); never black
 // decision 074 (owner, 16 Dec 2026: "add a mist effect ... like stage 1 ... polished, clean, there's depth"): a soft
@@ -92,13 +107,13 @@ export function RushSky() {
     const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
       uniforms: {
-        uNight: { value: 0 }, uTime: { value: 0 }, uFog: { value: c(DAY.fog) },
+        uNight: { value: 0 }, uTime: { value: 0 }, uWhite: { value: 0 }, uFog: { value: c(DAY.fog) },
         dTop: { value: c(DAY.top) }, dMid: { value: c(DAY.mid) }, dLow: { value: c(DAY.low) },
         nTop: { value: c(NIGHT.top) }, nMid: { value: c(NIGHT.mid) }, nLow: { value: c(NIGHT.low) },
       },
       vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: /* glsl */ `
-        uniform float uNight, uTime; uniform vec3 dTop, dMid, dLow, nTop, nMid, nLow, uFog; varying vec3 vP;
+        uniform float uNight, uTime, uWhite; uniform vec3 dTop, dMid, dLow, nTop, nMid, nLow, uFog; varying vec3 vP;
         float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         void main(){
           float h = vP.y;
@@ -126,6 +141,8 @@ export function RushSky() {
           col += mix(vec3(1.0, 0.96, 0.88) * (halo * 0.9 + disc * 0.35), vec3(0.88, 0.94, 1.0) * (halo + disc * 1.1), uNight);
           // decision 074: the low sky dissolves into the fog, like Stage 01's horizon
           col = mix(col, uFog, 0.94 * (1.0 - smoothstep(-0.02, 0.4, h)));
+          // the whiteout: blowing snow hides the sky too (a faint glow of the aurora stays overhead)
+          col = mix(col, uFog, uWhite * mix(0.97, 0.75, smoothstep(0.3, 0.9, h)));
           gl_FragColor = vec4(col, 1.0);
           #include <colorspace_fragment>
         }`,
@@ -154,7 +171,7 @@ export function RushSky() {
     };
   }, [scene, gl, quality, parts]);
   useEffect(() => () => { parts.dome.geometry.dispose(); parts.mat.dispose(); parts.hemi.dispose(); parts.moon.dispose(); parts.warm.dispose(); }, [parts]);
-  const cD = useMemo(() => ({ fogD: new THREE.Color(DAY.fog), fogN: new THREE.Color(NIGHT.fog), hD: new THREE.Color('#cfdcf2'), hN: new THREE.Color('#a4c4e6'), gD: new THREE.Color('#7c8aa6'), gN: new THREE.Color('#3c5270'), mD: new THREE.Color('#fff2de'), mN: new THREE.Color('#b8d2ff') }), []);
+  const cD = useMemo(() => ({ fogD: new THREE.Color(DAY.fog), fogN: new THREE.Color(NIGHT.fog), hD: new THREE.Color('#cfdcf2'), hN: new THREE.Color('#a4c4e6'), gD: new THREE.Color('#7c8aa6'), gN: new THREE.Color('#3c5270'), mD: new THREE.Color('#fff2de'), mN: new THREE.Color('#b8d2ff'), whiteD: new THREE.Color('#e4ecf5'), whiteN: new THREE.Color('#7f97ad') }), []);
   useFrame((state, dt) => {
     // where the view is: your kart's distance along the course, or the camera's when you are not driving
     const fixedView = (window as unknown as { __cnView?: unknown }).__cnView;
@@ -167,8 +184,16 @@ export function RushSky() {
     parts.mat.uniforms.uNight.value = n;
     parts.mat.uniforms.uTime.value = state.clock.elapsedTime;
     parts.dome.position.copy(camera.position);
+    const wantW = (window as unknown as { __cnWhiteout?: number }).__cnWhiteout ?? whiteoutAt(s);
+    rushWeather.whiteout += (wantW - rushWeather.whiteout) * (1 - Math.exp(-Math.min(dt, 0.1) * 3));
+    const w = rushWeather.whiteout;
     const fog = scene.fog as THREE.FogExp2 | null;
-    if (fog) { fog.color.copy(cD.fogD).lerp(cD.fogN, n); parts.mat.uniforms.uFog.value.copy(fog.color); }
+    if (fog) {
+      fog.color.copy(cD.fogD).lerp(cD.fogN, n).lerp(n > 0.5 ? cD.whiteN : cD.whiteD, w * 0.65);
+      fog.density = RUSH_FOG.density * (1 + (RUSH_WHITEOUT.fog - 1) * w);
+      parts.mat.uniforms.uFog.value.copy(fog.color);
+    }
+    parts.mat.uniforms.uWhite.value = w;
     if (scene.background instanceof THREE.Color && fog) scene.background.copy(fog.color);
     // night stays readable: a cool moonlit fill, the warm sunset light goes out
     parts.hemi.intensity = 1.55 - 0.45 * n;
@@ -189,9 +214,12 @@ export function RushSky() {
 // woods at the valley edge) on cylinders at growing distances round the course, so they slide against each other as
 // you drive. No buildings, no lights painted in: they dissolve into the same fog as the course (by distance, capped so
 // a soft silhouette stays) and darken to a moonlit blue at night. The old candyland curtains are gone.
-const MATTE_URL: Record<string, string> = { RS01_Clouds: cloudsUrl, RS02_FarPeaks: peaksUrl, RS03_Ridges: ridgesUrl, RS04_SnowWoods: woodsUrl };
-/** Most of the fog each layer takes (the far peaks fade most; the near woods keep more of their shape). */
-const MATTE_CAP: Record<string, number> = { RS01_Clouds: 0.5, RS02_FarPeaks: 0.7, RS03_Ridges: 0.6, RS04_SnowWoods: 0.5 };
+// Owner, 16 Dec 2026 8:36 PM: "Add more mist on the background so the trees are less visible, also remove those
+// patterned horizontal line trees and just add more mist since its snowing": the striped RS04 woods are gone and every
+// layer takes more of the fog.
+const MATTE_URL: Record<string, string> = { RS01_Clouds: cloudsUrl, RS02_FarPeaks: peaksUrl, RS03_Ridges: ridgesUrl };
+/** Most of the fog each layer takes (the far peaks fade most). */
+const MATTE_CAP: Record<string, number> = { RS01_Clouds: 0.72, RS02_FarPeaks: 0.86, RS03_Ridges: 0.8 };
 
 /** Inward-facing open cylinder; u runs once round. */
 function cylinder(radius: number, height: number, bottom: number, segments = 128): THREE.BufferGeometry {
@@ -259,7 +287,8 @@ export function RushMatte() {
     for (const o of group.children) {
       const u = ((o as THREE.Mesh).material as THREE.ShaderMaterial).uniforms;
       u.uNight.value = rushNight.n;
-      if (fog) u.uTint.value.copy(fog.color);
+      if (fog) { u.uTint.value.copy(fog.color); u.uDensity.value = fog.density; }
+      u.uCap.value = (MATTE_CAP[o.name] ?? 0.6) + (1 - (MATTE_CAP[o.name] ?? 0.6)) * rushWeather.whiteout * 0.95; // the mountains vanish in the whiteout
       const map = u.map.value as THREE.Texture;
       if (map.userData.drift && quality !== 'low') map.offset.x = (map.offset.x + map.userData.drift * Math.min(dt, 0.1)) % 1;
     }
@@ -342,6 +371,8 @@ interface ArtBuild {
   kicker: Kit;
   candy: Kit;
   mtnTrees: THREE.BufferGeometry[];
+  /** Plain pines as Stage 01's realistic conifer cutouts (owner, 16 Dec 2026 8:36 PM: the painted ones looked too fake). */
+  pines: PinePlacement[];
 }
 
 const CELLS = art.sprites.T03_Trees.cells as Record<string, number[]>;
@@ -502,7 +533,9 @@ function snowMountain(k: ArtBuild): void {
       const ci = side < 0 ? Math.floor(rt() * 7) + 1 : nc - 2 - Math.floor(rt() * 7); // t between about 13 and 40
       const vi = (ri * nc + ci) * 3;
       const h = 4 + rt() * 4;
-      k.mtnTrees.push(treeGeo(CELLS[rt() < 0.12 ? 'decorated' : ['pine', 'spruce', 'fir'][Math.floor(rt() * 3)]], pos[vi] + (rt() - 0.5) * 2, pos[vi + 1] - 0.3, pos[vi + 2] + (rt() - 0.5) * 2, h, rt() * 3, 0.9 + rt() * 0.1));
+      const deco = rt() < 0.12, cell = Math.floor(rt() * 3), x = pos[vi] + (rt() - 0.5) * 2, y = pos[vi + 1] - 0.3, z = pos[vi + 2] + (rt() - 0.5) * 2, yaw = rt() * 3, sh = 0.9 + rt() * 0.1;
+      if (deco) k.mtnTrees.push(treeGeo(CELLS.decorated, x, y, z, h, yaw, sh));
+      else k.pines.push({ x, y, z, h: h * 1.25, yaw, cell });
     }
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
@@ -720,13 +753,12 @@ function build(low: boolean): ArtBuild {
   const key = low ? 'low' : 'full';
   if (built && built.key === key) return built.b;
   rushArtStatus.trees = 0; rushArtStatus.gifts = 0;
-  const k: ArtBuild = { trees: new THREE.BufferGeometry(), bulbs: new Dots(), halos: new Dots(), wires: [], pools: [], beams: [], gifts: new Decals(), bows: new Kit(), poles: new Kit({ ao: true, soft: true }), rock: new THREE.BufferGeometry(), kicker: new Kit({ ao: true, soft: true }), candy: new Kit({ ao: true, soft: true }), mtnTrees: [] };
+  const k: ArtBuild = { trees: new THREE.BufferGeometry(), bulbs: new Dots(), halos: new Dots(), wires: [], pools: [], beams: [], gifts: new Decals(), bows: new Kit(), poles: new Kit({ ao: true, soft: true }), rock: new THREE.BufferGeometry(), kicker: new Kit({ ao: true, soft: true }), candy: new Kit({ ao: true, soft: true }), mtnTrees: [], pines: [] };
   const r = rng(0x7ee5);
   const [pz, m, b, c, lk, pu, f] = track.sections.map((x) => x.from);
 
   // ---- trees: three bands beside the road (none in the market streets, on the bridge deck or inside the factory)
   const trees: THREE.BufferGeometry[] = [];
-  const sprite = ['pine', 'spruce', 'fir'];
   const decorated: { x: number; y: number; z: number; h: number }[] = [];
   // decision 069 (owner 7:03 PM: "Use more png backgrounds to lessen the load ... use just any element of candies,
   // etc. ... But lesser"): about half the old density; the painted candyland panorama carries the distance
@@ -745,9 +777,9 @@ function build(low: boolean): ArtBuild {
       if (r() < (near ? 0.72 : 0.22)) { mixedProp(k, x, z, p.yaw + (r() - 0.5) * 1.2 + (side > 0 ? Math.PI : 0), r, !near); continue; }
       const h = 6 + r() * 7;
       const deco = near && (p.sec === 0 || p.sec === 4 || p.sec === 5) && r() < 0.35;
-      const cell = CELLS[deco ? 'decorated' : sprite[Math.floor(r() * 3)]];
-      trees.push(treeGeo(cell, x, -0.1, z, h, r() * Math.PI, 0.85 + r() * 0.2));
-      if (deco) decorated.push({ x, y: 0, z, h });
+      const pick = Math.floor(r() * 3), yaw = r() * Math.PI, sh = 0.85 + r() * 0.2;
+      if (deco) { trees.push(treeGeo(CELLS.decorated, x, -0.1, z, h, yaw, sh)); decorated.push({ x, y: 0, z, h }); }
+      else if (pick !== 2) k.pines.push({ x, y: -0.2, z, h: h * 1.3, yaw, cell: pick }); // about two thirds of them: fewer pines
     }
   }
   // the plaza's village and the finish: a few decorated trees in front of the houses
@@ -882,6 +914,7 @@ export function RushArt() {
     const treeTex = rushTexture(treesUrl, 'tree sprites', false);
     const trees = new THREE.Mesh(k.trees, new THREE.MeshBasicMaterial({ map: treeTex, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide }));
     trees.name = 'RUSH_TREES';
+    const pines = pineCutouts('RUSH_PINES', k.pines, '#d4dde9');
     const rockTex = rushTexture(snowUrl, 'mountain snow');
     // decision 077: the snow's normal map too, so the mountain and cliff read as packed snow like the ground
     const rock = new THREE.Mesh(k.rock, litMaterial({ map: rockTex, normalMap: rushNormal(snowNUrl, 'mountain snow normals'), normalScale: new THREE.Vector2(1.2, 1.2), vertexColors: true, roughness: 0.55, metalness: 0.02, side: THREE.DoubleSide }));
@@ -950,15 +983,15 @@ export function RushArt() {
     const head = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, toneMapped: false, color: '#fff1c8' }));
     head.name = 'RUSH_HEADLIGHTS';
     head.renderOrder = 2;
-    return { trees, rock, kicker, candy, poles, bows, gifts, bulbs, halos, wires, pools, beams, head, textures: [treeTex, rockTex, giftTex, poolTex] };
+    return { trees, pines, rock, kicker, candy, poles, bows, gifts, bulbs, halos, wires, pools, beams, head, textures: [treeTex, rockTex, giftTex, poolTex] };
   }, [k]);
   useEffect(() => () => {
     disposeChunked(o.candy);
-    for (const m of [o.trees, o.rock, o.kicker, o.poles, o.bows, o.gifts, o.bulbs, o.halos, o.wires, o.pools, o.beams, o.head]) (m.material as THREE.Material).dispose();
+    for (const m of [o.trees, o.pines, o.rock, o.kicker, o.poles, o.bows, o.gifts, o.bulbs, o.halos, o.wires, o.pools, o.beams, o.head]) (m.material as THREE.Material).dispose();
     for (const m of [o.kicker, o.poles, o.bows, o.wires, o.pools, o.beams, o.head]) m.geometry.dispose();
     for (const t of o.textures) t.dispose();
     built = null; // the merged geometries were freed with the meshes above; a later mount builds them again
-    o.trees.geometry.dispose(); o.rock.geometry.dispose(); o.gifts.geometry.dispose(); o.bulbs.geometry.dispose(); o.halos.geometry.dispose();
+    o.trees.geometry.dispose(); o.pines.geometry.dispose(); o.rock.geometry.dispose(); o.gifts.geometry.dispose(); o.bulbs.geometry.dispose(); o.halos.geometry.dispose();
   }, [o]);
   useFrame(() => {
     const cam = camera as THREE.PerspectiveCamera;
@@ -988,6 +1021,7 @@ export function RushArt() {
   return (
     <>
       <primitive object={o.trees} />
+      <primitive object={o.pines} />
       <primitive object={o.rock} />
       <primitive object={o.kicker} />
       <primitive object={o.candy} />

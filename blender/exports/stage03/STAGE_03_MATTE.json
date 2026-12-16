@@ -9,7 +9,7 @@
       "past": 1000,
       "height": 700,
       "bottom": -40,
-      "fog": 0.35,
+      "fog": 0.5,
       "order": 0,
       "drift": 0.0012,
       "texture": "blender/exports/stage03/RS01_Clouds.webp",
@@ -24,7 +24,7 @@
       "past": 700,
       "height": 340,
       "bottom": -40,
-      "fog": 0.42,
+      "fog": 0.62,
       "order": 1,
       "texture": "blender/exports/stage03/RS02_FarPeaks.webp",
       "px": [
@@ -38,7 +38,7 @@
       "past": 360,
       "height": 150,
       "bottom": -20,
-      "fog": 0.34,
+      "fog": 0.55,
       "order": 2,
       "texture": "blender/exports/stage03/RS03_Ridges.webp",
       "px": [
@@ -46,20 +46,6 @@
         512
       ],
       "runtime_bytes": 115848
-    },
-    {
-      "id": "RS04_SnowWoods",
-      "past": 190,
-      "height": 64,
-      "bottom": -5,
-      "fog": 0.26,
-      "order": 3,
-      "texture": "blender/exports/stage03/RS04_SnowWoods.webp",
-      "px": [
-        4096,
-        512
-      ],
-      "runtime_bytes": 362576
     }
   ]
 }

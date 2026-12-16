@@ -454,3 +454,9 @@ gingerbread man, swinging sock, cookie wheel, falling cupcake. All in the one ca
 - **New obstacles**: glove boxes (spring punch toward the road centre: warn 0.7 s, punch 0.14 s, hold 0.55 s, back 0.35 s), reindeer walking sideways across the road, giant lollipops that topple across a lane (warn 1 s, fall 0.4 s, down 1.8 s, rise 0.7 s). Placed in the plaza, market, bridge approach and pursuit sections.
 - **Power-ups**: Snowglobe Float is not given by gift boxes (`RUSH_BOX_ITEMS`); the course has no jumps that need it.
 - **Final results**: one restart button (Retry Stage).
+
+## Mistier background, realistic pines, whiteout (decision 078)
+
+- **Background**: RS04 (striped woods) removed; RS01-RS03 take more fog.
+- **Pines**: every plain pine is a Stage 01 conifer cutout (`pineCutouts`); decorated Christmas trees stay painted sprites. Counts: midground Low 220 / Medium 420 / High 600, roadside about 60 % of the layout's tree props, roadside sprites about two thirds.
+- **Whiteout** (`RUSH_WHITEOUT` in `RushArt.tsx`): s 1065-1160, 35 m ramps; fog density x3.4 and lighter, sky and matte layers fade out, blizzard wind x5.5 with bigger flakes. Visual only. Review hook `window.__cnWhiteout = 0..1`.

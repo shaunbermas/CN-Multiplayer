@@ -17,7 +17,7 @@ import { rng, type Track } from '@cn-trials/shared';
 import { useQuality } from '../../game/quality.ts';
 import type { Quality } from '../../game/quality.ts';
 import { rushTrack as track } from './rushClient.ts';
-import { rushNight } from './RushArt.tsx';
+import { rushNight, rushWeather } from './RushArt.tsx';
 
 /** What the current tier turned on, for tests (window.__cn.assets().rushAtmosphere). */
 export const rushAtmosphereStatus = { mistSheets: 0, mistBanks: 0, mistWalls: 0, flakes: 0 };
@@ -248,9 +248,13 @@ export function RushBlizzard() {
     const t = state.clock.elapsedTime, d = Math.min(dt, 0.1);
     // gusting wind (a few slow sines): mostly sideways, sometimes a strong blow, never still
     const gust = 0.6 + 0.4 * Math.sin(t * 0.23) + 0.35 * Math.max(0, Math.sin(t * 0.61 + 1.3)) ** 3;
-    wind.off.x += (3.2 * gust + 0.6 * Math.sin(t * 0.9)) * d;
-    wind.off.z += (1.6 * gust + 0.5 * Math.cos(t * 0.7)) * d;
-    wind.off.y -= (2.1 + 0.8 * gust) * d;
+    // the whiteout: a gale drives the snow sideways, thicker and bigger
+    const w = rushWeather.whiteout, gale = 1 + 4.5 * w;
+    wind.off.x += (3.2 * gust + 0.6 * Math.sin(t * 0.9)) * gale * d;
+    wind.off.z += (1.6 * gust + 0.5 * Math.cos(t * 0.7)) * gale * d;
+    wind.off.y -= (2.1 + 0.8 * gust) * (1 + 0.8 * w) * d;
+    u.uSize.value = 0.11 * (1 + 0.7 * w);
+    u.uAlpha.value = 0.9 + 0.1 * w;
     // keep the numbers small (the shader wraps by the box anyway)
     if (Math.abs(wind.off.x) > 1e4) wind.off.x %= BOX.x * 10;
     if (Math.abs(wind.off.y) > 1e4) wind.off.y %= BOX.y * 10;
