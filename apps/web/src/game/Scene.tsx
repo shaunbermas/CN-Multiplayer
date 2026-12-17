@@ -9,7 +9,7 @@ import { ContestantInstance, assignLods, contestantCpu, enableShadowLayer, conte
 import type { PlayerView, TrialRoom } from '../net.ts';
 import { hud } from './hudStore.ts';
 import { AdaptiveQuality, quality, restartWarmup } from './quality.ts';
-import { weakGpu } from './qualityStore.ts';
+import { HOLD_MAX_MS, QUALITY_ORDER, dprSteps, saveSetting, setQuality, stageCompiling, stageWarm, startSetting, weakGpu } from './qualityStore.ts';
 import { attachInput, input } from './input.ts';
 import { Predictor } from './predictor.ts';
 import { sfx } from './audio.ts';
@@ -133,7 +133,7 @@ function Contestant({ id, room, local, predictor }: { id: string; room: TrialRoo
     // Crouch (The Hunt): a lower stance, presentation only (the local player shows their own key at once).
     const crouching = room.round.hunt && p.status === 'active' && (local ? input.crouch : false);
     if (inst) inst.root.scale.y += ((crouching ? 0.8 : 1) - inst.root.scale.y) * Math.min(1, dt * 12);
-    if (local && predictor?.current && canMove(room)) {
+    if (local && predictor?.current && (canMove(room) || isFrozen(room))) {
       // Interpolated between fixed steps (LocalController runs first each frame), so no stair-stepping.
       const r = predictor.current.render;
       g.position.set(r.x, 0, r.z);
@@ -571,7 +571,12 @@ function LocalController({ room, predictor }: { room: TrialRoom; predictor: Reac
     // Player-side movement (decision 054): our own position is the truth, except when the room places us itself
     // (a new stage, a respawn, a capture: a new teleport epoch) or we cannot move (briefing, knocked over, frozen).
     if (tpSeen.current !== me.tp) { tpSeen.current = me.tp; pr.reset({ x: me.x, z: me.z, vx: 0, vz: 0 }); }
-    if (!mobile) pr.reset({ x: me.x, z: me.z, vx: 0, vz: 0 });
+    // Frozen in ice (Stage 01): hold exactly where we were caught. Snapping to the room's copy of our position (one
+    // round trip old) made the contestant and the camera jerk backwards the moment the ice formed (owner, 17 Dec 2026:
+    // "When I froze in stage 1 it lags or delay").
+    const iced = isFrozen(room);
+    if (!mobile && !iced) pr.reset({ x: me.x, z: me.z, vx: 0, vz: 0 });
+    else if (iced && (pr.state.vx || pr.state.vz)) pr.reset({ x: pr.state.x, z: pr.state.z, vx: 0, vz: 0 });
     const redLight = phase === 'active' && activeStage(room).def.rules === 'red_light_green_light';
     // Fixed 30 Hz steps, matching the server simulation. Locked phases still send (zero) inputs so acks flow.
     acc.current += dt;
@@ -610,7 +615,7 @@ function LocalController({ room, predictor }: { room: TrialRoom; predictor: Reac
     const out = (me.status === 'spotted' || me.status === 'captured') && !room.agawan;
     if (out) { if (spottedAt.current === null) spottedAt.current = clock.current; } else spottedAt.current = null;
     const deathCam = spottedAt.current !== null ? Math.min(1, (clock.current - spottedAt.current) / SPOTTED_HOLD_S) : -1;
-    if (mobile || me.status === 'finished') {
+    if (mobile || iced || me.status === 'finished') {
       fx = rp.x; fz = rp.z;
     } else if (deathCam >= 0 && deathCam < 1) {
       fx = me.x; fz = me.z;
@@ -686,27 +691,115 @@ function Players({ room, predictor }: { room: TrialRoom; predictor: React.RefObj
  * critical path where the browser supports parallel compiles (compileAsync), ignoring what the camera can see.
  */
 export const shaderWarmup = { key: '', programs: 0, ms: 0 };
+/** The start-up probe's verdict on each stage (tests and the perf overlay read it through window.__cn.renderInfo). */
+export const startupProbe = { stage: '', steps: [] as string[], renderMs: 0, frameMs: 0, ms: 0 };
+const PROBE_SKIP = 3, PROBE_FRAMES = 10;
+
 function ShaderWarmup({ stageId, ready }: { stageId: string; ready: () => boolean }) {
   const { gl, scene, camera } = useThree();
+  const setDpr = useThree((st) => st.setDpr);
   const tick = useRef(0);
   const busy = useRef(false);
-  useEffect(() => { restartWarmup(); }, [stageId]);
+  const probe = useRef({ n: 0, raf: [] as number[], draw: [] as number[], acc: 0, ups: 0, tries: 0, t0: 0 });
+  // A new stage starts on its remembered setting (or the device default), behind the loading screen.
+  useEffect(() => {
+    restartWarmup();
+    stageWarm.since = 0; stageWarm.probing = false;
+    const st = startSetting(stageId);
+    if (st.dpr !== quality.dpr) { quality.dpr = st.dpr; setDpr(st.dpr); }
+    setQuality(st.tier);
+    startupProbe.stage = stageId; startupProbe.steps = [`${st.tier}@${st.dpr}x`]; startupProbe.ms = 0;
+    probe.current = { n: 0, raf: [], draw: [], acc: 0, ups: 0, tries: 0, t0: performance.now() };
+  }, [stageId, setDpr]);
+  // Hold every draw until this stage's shaders are compiled in parallel; time the draws while probing.
+  useEffect(() => {
+    const draw = gl.render;
+    const ctx = gl.getContext();
+    gl.render = function (sc: THREE.Object3D, c: THREE.Camera) {
+      if (stageCompiling(stageId)) return;
+      if (!stageWarm.probing) { draw.call(gl, sc, c); return; }
+      const t = performance.now();
+      draw.call(gl, sc, c);
+      ctx.finish();
+      probe.current.acc += performance.now() - t;
+    };
+    return () => { gl.render = draw; };
+  }, [gl, stageId]);
   useFrame((_, dt) => {
+    if (stageWarm.probing) { probeFrame(dt); return; }
     tick.current += dt;
-    if (busy.current || tick.current < 0.2) return; // checked five times a second, whatever the frame rate
+    if (busy.current || tick.current < 0.1) return;
     tick.current = 0;
     const key = `${stageId}:${quality.tier}:${contestantInstances.size}`;
     if (shaderWarmup.key === key || !ready() || contestantStatus.state !== 'ready') return;
     busy.current = true;
     const t0 = performance.now();
+    const tier = quality.tier;
+    // A tier change in play holds the frame from now; a stage still loading keeps its first deadline.
+    if (stageWarm.stage === stageId && stageWarm.tier !== tier) stageWarm.since = performance.now();
     gl.compileAsync(scene, camera).catch(() => undefined).finally(() => {
       shaderWarmup.key = key;
       shaderWarmup.programs = gl.info.programs?.length ?? 0;
       shaderWarmup.ms = Math.round(performance.now() - t0);
+      stageWarm.tier = tier;
       busy.current = false;
       restartWarmup();
+      if (stageWarm.stage !== stageId) {
+        // Hidden frames: post-processing passes (not in the scene graph) compile here too, then the timing.
+        stageWarm.probing = true; const p = probe.current; p.n = 0; p.raf = []; p.draw = []; p.acc = 0;
+      }
     });
   });
+  function finish() {
+    stageWarm.probing = false;
+    stageWarm.stage = stageId;
+    startupProbe.ms = Math.round(performance.now() - probe.current.t0);
+    saveSetting(stageId);
+    restartWarmup();
+  }
+  /** One hidden frame of the start-up probe: time it, and once there are enough, decide. */
+  function probeFrame(dt: number) {
+    const p = probe.current;
+    if (quality.urlPinned) { if (++p.n > PROBE_SKIP) finish(); return; } // tests pin the setting: nothing to choose
+    if (p.n++ >= PROBE_SKIP) { p.raf.push(dt * 1000); p.draw.push(p.acc); }
+    p.acc = 0;
+    const med = (a: number[]) => [...a].sort((x, y) => x - y)[a.length >> 1];
+    // Clearly too slow already (under 25 fps): decide now instead of sitting through more slow frames.
+    if (p.raf.length < PROBE_FRAMES && !(p.raf.length >= 4 && med(p.raf) > 40)) return;
+    const frameMs = med(p.raf), renderMs = med(p.draw);
+    startupProbe.frameMs = +frameMs.toFixed(1); startupProbe.renderMs = +renderMs.toFixed(1);
+    p.n = 0; p.raf = []; p.draw = []; p.tries++;
+    const slow = frameMs > 20 || renderMs > 14;
+    const timeUp = p.tries >= 6 || performance.now() - stageWarm.since > HOLD_MAX_MS - 1500;
+    if (slow && !timeUp) {
+      // Lower the resolution by as much as the measured cost asks for (pixels scale with its square), then the tier.
+      const factor = Math.max(frameMs / 16.7, renderMs / 12);
+      const want = quality.dpr / Math.sqrt(factor);
+      const steps = dprSteps();
+      const lower = steps.filter((d) => d < quality.dpr - 1e-6);
+      const pick = lower.find((d) => d <= want + 1e-6) ?? lower[lower.length - 1];
+      const i = QUALITY_ORDER.indexOf(quality.tier);
+      if (pick !== undefined && (want >= steps[steps.length - 1] - 1e-6 || quality.pinned || i === 0)) {
+        quality.dpr = pick; setDpr(pick);
+      } else if (!quality.pinned && i > 0) {
+        setQuality(QUALITY_ORDER[i - 1]); // recompiles behind the loading screen, then probes again
+        stageWarm.probing = false;
+      } else { finish(); return; }
+      startupProbe.steps.push(`${quality.tier}@${quality.dpr}x (${frameMs.toFixed(0)}/${renderMs.toFixed(0)} ms)`);
+      return;
+    }
+    // Plenty of headroom on a remembered lower tier: try one tier up once (the setting heals after a bad day).
+    const i = QUALITY_ORDER.indexOf(quality.tier);
+    const top = weakGpu ? 0 : QUALITY_ORDER.length - 1;
+    if (!slow && !timeUp && !quality.pinned && p.ups === 0 && i < top && frameMs < 18 && renderMs < 6) {
+      p.ups++;
+      setQuality(QUALITY_ORDER[i + 1]);
+      stageWarm.probing = false;
+      startupProbe.steps.push(`${quality.tier}@${quality.dpr}x (up)`);
+      return;
+    }
+    finish();
+  }
   return null;
 }
 
@@ -760,6 +853,7 @@ export function Scene({ room, onStageError }: { room: TrialRoom; onStageError: (
   const predictor = useRef<Predictor | null>(null);
   useStageId(room);
   const stage = activeStage(room);
+  useEffect(() => { STAGE_SCENES[stage.def.id]?.preload(); }, [stage.def.id]);
   const stageModule = STAGE_SCENES[stage.def.id] ?? Object.values(STAGE_SCENES)[0];
   if (!predictor.current) {
     const me = room.self;
@@ -787,7 +881,7 @@ export function Scene({ room, onStageError }: { room: TrialRoom; onStageError: (
       match: () => ({ ...room.round.match }),
       assets: () => JSON.parse(JSON.stringify(stageModule.assets)),
       quality: () => JSON.parse(JSON.stringify(quality)),
-      renderInfo: () => ({ ...renderInfo, warmup: { ...shaderWarmup } }),
+      renderInfo: () => ({ ...renderInfo, warmup: { ...shaderWarmup }, probe: { ...startupProbe, steps: [...startupProbe.steps] } }),
     };
   }, [room, stageModule, stage]);
   const StageScene = stageModule.Scene;
@@ -818,4 +912,6 @@ export function Scene({ room, onStageError }: { room: TrialRoom; onStageError: (
   );
 }
 
-for (const m of Object.values(STAGE_SCENES)) m.preload();
+// Only the stage being played downloads and decodes its models (owner, 17 Dec 2026: "less loading time when loading
+// a stage"). Every stage used to preload at once, so a game starting in Stage 02 or 03 also fetched and decoded
+// Stage 01's 4 MB of models and The Watcher on the main thread while its own stage was loading.

@@ -38,6 +38,8 @@
     "test:e2e:ceremony": "tsx tests/e2e/ceremony.mjs",
     "test:perf": "tsx tests/e2e/stage-perf.mjs",
     "test:draws": "tsx tests/e2e/draw-breakdown.mjs",
+    "test:startup": "tsx tests/e2e/startup.mjs",
+    "test:gpu-cost": "tsx tests/e2e/gpu-cost.mjs",
     "test:netsize": "tsx tests/load/snapshot-size.mjs",
     "shots:hud": "tsx tests/e2e/hud-shots.mjs",
     "test:rush": "tsx tests/integration/rush.mjs",

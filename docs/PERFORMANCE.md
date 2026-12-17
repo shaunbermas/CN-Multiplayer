@@ -47,6 +47,35 @@ Decision 056 (2 Dec 2026): Stage 02 lost the decorative light poles and most han
 
 Stage 02 re-measured **2 Dec 2026** after decision 055 (utility poles, gutters, wet street, plaza tree). The poles, cables and the bigger tree join the existing merged meshes and line set; the gutters and the wet-ground light reflections add one draw call each. No real-time lights were added: the wet look is a gloss mask on the ground materials plus mirrored glow sprites.
 
+## Stage start-up and device setting (decision 087, 17 Dec 2026)
+
+Owner, 17 Dec 2026: the game lagged on his M2 MacBook Air, "The loading of the game is too long, it's lag when it
+starts. When I froze in stage 1 it lags or delay ... Load right away the setting that matches their device not while
+playing the game".
+
+- **Shaders compile behind the loading screen.** The canvas draws nothing until the stage's shaders are compiled in
+  parallel (`ShaderWarmup` in `game/Scene.tsx`, `stageWarm` in `game/qualityStore.ts`); the loading screen stays up
+  until then. Before, the stage appeared first and the browser then compiled each shader on the spot inside the first
+  frames: `npm run test:startup` counted 39 / 40 / 67 shaders compiled after Stages 01 / 02 / 03 appeared, with
+  frames of 1.2 / 2.1 / 2.2 s under software rendering. Now 0 in every stage. Compiling only the final lighting setup
+  also cut the shaders a stage builds: Stage 02 High 82 to 36, Stage 03 High 107 to 49 (`test:perf`).
+- **The device's setting is chosen while loading.** After the compile, still hidden, the stage draws about a dozen
+  real frames and times them. Too slow: it lowers the resolution by what the timing asks for, then the tier, and
+  times again (at most 6 rounds, never past the 12 s safety limit). The setting it settles on (and any later step
+  by the in-play monitor) is remembered per graphics chip and stage in `localStorage` (`cn-trials-perf-v1`), so the
+  next load starts there. A remembered lower tier with lots of headroom tries one tier up once, so a bad day heals.
+  `?quality=` still pins everything (tests); a tier picked in Settings keeps its tier and only the resolution adapts.
+  `window.__cn.renderInfo().probe` shows the steps.
+- **Frozen in Stage 01:** your contestant and camera hold exactly where you were caught. They used to jump back to the
+  room's copy of your position (one round trip old) the moment the ice formed.
+- **Only the stage being played downloads its models.** Every stage used to preload at start-up, so a game starting
+  in Stage 02 or 03 also fetched and decoded Stage 01's environment and The Watcher (about 4 MB).
+
+Where the pixels go (`npm run test:gpu-cost`, software rendering, ratios only): Stage 01 High costs about 2.5x
+Stage 02 or 03 per frame. Its biggest switchable costs are the 7 spot lights (about 14 %), the finish-gate area light
+(about 10 %), the sky reflections (about 11 %) and the moon shadow (about 8 %); Stage 02's mist veils and other
+transparent layers are about 20 % of its frame, and its Low tier costs the same as High.
+
 ## What keeps lower-end machines smooth
 
 - **Adaptive quality** (default "Auto"):

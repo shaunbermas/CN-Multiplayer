@@ -151,6 +151,14 @@ try {
     .catch(() => errors.push('Frozen player does not see the Frozen banner'));
   const iceShown = await pageB.evaluate((id) => !!window.__cnThree?.scene.getObjectByName(`PLAYER_${id}`)?.getObjectByName('ICE_SHELL')?.visible, idB);
   if (!iceShown) errors.push('The ice effect is not shown on the frozen contestant');
+  // Held where caught (owner, 17 Dec 2026: "When I froze in stage 1 it lags or delay"): Beta's own contestant must
+  // not slide back to the room's older copy of Beta's position while in the ice.
+  const heldAt = async () => pageB.evaluate((id) => { const g = window.__cnThree?.scene.getObjectByName(`PLAYER_${id}`); const s = window.__cn.self(); return g && s ? { gx: g.position.x, gz: g.position.z, sx: s.x, sz: s.z } : null; }, idB);
+  const h1 = await heldAt(); await sleep(400); const h2 = await heldAt();
+  if (h1 && h2) {
+    const drift = Math.hypot(h2.gx - h1.gx, h2.gz - h1.gz), off = Math.hypot(h2.gx - h2.sx, h2.gz - h2.sz);
+    if (drift > 0.05 || off > 0.05) errors.push(`A frozen contestant should hold still where caught (moved ${drift.toFixed(3)} m, ${off.toFixed(3)} m from the caught spot)`);
+  }
   step('frozen checked');
   await pageB.screenshot({ path: `${shots}/s1-4_frozen_view.png`, timeout: 120_000 });
   // The server stamps each spotting with its round time; the seeded schedule says which signal that was.

@@ -10,6 +10,7 @@ import { inviteLink } from '../net.ts';
 import { hud } from '../game/hudStore.ts';
 import { signalView } from '../game/roundClock.ts';
 import { freezeView } from '../game/freeze.ts';
+import { stageLoading } from '../game/qualityStore.ts';
 import { activeStage } from '../game/stage.ts';
 import { STAGE_SCENES } from '../stages/registry.ts';
 import { Brand, SettingsPanel } from './Menu.tsx';
@@ -244,7 +245,8 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
   const stage = activeStage(room).def;
   const scene = STAGE_SCENES[stage.id] ?? Object.values(STAGE_SCENES)[0];
   const assets = scene.assets as { environment?: string; watcher?: string; problems: string[] };
-  const loading = assets.environment !== 'ready' || assets.watcher !== 'ready';
+  // Also while the stage's shaders compile (the canvas holds its frame until then: no freeze at the start).
+  const loading = assets.environment !== 'ready' || assets.watcher !== 'ready' || stageLoading(stage.id);
   const r = room.round;
   const m = r.match;
   const me = room.self;
