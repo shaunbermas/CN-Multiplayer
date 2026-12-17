@@ -376,6 +376,18 @@ function Watcher({ room, search }: { room: TrialRoom; search: boolean }) {
   const spotSeen = useRef<{ key: string; at: number }>({ key: '', at: 0 });
   const look = useRef<WatcherLook | null>(null);
   const w = stageGeo.watcher!;
+  // Measure the height during the first render, before the animation mixer can move a bone: once a clip has
+  // played, skinned bounds follow the pose (a CI run once read 27.6 m mid-clip). Detach to measure in the
+  // asset's own frame, since a reused scene may already sit under the plinth-height group.
+  const restBox = useMemo(() => {
+    const parent = gltf.scene.parent;
+    parent?.remove(gltf.scene);
+    gltf.scene.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(gltf.scene, true);
+    parent?.add(gltf.scene);
+    gltf.scene.updateMatrixWorld(true);
+    return box;
+  }, [gltf]);
 
   useEffect(() => {
     // Verify the asset against the stage contract once: clips, anchors, height (28 m), feet on its root.
@@ -398,14 +410,7 @@ function Watcher({ room, search }: { room: TrialRoom; search: boolean }) {
       const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
       if (m?.name?.startsWith('MAT_Watcher_Lens_') && !m.userData.stage15) { m.emissiveIntensity *= 1.8; m.userData.stage15 = true; }
     });
-    // Measure in the asset's own frame: by now the scene may already sit under the plinth-height group,
-    // so detach it for the measurement (skinned bounds use the bones' world matrices).
-    const parent = gltf.scene.parent;
-    parent?.remove(gltf.scene);
-    gltf.scene.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(gltf.scene, true);
-    parent?.add(gltf.scene);
-    gltf.scene.updateMatrixWorld(true);
+    const box = restBox;
     stage01Assets.watcherHeight = +(box.max.y - box.min.y).toFixed(3);
     if (Math.abs(stage01Assets.watcherHeight - w.height) > 0.2) stage01Assets.problems.push(`watcher: height ${stage01Assets.watcherHeight} m, stage expects ${w.height} m`);
     if (Math.abs(box.min.y) > 0.05) stage01Assets.problems.push(`watcher: feet at ${box.min.y.toFixed(2)} m, expected 0 at the root`);
@@ -413,7 +418,7 @@ function Watcher({ room, search }: { room: TrialRoom; search: boolean }) {
     look.current = upgradeWatcherMaterials(gltf.scene, w.y, w.height);
     stage01Assets.watcher = 'ready';
     return () => { look.current?.dispose(); look.current = null; dispose(gltf.scene); useGLTF.clear(WATCHER_URL); stage01Assets.watcher = 'loading'; };
-  }, [gltf, w.height, w.y]);
+  }, [gltf, restBox, w.height, w.y]);
 
   useFrame(() => {
     const v = signalView(room);
