@@ -20,7 +20,7 @@ import { IconBars, IconBook, IconFlag, IconGear, IconHome, IconMouse, IconPause,
 import { setMuted } from '../game/audio.ts';
 import { HuntBriefingRole, HuntPanel, HuntRoleChip, HuntTop, captureText } from './HuntHud.tsx';
 import { RushClock, RushNameCard, RushNotices, RushPlaceCard, rushFeedLines } from './RushHud.tsx';
-import { AgawanPanel, AgawanResultsBoard, AgawanTeamChip, AgawanTeamStatus, AgawanTop, TeamChampionshipBoard, teamName } from './AgawanHud.tsx';
+import { AgawanBoost, AgawanPanel, AgawanResultsBoard, AgawanTeamChip, AgawanTeamStatus, AgawanTop, TeamChampionshipBoard, teamName } from './AgawanHud.tsx';
 import { TeamLobby, teamsVisible } from './TeamLobby.tsx';
 import { WinnerCeremony } from './WinnerCeremony.tsx';
 
@@ -450,6 +450,7 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
               {k.keys.map((c) => c === 'mouse' ? <IconMouse key={c} size={26} /> : <kbd key={c}>{c}</kbd>)}<em>{k.label}</em></span>))}
         </span>
         <i className="sep" />
+        {isAgawan && <><AgawanBoost /><i className="sep" /></>}
         {!noCourse && <><span className="hb-cell hb-finish"><IconFlag size={28} /><b>Finish</b></span><i className="sep" /></>}
         <span className="hb-cell hb-room">Room <b>{room.room.toUpperCase()}</b></span>
       </div>

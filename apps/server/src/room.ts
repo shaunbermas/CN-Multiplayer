@@ -993,7 +993,7 @@ export class TrialRoom extends DurableObject<Env> {
       if (pub && (!p.botMove || (tickNo + i) % 3 === 0)) {
         const act = agawanBotInput(p.bot, p as unknown as AgawanBody, ag.privateState(p.id), ag, pub, bodies, nav, this.elapsed);
         ag.setHold(p, act.hold);
-        p.botMove = { mx: act.mx, mz: act.mz, yaw: act.yaw, k: 0 };
+        p.botMove = { mx: act.mx, mz: act.mz, yaw: act.yaw, k: act.boost ? 2 : 0 };
       } else if (!pub) p.botMove = { mx: 0, mz: 0, yaw: p.yaw, k: 0 };
       const mv = p.botMove!;
       if (p.queue.length < 4) p.queue.push({ seq: p.ack + p.queue.length + 1, mx: mv.mx, mz: mv.mz, yaw: mv.yaw, k: mv.k });

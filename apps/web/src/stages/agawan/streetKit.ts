@@ -90,6 +90,14 @@ export class Dots {
 
 export type AtlasCell = keyof typeof art.atlas.cells;
 const CELLS = art.atlas.cells as Record<AtlasCell, number[]>;
+/** Decision 079: the jeepney livery (tools/stage02/generate_jeepney_art.py); the front cell is split into the
+ *  windscreen (top 40 %) and the grille (bottom 60 %), which sit on different planes of the body. */
+export type JeepCell = 'side' | 'back' | 'windscreen' | 'grille';
+const JEEP_CELLS: Record<string, number[]> = (() => {
+  const c = (art as unknown as { jeepney: { cells: Record<'side' | 'front' | 'back', number[]> } }).jeepney.cells;
+  const [u0, v0, u1, v1] = c.front, vs = v0 + (v1 - v0) * 0.6;
+  return { side: c.side, back: c.back, windscreen: [u0, vs, u1, v1], grille: [u0, v0, u1, vs] };
+})();
 
 /**
  * Textured quads that all sample ONE atlas (blender/exports/stage02/T02_StreetAtlas.webp, decision 050): capiz windows,
@@ -98,6 +106,8 @@ const CELLS = art.atlas.cells as Record<AtlasCell, number[]>;
  * and self-lit for windows and signs).
  */
 export class Decals {
+  /** Decision 079: a Decals can sample another texture (the jeepney livery) with its own cell table. */
+  constructor(private cells: Record<string, number[]> = CELLS) {}
   private pos: number[] = [];
   private nor: number[] = [];
   private uv: number[] = [];
@@ -112,8 +122,9 @@ export class Decals {
   count = 0;
 
   /** A unit quad in the XY plane facing +Z, transformed by m. */
-  add(m: THREE.Matrix4, cell: AtlasCell, color: THREE.ColorRepresentation = '#ffffff'): this {
-    const [u0, v0, u1, v1] = CELLS[cell];
+  add(m: THREE.Matrix4, cell: AtlasCell | JeepCell, color: THREE.ColorRepresentation = '#ffffff', flipU = false): this {
+    const c0 = this.cells[cell];
+    const [u0, v0, u1, v1] = flipU ? [c0[2], c0[1], c0[0], c0[3]] : c0;
     this.nm.getNormalMatrix(m);
     const n = new THREE.Vector3(0, 0, 1).applyMatrix3(this.nm).normalize();
     this.c.set(color);
@@ -126,9 +137,9 @@ export class Decals {
   }
 
   /** Upright quad centred at (x, y, z), w wide and h tall, facing yaw ry (0 faces +Z, PI/2 faces +X). */
-  face(x: number, y: number, z: number, w: number, h: number, ry: number, cell: AtlasCell, color: THREE.ColorRepresentation = '#ffffff'): this {
+  face(x: number, y: number, z: number, w: number, h: number, ry: number, cell: AtlasCell | JeepCell, color: THREE.ColorRepresentation = '#ffffff', flipU = false): this {
     this.e.set(0, ry, 0);
-    return this.add(this.m.compose(this.v.set(x, y, z), this.q.setFromEuler(this.e), this.s.set(w, h, 1)).clone(), cell, color);
+    return this.add(this.m.compose(this.v.set(x, y, z), this.q.setFromEuler(this.e), this.s.set(w, h, 1)).clone(), cell, color, flipU);
   }
 
   /** Decision 079: a face covered by tiles of about tw x th, so a cell keeps its real scale instead of being stretched. */
@@ -165,6 +176,21 @@ export class Decals {
     const m = new THREE.Matrix4().compose(this.v.set(x, y, z), this.q.setFromEuler(this.e), this.s.set(1, 1, 1));
     m.multiply(new THREE.Matrix4().makeTranslation(0, sy / 2 + 0.012, 0)).multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2)).multiply(new THREE.Matrix4().makeScale(sx, sz, 1));
     return this.add(m, cell, color);
+  }
+
+  /** Like top(), but cut into pieces about `tile` m long along the box's local X (decision 079: a roof's corrugated
+   *  tin keeps its real 10 cm pitch instead of one cell stretched over a 16 m roof). */
+  tiledTop(x: number, y: number, z: number, sx: number, sy: number, sz: number, cell: AtlasCell, color: THREE.ColorRepresentation, ry: number, rx: number, rz: number, tile: number, order: THREE.EulerOrder = 'XYZ'): this {
+    const n = Math.max(1, Math.round(sx / tile)), w = sx / n;
+    this.e.set(rx, ry, rz, order);
+    const base = new THREE.Matrix4().compose(this.v.set(x, y, z), this.q.setFromEuler(this.e), this.s.set(1, 1, 1));
+    for (let i = 0; i < n; i++) {
+      const m = base.clone().multiply(new THREE.Matrix4().makeTranslation(-sx / 2 + w * (i + 0.5), sy / 2 + 0.012, 0))
+        .multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2)).multiply(new THREE.Matrix4().makeScale(w, sz, 1));
+      this.add(m, cell, color);
+    }
+    this.e.set(0, 0, 0, 'XYZ');
+    return this;
   }
 
   /** The four sides (and optionally the top) of an upright box turned by ry. */
@@ -224,6 +250,29 @@ export function rayToHouse(x: number, z: number, dx: number, dz: number, max: nu
   return null;
 }
 
+/**
+ * Splits a house face (extended by `ext` at both ends) into runs that open onto a street and runs that face another
+ * house within `max` m (an alley or lane). Rays are cast every 0.5 m along the face, so a face that only partly borders
+ * an alley (a side alley opening into it) gets its kerb and gutter only where it faces the street. `d` is the widest
+ * gap of a closed run.
+ */
+export function faceRuns(w: Rect, f: 'n' | 's' | 'w' | 'e', ext: number, max: number): { a: number; b: number; open: boolean; d: number }[] {
+  const along = f === 'n' || f === 's';
+  const lo = (along ? w.minX : w.minZ) - ext, hi = (along ? w.maxX : w.maxZ) + ext;
+  const ox = f === 'w' ? -1 : f === 'e' ? 1 : 0, oz = f === 'n' ? -1 : f === 's' ? 1 : 0;
+  const fx = f === 'w' ? w.minX : w.maxX, fz = f === 'n' ? w.minZ : w.maxZ;
+  const runs: { a: number; b: number; open: boolean; d: number }[] = [];
+  const n = Math.max(1, Math.round((hi - lo) / 0.5));
+  for (let i = 0; i < n; i++) {
+    const a = lo + (hi - lo) * i / n, b = lo + (hi - lo) * (i + 1) / n, m = (a + b) / 2;
+    const hit = along ? rayToHouse(m, fz + oz * 0.1, 0, oz, max) : rayToHouse(fx + ox * 0.1, m, ox, 0, max);
+    const last = runs[runs.length - 1];
+    if (last && last.open === !hit) { last.b = b; if (hit) last.d = Math.max(last.d, hit.d); }
+    else runs.push({ a, b, open: !hit, d: hit ? hit.d : 0 });
+  }
+  return runs;
+}
+
 /** A five-pointed star outline (radius r) as an extruded solid, centred, facing +Z. */
 export function starGeometry(r: number, depth: number, inner = 0.45): THREE.BufferGeometry {
   const s = new THREE.Shape();
@@ -267,7 +316,7 @@ function splitBlock(w: AgawanWall, rand: () => number): Unit[] {
   return units;
 }
 
-export interface StreetBuild { solid: Kit; glow: Kit; decals: Decals; lit: Decals; bulbs: Dots; halos: Dots; wires: number[]; pools: { x: number; z: number; r: number; color: string }[];
+export interface StreetBuild { solid: Kit; glow: Kit; decals: Decals; lit: Decals; /** Decision 079: the jeepney livery (own texture). */ jeep: Decals; bulbs: Dots; halos: Dots; wires: number[]; pools: { x: number; z: number; r: number; color: string }[];
   /** Decision 055: glossy wet surfaces (gutters). */
   wet: Kit; poles: PoleInfo[] }
 
@@ -300,10 +349,10 @@ function house(k: StreetBuild, u: Unit, rand: () => number): void {
       const off = (half / 2) * Math.cos(pitch) * side;
       if (alongX) {
         k.solid.box(cx, h + rise / 2, cz + off, run + 0.8, 0.08, half / Math.cos(pitch), u.roof, 0, pitch * side);
-        k.decals.top(cx, h + rise / 2, cz + off, run + 0.8, 0.08, half / Math.cos(pitch), 'tin', u.roof, 0, pitch * side);
+        k.decals.tiledTop(cx, h + rise / 2, cz + off, run + 0.8, 0.08, half / Math.cos(pitch), 'tin', u.roof, 0, pitch * side, 0, 1.6);
       } else {
         k.solid.box(cx + off, h + rise / 2, cz, half / Math.cos(pitch), 0.08, run + 0.8, u.roof, 0, 0, -pitch * side);
-        k.decals.top(cx + off, h + rise / 2, cz, half / Math.cos(pitch), 0.08, run + 0.8, 'tin', u.roof, 0, 0, -pitch * side);
+        k.decals.tiledTop(cx + off, h + rise / 2, cz, run + 0.8, 0.08, half / Math.cos(pitch), 'tin', u.roof, Math.PI / 2, pitch * side, 0, 1.6, 'YXZ');
       }
     }
     // gable fill (a low box under the slopes)
@@ -726,17 +775,19 @@ function gutters(k: StreetBuild): void {
       if (isShellEdge(w, g.f)) continue;
       // Decision 079 (owner, 17 Dec 2026, on a dead-end lane: "just use a normal ground texture. Do not add anything in
       // the middle"): no gutters in alleys and lanes (another house within 5 m across), only plain ground there.
-      { const ox = g.f === 'w' ? -1 : g.f === 'e' ? 1 : 0, oz = g.f === 'n' ? -1 : g.f === 's' ? 1 : 0;
-        const fx = g.f === 'w' ? w.minX : g.f === 'e' ? w.maxX : cx, fz = g.f === 'n' ? w.minZ : g.f === 's' ? w.maxZ : cz;
-        const hit = rayToHouse(fx + ox * 0.1, fz + oz * 0.1, ox, oz, 5);
-        if (hit) continue; }
-      k.wet.box(g.x, 0.006, g.z, g.lx, 0.012, g.lz, '#3b3a37');
-      // drain grates every 6 m
-      const L = g.along ? g.lx : g.lz;
-      for (let d = -L / 2 + 2.5; d < L / 2 - 1; d += 6) {
-        const x = g.along ? g.x + d : g.x, z = g.along ? g.z : g.z + d;
-        if (insideSolid(x, z, 0.2)) continue;
-        k.decals.ground(x, z, g.along ? 0.8 : 0.4, g.along ? 0.4 : 0.8, 0, 'grate', 0.016);
+      // Decision 083: checked every 0.5 m along the face, so a side alley that opens into a long face no longer gets
+      // the face's gutter running down its middle.
+      for (const r of faceRuns(w, g.f, e0 + gw, 5)) {
+        if (!r.open || r.b - r.a < 0.6) continue;
+        const L = r.b - r.a, m = (r.a + r.b) / 2;
+        const x = g.along ? m : g.x, z = g.along ? g.z : m;
+        k.wet.box(x, 0.006, z, g.along ? L : g.lx, 0.012, g.along ? g.lz : L, '#3b3a37');
+        // drain grates every 6 m
+        for (let d = -L / 2 + 2.5; d < L / 2 - 1; d += 6) {
+          const gx = g.along ? x + d : x, gz = g.along ? z : z + d;
+          if (insideSolid(gx, gz, 0.2)) continue;
+          k.decals.ground(gx, gz, g.along ? 0.8 : 0.4, g.along ? 0.4 : 0.8, 0, 'grate', 0.016);
+        }
       }
     }
   }
@@ -1204,12 +1255,16 @@ function banners(k: StreetBuild): void {
 function groundArt(k: StreetBuild): void {
   // Chalk piko (hopscotch). Decision 079 (owner, 17 Dec 2026: "make it larger on the actual ground area of the map and
   // remove it to the center part where the christmas tree is ... each number box should have a size of a persons 2
-  // feets"): none in the plaza any more; a big one in the quiet south dead end, each box 0.84 m square (the cell's box
+  // feets"): none in the plaza any more; each box is 0.6 m square (the cell's box
   // is 0.3 of its width and 0.15 of its length), the round "home" end toward the railing.
   // Owner, 17 Dec 2026, on the west lane: "just use a normal ground texture. Do not add anything in the middle", so
-  // only the south dead end keeps one.
-  const PW = 2.8, PL = 5.6;
-  k.decals.ground(0, 37.9, PW, PL, Math.PI / 2, 'piko');
+  // none in the lanes.
+  // Owner, 17 Dec 2026 (afternoon): "add the piko drawing on the ground somewhere with its accurate sizing but not in
+  // the middle or anywhere that obstructs it". Real piko boxes are about two feet (0.6 m) square: the court is 2 x 4 m.
+  // One stays in the south dead end; one is chalked in Team A's yard behind the spawn line, clear of every path.
+  const PW = 2.0, PL = 4.0;
+  k.decals.ground(0, 38.2, PW, PL, Math.PI / 2, 'piko');
+  k.decals.ground(5, -38.3, PW, PL, -Math.PI / 2, 'piko');
   // drain grates along the kerbs of the main streets
   for (const [x, z] of [[-18.5, -24], [18.5, -24], [-24, 30.6], [24, 30.6], [0, 35.4], [-22.4, 2], [22.4, 2]] as const) {
     if (!insideSolid(x, z, 0.4)) k.decals.ground(x, z, 0.9, 0.5, 0, 'grate', 0.015);
@@ -1231,24 +1286,38 @@ function jeepney(k: StreetBuild, cx: number, cz: number, along: boolean): void {
   const P = (x: number, z: number) => new THREE.Vector3(x, 0, z).applyQuaternion(q).add(new THREE.Vector3(cx, 0, cz));
   const box = (x: number, y: number, z: number, sx: number, sy: number, sz: number, c: string) => { const p = P(x, z); k.solid.box(p.x, y, p.z, sx, sy, sz, c, along ? 0 : Math.PI / 2); };
   const glow = (x: number, y: number, z: number, sx: number, sy: number, sz: number, c: string) => { const p = P(x, z); k.glow.box(p.x, y, p.z, sx, sy, sz, c, along ? 0 : Math.PI / 2); };
-  box(0, 0.75, 0.6, 2.1, 0.7, 4.6, '#c4473a');            // lower body (rear cabin)
-  box(0, 1.6, 0.6, 2.05, 1.0, 4.6, '#d8d2c0');            // window band
-  box(0, 2.18, 0.6, 2.25, 0.14, 4.9, '#b9b9b9');          // roof
+  box(0, 1.25, 0.6, 2.1, 1.7, 4.9, '#b8babe');            // body (the livery decals cover its sides and back)
+  box(0, 2.18, 0.6, 2.25, 0.14, 5.0, '#b9b9b9');          // roof
   box(0, 2.3, 0.6, 2.0, 0.1, 4.4, '#2e5d9a');             // roof rack
-  for (const s of [-1, 1]) {
-    box(s * 1.04, 1.6, 0.6, 0.04, 0.55, 4.3, '#2a2f3a');  // side windows
-    box(s * 1.06, 0.95, 0.6, 0.03, 0.12, 4.6, '#e8b923'); // yellow stripe
-    box(s * 1.06, 0.78, 0.6, 0.03, 0.1, 4.6, '#2e5d9a');  // blue stripe
-  }
   box(0, 0.9, -2.3, 1.8, 0.9, 1.4, '#c0c4c8');            // chrome bonnet
-  box(0, 1.45, -1.62, 1.9, 0.75, 0.06, '#2a2f3a');        // windscreen
+  box(0, 1.45, -1.72, 1.9, 0.75, 0.06, '#2a2f3a');        // windscreen frame
   box(0, 0.75, -3.02, 1.6, 0.6, 0.06, '#d9dde0');         // grille
+  // Decision 083 ("make the textures more detailed, like the jeepney"): the painted livery on both sides (the front
+  // toward the bonnet on each), the back with its open door, the windscreen and the chrome grille.
+  { const ry = along ? 0 : Math.PI / 2;
+    for (const s of [-1, 1]) { const p = P(s * 1.062, 0.6); k.jeep.face(p.x, 1.24, p.z, 4.9, 1.6, ry + s * Math.PI / 2, 'side', '#ffffff', s < 0); }
+    { const p = P(0, 3.062); k.jeep.face(p.x, 1.24, p.z, 2.1, 1.6, ry, 'back'); }
+    { const p = P(0, -1.755); k.jeep.face(p.x, 1.5, p.z, 1.9, 0.66, ry + Math.PI, 'windscreen'); }
+    { const p = P(0, -3.055); k.jeep.face(p.x, 0.78, p.z, 1.8, 0.66, ry + Math.PI, 'grille'); } }
+  // side mirrors on stalks, mud flaps, a row of chrome horses on the bonnet, antennas and a spare tyre on the roof
+  for (const s of [-1, 1]) {
+    box(s * 1.2, 1.55, -1.9, 0.04, 0.5, 0.04, '#d9dde0'); box(s * 1.24, 1.85, -1.9, 0.08, 0.22, 0.16, '#2a2f3a');
+    box(s * 0.98, 0.35, -1.45, 0.12, 0.4, 0.02, '#1b1b1d'); box(s * 0.98, 0.35, 2.55, 0.12, 0.4, 0.02, '#1b1b1d');
+    box(s * 0.8, 2.55, -1.5, 0.02, 0.6, 0.02, '#d9dde0');
+  }
+  for (const x of [-0.6, -0.3, 0.3, 0.6]) box(x, 1.42, -2.75, 0.05, 0.16, 0.2, '#e8e8e8');
+  { const p = P(0, 1.8); k.solid.add(CYL, new THREE.Matrix4().compose(new THREE.Vector3(p.x, 2.45, p.z), new THREE.Quaternion(), new THREE.Vector3(0.38, 0.2, 0.38)), '#1b1b1d'); }
   glow(-0.6, 0.85, -3.06, 0.3, 0.22, 0.04, '#fff3c9'); glow(0.6, 0.85, -3.06, 0.3, 0.22, 0.04, '#fff3c9'); // headlights
   glow(0, 1.95, 2.92, 1.6, 0.18, 0.04, '#ff6b6b');        // rear sign
-  for (const [x, z] of [[-1, -2.2], [1, -2.2], [-1, 2.0], [1, 2.0]]) {
-    const p = P(x, z);
-    k.solid.add(CYL, new THREE.Matrix4().compose(new THREE.Vector3(p.x, 0.38, p.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, along ? 0 : Math.PI / 2, Math.PI / 2)), new THREE.Vector3(0.38, 0.26, 0.38)), '#1b1b1d');
+  // wheels: the rear pair under the livery's painted arch (0.25 of the body from the back), the front pair under the
+  // bonnet with chrome fenders; tyres with chrome hubs
+  for (const [x, z] of [[-0.98, -2.25], [0.98, -2.25], [-0.98, 1.83], [0.98, 1.83]]) {
+    const p = P(x, z), h = P(x * 1.13, z);
+    const rq = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, along ? 0 : Math.PI / 2, Math.PI / 2));
+    k.solid.add(CYL, new THREE.Matrix4().compose(new THREE.Vector3(p.x, 0.42, p.z), rq, new THREE.Vector3(0.42, 0.3, 0.42)), '#1b1b1d');
+    k.solid.add(CYL, new THREE.Matrix4().compose(new THREE.Vector3(h.x, 0.42, h.z), rq, new THREE.Vector3(0.2, 0.04, 0.2)), '#d9dde0');
   }
+  for (const s of [-1, 1]) box(s * 0.98, 0.9, -2.25, 0.36, 0.08, 1.1, '#d9dde0'); // front fenders
   // the little chrome horse on the bonnet
   box(0, 1.45, -2.9, 0.08, 0.25, 0.28, '#e8e8e8');
 }
@@ -1369,18 +1438,22 @@ function roadPaint(k: StreetBuild): void {
     // kerb edge line. Decision 079 (owner, 17 Dec 2026, on a dead-end lane: "just use a normal ground texture. Do not
     // add anything in the middle"): where another house stands within 3.6 m (an alley or lane), there is no kerb and
     // the pavement runs from wall to wall instead of leaving kerb lines and a strip of road down the middle.
-    const sides = [
-      { x: cx, z: w.minZ - e, lx: sx + e * 2, lz: 0.12, fx: cx, fz: w.minZ, ox: 0, oz: -1 },
-      { x: cx, z: w.maxZ + e, lx: sx + e * 2, lz: 0.12, fx: cx, fz: w.maxZ, ox: 0, oz: 1 },
-      { x: w.minX - e, z: cz, lx: 0.12, lz: sz + e * 2, fx: w.minX, fz: cz, ox: -1, oz: 0 },
-      { x: w.maxX + e, z: cz, lx: 0.12, lz: sz + e * 2, fx: w.maxX, fz: cz, ox: 1, oz: 0 },
-    ];
-    for (const S of sides) {
-      const hit = rayToHouse(S.fx + S.ox * 0.1, S.fz + S.oz * 0.1, S.ox, S.oz, 3.6);
-      if (!hit) { k.solid.box(S.x, 0.03, S.z, S.lx, 0.06, S.lz, '#c2bcaf'); continue; }
-      const d = hit.d + 0.1;
-      if (S.ox) k.solid.box(S.fx + S.ox * d / 2, 0.02, cz, d, 0.04, sz, '#9c968a');
-      else k.solid.box(cx, 0.02, S.fz + S.oz * d / 2, sx, 0.04, d, '#9c968a');
+    // Decision 083: checked every 0.5 m along each face (see faceRuns), so a side alley opening into a long face is
+    // paved wall to wall too.
+    for (const f of ['n', 's', 'w', 'e'] as const) {
+      const along = f === 'n' || f === 's', o = f === 'n' || f === 'w' ? -1 : 1;
+      const fx = f === 'w' ? w.minX : w.maxX, fz = f === 'n' ? w.minZ : w.maxZ;
+      for (const r of faceRuns(w, f, e, 3.6)) {
+        const L = r.b - r.a, m = (r.a + r.b) / 2;
+        if (r.open) {
+          if (along) k.solid.box(m, 0.03, fz + o * e, L, 0.06, 0.12, '#c2bcaf');
+          else k.solid.box(fx + o * e, 0.03, m, 0.12, 0.06, L, '#c2bcaf');
+        } else {
+          const d = r.d + 0.1;
+          if (along) k.solid.box(m, 0.02, fz + o * d / 2, L, 0.04, d, '#9c968a');
+          else k.solid.box(fx + o * d / 2, 0.02, m, d, 0.04, L, '#9c968a');
+        }
+      }
     }
   }
 }
@@ -1388,7 +1461,7 @@ function roadPaint(k: StreetBuild): void {
 /** Builds everything once (deterministic). */
 export function buildStreet(opts: { colors?: Record<TeamSlot, string> } = {}): StreetBuild {
   const rand = rng(0x5ea50202);
-  const k: StreetBuild = { solid: new Kit(), glow: new Kit(), decals: new Decals(), lit: new Decals(), bulbs: new Dots(), halos: new Dots(), wires: [], pools: [], wet: new Kit(), poles: [] };
+  const k: StreetBuild = { solid: new Kit(), glow: new Kit(), decals: new Decals(), lit: new Decals(), jeep: new Decals(JEEP_CELLS), bulbs: new Dots(), halos: new Dots(), wires: [], pools: [], wet: new Kit(), poles: [] };
   houses(k, rand);
   props(k, rand);
   bases(k, opts.colors ?? TEAMS.colors);
@@ -1492,7 +1565,7 @@ export function bakeLight(k: StreetBuild): void {
       }
     }
   }
-  for (const g of [k.solid.build(), k.decals.build(), k.wet.build()]) {
+  for (const g of [k.solid.build(), k.decals.build(), k.wet.build(), k.jeep.build()]) {
     if (g.getAttribute('bake')) continue; // already baked (the build is cached)
     const pos = g.getAttribute('position'), nor = g.getAttribute('normal');
     if (!pos || !nor) continue;
