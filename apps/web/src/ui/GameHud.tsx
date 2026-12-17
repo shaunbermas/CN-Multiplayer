@@ -439,7 +439,7 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
       <div className="hud-lower">
         {r.phase === 'lobby' && <div className="glass objective">{isRush ? 'Practice: drive the course. Fall off and you rewind five seconds' : isAgawan ? `Practice: explore the street and find the ${room.teams?.count === 2 ? 'two bases (base C is closed with 2 teams)' : 'three bases'}` : isHunt ? 'Practice: explore the facility and its hiding places' : hud.status === 'finished' ? `Practice: finished in ${hud.finishTime.toFixed(2)} s` : 'Practice: walk to the finish line'}</div>}
       </div>
-      <div className="glass hud-bottom">
+      <div className={`glass hud-bottom${isHunt ? "" : " full-keys"}`}>
         <span className="hb-cell hb-dist num">{isAgawan && r.phase !== 'lobby' ? <>{room.agawan ? (room.teams?.teams.find((t) => t.slot === room.agawan!.team)?.name ?? `Team ${room.agawan.team}`) : 'Agawan Base'}</> : isHunt && r.phase !== 'lobby' ? <>{room.hunt?.role === 'hunter' ? 'Hunter' : room.hunt?.role === 'hider' ? 'Hider' : 'The Hunt'}</> : noCourse ? <>{stage.name}</> : <><IconPin size={24} /><span><b>{hud.distance.toFixed(0)}</b> m to go</span></>}</span>
         <i className="sep" />
         <span className="hb-cell hb-keys" data-testid="key-bar">

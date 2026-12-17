@@ -459,7 +459,7 @@ label.check { display: flex !important; align-items: center; gap: 8px; font: 500
 .hb-key em { margin: 0 calc(6px * var(--hud-scale)) 0 calc(6px * var(--hud-scale)); font-size: calc(21px * var(--hud-scale)); }
 .hb-key .dot { margin: 0 calc(8px * var(--hud-scale)) 0 calc(2px * var(--hud-scale)); }
 /* a full key list leaves less room: the bottom bar's cells sit closer together */
-.hud-bottom:has(.hb-key) { gap: calc(12px * var(--hud-scale)); padding: 0 calc(30px * var(--hud-scale)) 0 calc(34px * var(--hud-scale)); }
+.hud-bottom.full-keys { gap: calc(12px * var(--hud-scale)); padding: 0 calc(30px * var(--hud-scale)) 0 calc(34px * var(--hud-scale)); }
 /* every shortcut of the stage (owner, 17 Dec 2026): the secondary ones smaller, after the main controls */
 .hb-key.minor kbd { min-width: calc(24px * var(--hud-scale)); height: calc(24px * var(--hud-scale)); padding: 0 calc(4px * var(--hud-scale)); border-width: 1.5px; border-radius: 5px; font-size: calc(12px * var(--hud-scale)); }
 .hb-key.minor em { margin: 0 calc(6px * var(--hud-scale)) 0 calc(3px * var(--hud-scale)); font-size: calc(14px * var(--hud-scale)); color: #aeb2b5; }
