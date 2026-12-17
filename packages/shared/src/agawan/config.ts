@@ -91,6 +91,11 @@ export const AGAWAN = {
   playerPoints: [2, 1, 0],
 
   // ---- bots
+  // ---- Space (or Left Shift): a short burst of speed (Decision 083, owner 17 Dec 2026: "remove the dive slide ... add a
+  //      momentarily movement speed similar to what we did on stage 3 ... same time cooldown ... same shortcut keys").
+  //      Same 1.2 s and 8 s cooldown as Jingle Rush's boost; on foot it is +40 % so it reads as a dash.
+  boost: { speed: 1.4, durationS: 1.2, cooldownS: 8 },
+
   bots: {
     /** Bots notice an opponent with clear line of sight up to this distance (m). */
     sightM: 20,

@@ -445,6 +445,14 @@ label.check { display: flex !important; align-items: center; gap: 8px; font: 500
 .hb-keys em.extra { margin-left: calc(6px * var(--hud-scale)); font-size: calc(15px * var(--hud-scale)); color: #aeb2b5; }
 .hb-finish b { font: italic 700 calc(25px * var(--hud-scale))/1 var(--display); letter-spacing: 0.04em; text-transform: uppercase; }
 .hb-room { color: #d6d8da; }
+/* Decision 083: Agawan Base boost meter (Space / Left Shift). */
+.ag-boost { gap: calc(10px * var(--hud-scale)); color: #aeb2b5; }
+.ag-boost b { font-weight: 700; font-style: normal; font-size: calc(17px * var(--hud-scale)); letter-spacing: 0.06em; text-transform: uppercase; }
+.ag-boost-bar { display: block; width: calc(96px * var(--hud-scale)); height: calc(10px * var(--hud-scale)); border-radius: 99px; background: rgba(255, 255, 255, 0.16); overflow: hidden; }
+.ag-boost-bar > i { display: block; height: 100%; border-radius: inherit; background: #8fa0ad; }
+.ag-boost.ready { color: #fff; }
+.ag-boost.ready .ag-boost-bar > i { background: #ffd34d; box-shadow: 0 0 8px rgba(255, 211, 77, 0.7); }
+.ag-boost.on .ag-boost-bar > i { background: #7fe3ff; }
 .hb-room b { color: #fff; font-weight: 700; }
 @media (max-width: 1100px) { .hb-keys em.extra { display: none; } }
 @media (max-width: 860px) { .hb-keys { display: none; } .hud-bottom .sep:nth-of-type(2) { display: none; } }

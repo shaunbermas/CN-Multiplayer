@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { GroundFx, groundFx, groundFxStatus, nearestWet } from './groundFx.ts';
 import { ContestantInstance, assignLods, contestantCpu, enableShadowLayer, contestantAsset, contestantStatus, loadContestant, setColorway, type ContestantAsset } from './contestant.ts';
 import type { PlayerView, TrialRoom } from '../net.ts';
-import { hud } from './hudStore.ts';
+import { agBoost, hud } from './hudStore.ts';
 import { AdaptiveQuality, quality, restartWarmup } from './quality.ts';
 import { HOLD_MAX_MS, QUALITY_ORDER, dprSteps, saveSetting, setQuality, stageCompiling, stageWarm, startSetting, weakGpu } from './qualityStore.ts';
 import { attachInput, input } from './input.ts';
@@ -17,7 +17,7 @@ import { PerfProbe, perfEnabled } from './PerfOverlay.tsx';
 import { STAGE_SCENES } from '../stages/registry.ts';
 import { activeStage } from './stage.ts';
 import { colorOf } from './teamColors.ts';
-import { AGAWAN, HUNT, greenTime, obstacleWalls, type Rect, type TeamSlot } from '@cn-trials/shared';
+import { AGAWAN, HUNT, getStage, greenTime, lineOfSight, obstacleWalls, type Rect, type TeamSlot } from '@cn-trials/shared';
 import { scheduleFor, signalView } from './roundClock.ts';
 import { RushController, kartCanMove, rushHud } from '../stages/rush/RushController.tsx';
 import { kartPoses, localKart } from '../stages/rush/rushClient.ts';
@@ -243,6 +243,34 @@ function Contestant({ id, room, local, predictor }: { id: string; room: TrialRoo
  * when a value changes. Same look: the tag scales with distance like Html's distanceFactor 9 did.
  */
 const TAG_MAX_DIST = 45;
+/** Agawan Base (owner, 17 Dec 2026: "players will not see each other right away on their respective bases"): a
+ *  rival's tag shows only within the mist's reach and in clear line of sight (houses, stalls and jeepneys hide it).
+ *  Teammates' tags still show up to TAG_MAX_DIST. Sight is re-checked a few times a second per tag. */
+const AGAWAN_RIVAL_TAG_M = 16;
+let agawanSightWalls: readonly Rect[] | null = null;
+/** Decision 083: walls tall enough to hide the camera behind (Agawan Base houses, the block's shell and stores). */
+let agawanCamWalls: readonly Rect[] | null = null;
+/**
+ * Decision 083 (owner: "fix more the physics ... bumping on houses"): the follow camera no longer ends up inside a house
+ * in the narrow alleys. Returns how far along anchor -> camera (0..1) the first wall (grown by `pad`) starts.
+ */
+function camBlock(ax: number, az: number, bx: number, bz: number, walls: readonly Rect[], pad: number): number {
+  const dx = bx - ax, dz = bz - az;
+  let best = 1;
+  for (const w of walls) {
+    const x0 = w.minX - pad, x1 = w.maxX + pad, z0 = w.minZ - pad, z1 = w.maxZ + pad;
+    if (ax > x0 && ax < x1 && az > z0 && az < z1) continue; // the anchor itself is inside (pushed by a bump): ignore
+    let t0 = 0, t1 = 1;
+    if (Math.abs(dx) < 1e-9) { if (ax < x0 || ax > x1) continue; } else {
+      let a = (x0 - ax) / dx, b = (x1 - ax) / dx; if (a > b) [a, b] = [b, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+    }
+    if (Math.abs(dz) < 1e-9) { if (az < z0 || az > z1) continue; } else {
+      let a = (z0 - az) / dz, b = (z1 - az) / dz; if (a > b) [a, b] = [b, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+    }
+    if (t0 <= t1 && t0 < best) best = t0;
+  }
+  return best;
+}
 function NameTags({ room }: { room: TrialRoom }) {
   const { gl, camera, size } = useThree();
   const layer = useMemo(() => {
@@ -251,7 +279,7 @@ function NameTags({ room }: { room: TrialRoom }) {
     d.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:1';
     return d;
   }, []);
-  const tags = useRef(new Map<string, { el: HTMLDivElement; text: string; cls: string; shown: boolean; tf: string; z: number }>());
+  const tags = useRef(new Map<string, { el: HTMLDivElement; text: string; cls: string; shown: boolean; tf: string; z: number; los?: boolean; losAt?: number }>());
   useEffect(() => {
     const parent = gl.domElement.parentElement;
     parent?.appendChild(layer);
@@ -282,7 +310,20 @@ function NameTags({ room }: { room: TrialRoom }) {
       v.set(x, 1.65 + (obj ? obj.position.y : 0) + (rushTags ? 0.4 : 0), z);
       const dist = v.distanceTo(cam.position);
       v.project(cam);
-      const show = (p.seen !== false || id === room.id) && v.z < 1 && dist < TAG_MAX_DIST && Math.abs(v.x) < 1.2 && Math.abs(v.y) < 1.2;
+      let show = (p.seen !== false || id === room.id) && v.z < 1 && dist < TAG_MAX_DIST && Math.abs(v.x) < 1.2 && Math.abs(v.y) < 1.2;
+      const rivalTeam = agTeams?.[id];
+      if (show && rivalTeam && agMine && rivalTeam !== agMine) {
+        if (dist > AGAWAN_RIVAL_TAG_M) show = false;
+        else {
+          const now = performance.now();
+          if (t.losAt === undefined || now - t.losAt > 200) {
+            agawanSightWalls ??= (getStage(AGAWAN.id).agawan?.layout.walls ?? []).filter((w) => !w.see);
+            t.los = lineOfSight(cam.position.x, cam.position.z, x, z, agawanSightWalls as never);
+            t.losAt = now;
+          }
+          show = !!t.los;
+        }
+      }
       if (show !== t.shown) { t.el.style.display = show ? '' : 'none'; t.shown = show; }
       if (!show) continue;
       // Agawan Base: every tag carries the team letter and colour (decision: coloured ring and name tag, coats
@@ -505,6 +546,9 @@ function LocalController({ room, predictor }: { room: TrialRoom; predictor: Reac
   const { camera, gl } = useThree();
   const acc = useRef(0);
   const camPos = useRef(new THREE.Vector3());
+  const camDist = useRef(5.5);
+  const lastThud = useRef(-1);
+  const kick = useRef(0);
   /** Smoothed point the camera rig hangs from; position and look target both derive from it. */
   const anchor = useRef<THREE.Vector3 | null>(null);
   const firstMove = useRef<number | null>(null);
@@ -542,8 +586,9 @@ function LocalController({ room, predictor }: { room: TrialRoom; predictor: Reac
       }
     }
     if (input.emote) {
-      // lobby emotes (or a finished player celebrating): visual only, the server rebroadcasts them to everyone
-      if (phase === 'lobby' || me.status === 'finished') room.send({ t: 'emote', e: input.emote });
+      // lobby emotes (or a finished player celebrating): visual only, the server rebroadcasts them to everyone.
+      // Decision 083: none in Agawan Base (E is the hit key there and Space the boost).
+      if ((phase === 'lobby' || me.status === 'finished') && !isAgawan(room)) room.send({ t: 'emote', e: input.emote });
       input.emote = null;
     }
     if (input.skip) {
@@ -585,9 +630,30 @@ function LocalController({ room, predictor }: { room: TrialRoom; predictor: Reac
       acc.current -= SIM_DT;
       const mv = mobile ? inputFromKeys(input.forward, input.right, input.yaw) : { mx: 0, mz: 0 };
       if (phase === 'lobby' && firstMove.current === null && (mv.mx || mv.mz)) firstMove.current = clock.current;
+      // Decision 083: the Agawan boost starts on a step that moves (the press is latched until then), like the room's.
+      const agawan = isAgawan(room);
+      agBoost.left = Math.max(0, agBoost.left - SIM_DT); agBoost.cd = Math.max(0, agBoost.cd - SIM_DT);
+      if (!agawan || !mobile) input.boostTap = false;
+      else if (input.boostTap && (mv.mx || mv.mz)) {
+        input.boostTap = false;
+        if (agBoost.cd <= 0) {
+          agBoost.left = AGAWAN.boost.durationS; agBoost.cd = AGAWAN.boost.cooldownS; agBoost.startedAt = clock.current;
+          groundFx.current?.emit('skid', pr.state.x, pr.state.z);
+          sfx.agBoost();
+        }
+      }
       const before = pr.state;
       const seq = pr.apply(mv);
       const stepX = pr.state.x - before.x, stepZ = pr.state.z - before.z;
+      // Decision 083: running into a house, a stall or a jeepney is felt: a thud, a puff of dust and a small camera kick
+      // when a wall takes most of the speed in one step (presentation only; the shared step already slides along it).
+      if (agawan && mobile && (mv.mx || mv.mz)) {
+        const lost = Math.hypot(before.vx, before.vz) - Math.hypot(pr.state.vx, pr.state.vz);
+        if (lost > 2.2 && clock.current - lastThud.current > 0.6) {
+          lastThud.current = clock.current; kick.current = Math.min(1, lost / 4);
+          sfx.bump(true); groundFx.current?.emit('skid', pr.state.x, pr.state.z);
+        }
+      }
       if (mobile) separate(room, pr);
       // Stage 01 (decision 054): we catch ourselves. Only our own steps count (never a bump), measured against the
       // light we see on our screen, with the same reaction grace and limits the room uses.
@@ -603,7 +669,7 @@ function LocalController({ room, predictor }: { room: TrialRoom; predictor: Reac
           mobile = false;
         }
       } else watchRed.current = { redDisp: 0, recent: [] };
-      const k = room.hunt ? (input.crouch ? 1 : 0) | (input.sprint ? 2 : 0) : 0;
+      const k = room.hunt ? (input.crouch ? 1 : 0) | (input.sprint ? 2 : 0) : agawan && agBoost.left > 0 ? 2 : 0;
       const st = pr.state;
       room.send({ t: 'pos', seq, x: r3(st.x), z: r3(st.z), vx: r3(st.vx), vz: r3(st.vz), yaw: Math.round(input.yaw * 100) / 100, tp: me.tp, ...(k ? { k } : {}) });
     }
@@ -633,6 +699,7 @@ function LocalController({ room, predictor }: { room: TrialRoom; predictor: Reac
       const spot = activeStage(room).def.hunt?.layout.hideSpots.find((x) => x.id === room.hunt!.hide);
       if (spot) { fx = spot.fx; fz = spot.fz; }
     }
+    const view0 = !!(window as unknown as { __cnView?: unknown }).__cnView;
     // Camera rig: smooth one anchor point, then place the camera and its look target rigidly from it.
     // (Before, the position was smoothed but the look target was not, so every sideways step swung the view.)
     if (!anchor.current) anchor.current = new THREE.Vector3(fx, 0, fz);
@@ -648,8 +715,20 @@ function LocalController({ room, predictor }: { room: TrialRoom; predictor: Reac
       camera.position.copy(camPos.current);
       camera.lookAt(an.x + fwx * 4 * (1 - e), 1.4 - 1.1 * e, an.z + fwz * 4 * (1 - e));
     } else {
-      const dist = 5.5;
+      // Decision 083: in Agawan Base the camera pulls in (fast) in front of a house behind the player, and eases back out.
+      let dist = 5.5;
+      if (isAgawan(room) && !view0) {
+        agawanCamWalls ??= (getStage(AGAWAN.id).agawan?.layout.walls ?? []).filter((w) => w.kind === 'house' || w.kind === 'shell' || w.kind === 'sarisari' || w.kind === 'stall');
+        const reach = 5.5 * Math.cos(input.pitch);
+        const t = camBlock(an.x, an.z, an.x - fwx * reach, an.z - fwz * reach, agawanCamWalls, 0.3);
+        const want = t >= 1 ? 5.5 : Math.max(1.3, (t * reach) / Math.max(0.2, Math.cos(input.pitch)));
+        const k = 1 - Math.exp(-dt * (want < camDist.current ? 30 : 4));
+        camDist.current += (want - camDist.current) * k;
+        dist = camDist.current;
+      } else camDist.current = 5.5;
       camPos.current.set(an.x - fwx * dist * Math.cos(input.pitch), 2.2 - Math.sin(input.pitch) * dist, an.z - fwz * dist * Math.cos(input.pitch));
+      // the wall-bump kick: a quick, small shove forward that springs back
+      if (kick.current > 0.001) { const kk = kick.current * 0.18; camPos.current.x += fwx * kk; camPos.current.z += fwz * kk; camPos.current.y -= kk * 0.4; kick.current *= Math.exp(-dt * 12); }
       camera.position.copy(camPos.current);
       camera.lookAt(an.x + fwx * 4, 1.4 + Math.sin(input.pitch) * 4, an.z + fwz * 4);
     }
@@ -841,8 +920,16 @@ function useStageId(room: TrialRoom): string {
   return id;
 }
 
-/** The Hunt movement speed for prediction: the server's sprint timer, or crouch while C is held. */
+/**
+ * Decision 083 (owner, 17 Dec 2026): Agawan Base has no dive; Space or Left Shift gives a short burst of speed instead,
+ * with Jingle Rush's timing (1.2 s, 8 s cooldown). The browser runs its own timer so the burst starts at once, and
+ * reports flag 2 while it lasts; the room keeps the same timer and allows the extra speed.
+ */
+const isAgawan = (room: TrialRoom) => activeStage(room).def.id === AGAWAN.id;
+
+/** Movement speed for prediction: an Agawan boost, or The Hunt's sprint timer / crouch while C is held. */
 function speedFor(room: TrialRoom): number {
+  if (isAgawan(room)) return agBoost.left > 0 ? AGAWAN.boost.speed : 1;
   const h = room.hunt;
   if (!h || room.round.phase !== 'active') return 1;
   if (h.sprintLeft > 0) return HUNT.sprint.speed;
