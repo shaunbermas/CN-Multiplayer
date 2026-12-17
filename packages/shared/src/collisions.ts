@@ -76,13 +76,32 @@ export function resolvePlayerContacts(bodies: CollisionBody[], now: number, wall
         const ib = -(b.vx * nx + b.vz * nz);
         if (ib > 0) { b.vx += ib * nx; b.vz += ib * nz; }
       }
-      // Positional separation, half each, then keep both out of walls.
-      const push = (d0 - dist) / 2 + 1e-4;
-      [a.x, a.z] = pushOutOfWalls(a.x - nx * push, a.z - nz * push, walls);
-      [b.x, b.z] = pushOutOfWalls(b.x + nx * push, b.z + nz * push, walls);
+      separate(a, b, dist, nx, nz, walls);
     }
   }
+  // Decision 081: in a crowd (30 at the start line, a pile-up at a gap) one separation can push a player into a third
+  // one. Two more position-only passes settle the crowd, so nobody is left overlapping or squeezed through a box.
+  for (let pass = 0; pass < 2; pass++) {
+    let moved = false;
+    for (let i = 0; i < bodies.length; i++) for (let j = i + 1; j < bodies.length; j++) {
+      const a = bodies[i], b = bodies[j];
+      const dx = b.x - a.x, dz = b.z - a.z, dist2 = dx * dx + dz * dz;
+      if (dist2 >= d02 * 0.98) continue;
+      const dist = Math.sqrt(dist2);
+      if (dist < 1e-6) separate(a, b, 0, a.id < b.id ? 1 : -1, 0, walls);
+      else separate(a, b, dist, dx / dist, dz / dist, walls);
+      moved = true;
+    }
+    if (!moved) break;
+  }
   return out;
+}
+
+/** Positional separation, half each, then keep both out of walls. */
+function separate(a: CollisionBody, b: CollisionBody, dist: number, nx: number, nz: number, walls: Rect[]): void {
+  const push = (COLLISION.contactDist - dist) / 2 + 1e-4;
+  [a.x, a.z] = pushOutOfWalls(a.x - nx * push, a.z - nz * push, walls);
+  [b.x, b.z] = pushOutOfWalls(b.x + nx * push, b.z + nz * push, walls);
 }
 
 /** Seconds of knock-down left at room time `now` (0 when standing). Sent to clients for the fall animation. */

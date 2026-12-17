@@ -77,8 +77,8 @@ try {
     // Stage 1.5: atmosphere, painted surroundings, midground trees and the sky environment map per tier.
     const want15 = {
       low: { sky: 'gradient+moon', cones: 10, mist: 0, post: 'none', wash: false, shroud: true },
-      medium: { sky: 'gradient+moon+stars+clouds', cones: 10, mist: 2, post: 'none', wash: true, shroud: true },
-      high: { sky: 'gradient+moon+stars+clouds', cones: 10, mist: 4, post: 'bloom+grade', wash: true, shroud: true },
+      medium: { sky: 'gradient+moon+stars+clouds', cones: 10, mist: 0, post: 'none', wash: true, shroud: true },
+      high: { sky: 'gradient+moon+stars+clouds', cones: 10, mist: 0, groundMist: 'shader', post: 'bloom+grade', wash: true, shroud: true },
     }[q];
     for (const [k, v] of Object.entries(want15)) if (a.atmosphere[k] !== v) errors.push(`${q}: atmosphere.${k} ${a.atmosphere[k]}; expected ${v}`);
     // Stage 01 refinement (Phase 04): six painted layers, no tree cutouts, no midground trees, no 3D trees at all.

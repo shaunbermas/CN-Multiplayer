@@ -1,8 +1,7 @@
 // Stage 1.5 (Prompt 04): cinematic atmosphere for Stage 01, tiered for browser performance.
 //   SkyDome     gradient night sky, moon with halo, procedural stars and drifting cloud bands (one draw call)
 //   LightCones  soft additive cones under the floodlights, a cheap stand-in for volumetric light
-//   GroundMist  low animated mist sheets along the fences and behind the finish
-//   FieldMist   fog over the course itself (decision 031): drifting ground sheets and mist banks across the lanes
+//   Ground mist  in the materials' fog step, not on sheets (decision 081, game/groundMist.ts)
 //   SignalWash  a coloured light at the signal gantry that follows the server's public signal
 //   PostFX      bloom on emissive lamps and a restrained colour grade with vignette (High only)
 // Presentation only: every gameplay decision stays on the server.
@@ -19,12 +18,11 @@ import lighting from '../../../../../blender/exports/STAGE_01_LIGHTING.json';
 import type { TrialRoom } from '../../net.ts';
 import type { Quality } from '../../game/quality.ts';
 import { signalView } from '../../game/roundClock.ts';
-import { stageGeo } from '../../game/stage.ts';
 import { FOG } from './fog.ts';
 import { SKY, SKY_GRADIENT_GLSL, skyUniforms } from './skyModel.ts';
 
 /** What the current tier turned on, for tests (window.__cn.assets().atmosphere). */
-export const atmosphereStatus = { sky: '', cones: 0, glares: 0, mist: 0, fieldMist: 0, wash: false, post: 'none' as string, shroud: false, redDim: 1 };
+export const atmosphereStatus = { sky: '', cones: 0, glares: 0, mist: 0, fieldMist: 0, groundMist: 'shader', wash: false, post: 'none' as string, shroud: false, redDim: 1 };
 
 /** Direction of The Watcher seen from the course (game space, horizontal); the sky and painted world darken there. */
 const WATCHER_DIR = new THREE.Vector3(0, 0, -1);
@@ -32,8 +30,8 @@ const WATCHER_DIR = new THREE.Vector3(0, 0, -1);
 /** Per-tier atmosphere settings (documented in docs/stage15/P04_ATMOSPHERE_REPORT.md). */
 export const ATMOSPHERE: Record<Quality, { stars: boolean; clouds: boolean; cones: boolean; mist: number; wash: boolean; post: 'none' | 'grade' | 'bloom+grade' }> = {
   low: { stars: false, clouds: false, cones: true, mist: 0, wash: false, post: 'none' },
-  medium: { stars: true, clouds: true, cones: true, mist: 2, wash: true, post: 'none' },
-  high: { stars: true, clouds: true, cones: true, mist: 4, wash: true, post: 'bloom+grade' },
+  medium: { stars: true, clouds: true, cones: true, mist: 0, wash: true, post: 'none' },
+  high: { stars: true, clouds: true, cones: true, mist: 0, wash: true, post: 'bloom+grade' },
 };
 
 // ------------------------------------------------------------------------------------------ sky dome
@@ -108,19 +106,22 @@ function SkyDome({ stars, clouds, room }: { stars: boolean; clouds: boolean; roo
 
 // ------------------------------------------------------------------------------------------ light cones
 const coneVertex = /* glsl */ `
-varying float vAlong; varying vec3 vN; varying vec3 vView;
+varying float vAlong; varying vec3 vN; varying vec3 vView; varying float vY;
 void main() {
   vAlong = 1.0 - uv.y;                                     // 0 at the lamp, 1 at the far end
   vec4 wp = modelMatrix * vec4(position, 1.0);
   vN = normalize(mat3(modelMatrix) * normal);
   vView = normalize(cameraPosition - wp.xyz);
+  vY = wp.y;
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`;
 const coneFragment = /* glsl */ `
-uniform vec3 uColor; uniform float uStrength; varying float vAlong; varying vec3 vN; varying vec3 vView;
+uniform vec3 uColor; uniform float uStrength; varying float vAlong; varying vec3 vN; varying vec3 vView; varying float vY;
 void main() {
   float edge = pow(abs(dot(normalize(vN), normalize(vView))), 2.2); // soft at the silhouette (refinement: softer)
   float fall = (1.0 - vAlong) * (1.0 - vAlong) * smoothstep(0.0, 0.08, vAlong);
+  // decision 081: no hard ellipse where a cone meets the ground or a roof; the beam thins out over the last 3 m
+  fall *= smoothstep(0.0, 3.0, vY);
   gl_FragColor = vec4(uColor * edge * fall * uStrength, 1.0);
   #include <colorspace_fragment>
 }`;
@@ -230,124 +231,11 @@ function RedDim({ room }: { room: TrialRoom }) {
 }
 
 // ------------------------------------------------------------------------------------------ ground mist
-const mistFragment = /* glsl */ `
-uniform float uTime; uniform vec3 uColor; varying vec2 vUv; varying vec3 vWorld;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
-void main() {
-  vec2 p = vWorld.xz * 0.06 + vec2(uTime * 0.03, uTime * 0.012);
-  float n = noise(p) * 0.6 + noise(p * 2.7 + 3.1) * 0.4;
-  float edge = smoothstep(0.0, 0.25, vUv.x) * (1.0 - smoothstep(0.75, 1.0, vUv.x)) * smoothstep(0.0, 0.3, vUv.y) * (1.0 - smoothstep(0.7, 1.0, vUv.y));
-  gl_FragColor = vec4(uColor, smoothstep(0.35, 0.85, n) * edge * 0.33);
-  #include <colorspace_fragment>
-}`;
-
-/** Mist sheets: along both fences (outside the lanes) and behind the finish, at knee height. */
-const MIST_SHEETS: { pos: [number, number, number]; size: [number, number] }[] = [
-  { pos: [-36, 0.6, -80], size: [14, 190] },
-  { pos: [36, 0.6, -80], size: [14, 190] },
-  { pos: [0, 0.8, -205], size: [110, 40] },
-  { pos: [0, 0.6, 30], size: [110, 24] },
-];
-
-function GroundMist({ count }: { count: number }) {
-  const group = useMemo(() => {
-    const g = new THREE.Group();
-    g.name = 'STG01_GroundMist';
-    const mat = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, fog: false,
-      uniforms: { uTime: { value: 0 }, uColor: { value: new THREE.Color(SKY.horizonGlow) } },
-      vertexShader: 'varying vec2 vUv; varying vec3 vWorld; void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-      fragmentShader: mistFragment,
-    });
-    for (const s of MIST_SHEETS.slice(0, count)) {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(s.size[0], s.size[1]), mat);
-      m.rotation.x = -Math.PI / 2;
-      m.position.set(...s.pos);
-      m.renderOrder = 4;
-      g.add(m);
-    }
-    atmosphereStatus.mist = Math.min(count, MIST_SHEETS.length);
-    return g;
-  }, [count]);
-  useEffect(() => () => { let mat: THREE.Material | null = null; group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); mat = m.material as THREE.Material; } }); (mat as THREE.Material | null)?.dispose(); atmosphereStatus.mist = 0; }, [group]);
-  useFrame((state) => {
-    const first = group.children[0] as THREE.Mesh | undefined;
-    if (first) (first.material as THREE.ShaderMaterial).uniforms.uTime.value = state.clock.elapsedTime;
-  });
-  return <primitive object={group} />;
-}
-
-// ------------------------------------------------------------------------------------------ field mist
-// Owner feedback (decision 031): fog you can see over the playing field, on every tier. Ground-hugging
-// sheets drift over the lanes and soft mist banks hang across the course, so the obstacles and The Watcher
-// only come out of the mist as you approach. Each bank thins out right in front of the camera.
-export const fieldMistFragment = /* glsl */ `
-uniform float uTime; uniform vec3 uColor; uniform float uOpacity; uniform float uVertical; varying vec2 vUv; varying vec3 vWorld; varying vec3 vNormalW;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
-void main() {
-  vec2 p = uVertical > 0.5 ? vec2(vWorld.x * 0.05 + uTime * 0.045, vWorld.y * 0.2 - uTime * 0.01) : vWorld.xz * 0.045 + vec2(uTime * 0.035, uTime * 0.016);
-  float n = noise(p) * 0.55 + noise(p * 2.3 + 5.0) * 0.3 + noise(p * 5.1 + 1.7) * 0.15;
-  float a = uVertical > 0.5
-    ? smoothstep(0.2, 0.75, n) * (1.0 - smoothstep(0.3, 1.0, vUv.y)) * smoothstep(0.0, 0.06, vUv.y) * smoothstep(0.0, 0.1, vUv.x) * (1.0 - smoothstep(0.9, 1.0, vUv.x))
-    : smoothstep(0.25, 0.8, n) * smoothstep(0.0, 0.05, vUv.x) * (1.0 - smoothstep(0.95, 1.0, vUv.x)) * smoothstep(0.0, 0.03, vUv.y) * (1.0 - smoothstep(0.97, 1.0, vUv.y));
-  a *= smoothstep(2.0, 10.0, distance(cameraPosition, vWorld));
-  // owner (16 Dec 2026: "weird lines shown on the background"): a bank seen from the side squeezes into a bright
-  // line; fade it out as the view turns edge-on, like Stage 02's banks
-  if (uVertical > 0.5) a *= smoothstep(0.25, 0.7, abs(dot(normalize(vNormalW), normalize(cameraPosition - vWorld))));
-  gl_FragColor = vec4(uColor, a * uOpacity);
-  #include <colorspace_fragment>
-}`;
-
-const FIELD_MIST = {
-  low: { sheets: 1, banks: 3 },
-  medium: { sheets: 2, banks: 5 },
-  high: { sheets: 2, banks: 7 },
-};
-
-function FieldMist({ quality }: { quality: Quality }) {
-  const group = useMemo(() => {
-    const g = new THREE.Group();
-    g.name = 'STG01_FieldMist';
-    const b = stageGeo.bounds ?? { minX: -30, maxX: 30, minZ: -172, maxZ: 15 };
-    const cx = (b.minX + b.maxX) / 2, w = b.maxX - b.minX + 8;
-    const course0 = stageGeo.startZ, course1 = stageGeo.finishZ;
-    const colour = FOG.color.clone().multiplyScalar(1.9); // mist lit by the floodlights reads lighter than the fog
-    const make = (vertical: boolean, opacity: number) => new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide,
-      uniforms: { uTime: { value: 0 }, uColor: { value: colour }, uOpacity: { value: opacity }, uVertical: { value: vertical ? 1 : 0 } },
-      vertexShader: 'varying vec2 vUv; varying vec3 vWorld; varying vec3 vNormalW; void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; vNormalW = mat3(modelMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * w; }',
-      fragmentShader: fieldMistFragment,
-    });
-    const n = FIELD_MIST[quality];
-    const len = Math.abs(course1 - course0) + 50;
-    [[0.35, 0.5], [1.15, 0.32]].slice(0, n.sheets).forEach(([y, op], i) => {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, len), make(false, op));
-      m.rotation.x = -Math.PI / 2;
-      m.position.set(cx, y, (course0 + course1) / 2 - 10);
-      m.name = `STG01_FieldMist_Sheet_${i + 1}`;
-      g.add(m);
-    });
-    for (let i = 0; i < n.banks; i++) {
-      const t = (i + 0.6) / n.banks;
-      const z = course0 + (course1 - course0) * t - 4;
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, 7), make(true, 0.42));
-      m.position.set(cx + (i % 2 ? 4 : -4), 3.5, z);
-      m.name = `STG01_FieldMist_Bank_${i + 1}`;
-      g.add(m);
-    }
-    atmosphereStatus.fieldMist = n.sheets + n.banks;
-    return g;
-  }, [quality]);
-  useEffect(() => () => { group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }); atmosphereStatus.fieldMist = 0; }, [group]);
-  useFrame((state) => {
-    for (const c of group.children) ((c as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.uTime.value = state.clock.elapsedTime;
-  });
-  return <primitive object={group} />;
-}
+// Decision 081 (owner, 17 Dec 2026: "avoid having lines or container that can be seen on effects"): the knee-height
+// mist sheets along the fences, the two ground sheets over the lanes and the standing mist banks are gone. Each was
+// a flat transparent plane, and every plane showed a hard line wherever it passed through a contestant, an obstacle
+// or the horizon. The mist is now computed in every lit material's fog step (game/groundMist.ts, switched on by the
+// scene fog in Stage01Scene): thick at the ground, clear by head height, in patches across the yard, with no edges.
 
 // ------------------------------------------------------------------------------------------ signal wash
 const WASH: Record<string, string> = { green: '#2bff6a', warning: '#ffb020', red: '#ff2a2a' };
@@ -446,8 +334,6 @@ export function Atmosphere({ room, quality }: { room: TrialRoom; quality: Qualit
       <SkyDome stars={a.stars} clouds={a.clouds} room={room} />
       <RedDim room={room} />
       {a.cones && <LightCones />}
-      {a.mist > 0 && <GroundMist count={a.mist} />}
-      <FieldMist quality={quality} />
       {a.wash && <SignalWash room={room} />}
       {a.post === 'bloom+grade' && <PostFX />}
     </>

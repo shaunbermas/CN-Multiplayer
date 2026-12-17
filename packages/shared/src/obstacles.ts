@@ -14,7 +14,7 @@
 // stage metadata), not as new absolute coordinates. Always active, in the lobby too (owner, 22 Nov 2026; decision 031).
 // Only test rooms (CN_TEST=1) may switch them off, for the straight-line walk-timing and rollback tests.
 import { COLLISION, MOVEMENT } from './constants.ts';
-import { pushOutOfWalls } from './movement.ts';
+import { sweepThroughWalls } from './movement.ts';
 import { rng, type SignalSegment } from './round.ts';
 import type { Rect, StageGeometry } from './stage.ts';
 
@@ -263,7 +263,7 @@ export function resolveHazards(o: ResolvedObstacles, gt0: number, gt1: number, b
     const until = now + COLLISION.fallS + COLLISION.recoverS;
     p.downUntil = until; p.immuneUntil = until + COLLISION.immuneS; p.vx = 0; p.vz = 0;
     const l = Math.hypot(dx, dz) || 1;
-    [p.x, p.z] = pushOutOfWalls(p.x + (dx / l) * HAZARD.knockback, p.z + (dz / l) * HAZARD.knockback, walls);
+    [p.x, p.z] = sweepThroughWalls(p.x, p.z, (dx / l) * HAZARD.knockback, (dz / l) * HAZARD.knockback, walls); // never through a wall (decision 081)
     out.push({ id: p.id, kind, x: Math.round(p.x * 100) / 100, z: Math.round(p.z * 100) / 100 });
   };
   for (const p of bodies) {
