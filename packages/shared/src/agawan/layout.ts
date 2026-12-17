@@ -20,7 +20,10 @@ export type AgawanWallKind = 'shell' | 'house' | 'fence' | 'barrier' | 'crate' |
   // Base decor (decision 050): gift piles, a fenced garden, a playground (swing, slide, seesaw) and a basketball hoop.
   | 'gifts' | 'garden' | 'swing' | 'slide' | 'seesaw' | 'hoop'
   // Concrete utility poles in the gutter corners (owner, 2 Dec 2026).
-  | 'pole';
+  | 'pole'
+  // Decision 079 (owner, 17 Dec 2026): sari-sari stores and banchetto food stalls that turn the open street into a
+  // maze, and the railings that close the dead ends where a house used to stand (the misty mountains show beyond).
+  | 'sarisari' | 'banchetto' | 'railing';
 
 export interface AgawanWall extends Rect {
   kind: AgawanWallKind;
@@ -77,6 +80,7 @@ export interface AgawanLayout {
 const HEIGHT: Record<AgawanWallKind, number> = {
   shell: 6, house: 5, fence: 1.2, barrier: 0.9, crate: 1.4, jeepney: 2.4, tricycle: 1.6, kiosk: 2.4, cart: 1.2, planter: 0.7, bench: 0.5, stall: 2.2, tree: 6,
   gifts: 1.2, garden: 1.0, swing: 2.2, slide: 2.0, seesaw: 0.6, hoop: 3.0, pole: 9.1,
+  sarisari: 2.7, banchetto: 2.3, railing: 1.1,
 };
 
 /** Gutter centre line, measured out from a house face (matches the client's gutter strip: 0.9 m kerb + 0.21 m). */
@@ -133,29 +137,45 @@ export function buildAgawanLayout(): AgawanLayout {
   const walls: AgawanWall[] = [];
   const W = (...w: AgawanWall[]) => walls.push(...w);
 
-  // ---- outer shell (the block's edge)
-  W(box('shell', X0 - 0.6, X1 + 0.6, Z0 - 0.6, Z0, 'S02A_SHELL_N'), box('shell', X0 - 0.6, X1 + 0.6, Z1, Z1 + 0.6, 'S02A_SHELL_S'));
-  W(box('shell', X0 - 0.6, X0, Z0, Z1, 'S02A_SHELL_W'), box('shell', X1, X1 + 0.6, Z0, Z1, 'S02A_SHELL_E'));
+  // ---- outer shell (the block's edge). Decision 079: where a dead end reaches the edge, a railing replaces the wall
+  // (same line, same collision), so players look out over the misty mountains instead of at a wall.
+  const DE_S = 6, DE_W: [number, number] = [-4.5, -1.5]; // south dead end x -6..6; west and east lanes z -4.5..-1.5
+  W(box('shell', X0 - 0.6, X1 + 0.6, Z0 - 0.6, Z0, 'S02A_SHELL_N'));
+  W(box('shell', X0 - 0.6, -DE_S, Z1, Z1 + 0.6, 'S02A_SHELL_S1'), box('railing', -DE_S, DE_S, Z1, Z1 + 0.6, 'S02A_RAILING_S'), box('shell', DE_S, X1 + 0.6, Z1, Z1 + 0.6, 'S02A_SHELL_S2'));
+  W(box('shell', X0 - 0.6, X0, Z0, DE_W[0], 'S02A_SHELL_W1'), box('railing', X0 - 0.6, X0, DE_W[0], DE_W[1], 'S02A_RAILING_W'), box('shell', X0 - 0.6, X0, DE_W[1], Z1, 'S02A_SHELL_W2'));
+  W(box('shell', X1, X1 + 0.6, Z0, DE_W[0], 'S02A_SHELL_E1'), box('railing', X1, X1 + 0.6, DE_W[0], DE_W[1], 'S02A_RAILING_E'), box('shell', X1, X1 + 0.6, DE_W[1], Z1, 'S02A_SHELL_E2'));
 
   // ---- house blocks outside the triangle of streets (west side, mirrored east); each corner keeps >= 3.5 m from a
   // street's centre line, so main streets stay about 6 m wide or more.
+  // Decision 079 (owner, 17 Dec 2026: "Add more alley way that only 2 people can fit, maybe in one of the houses on the
+  // side of the map"): the NW2 block is cut by an L-shaped 1.6 m alley (two players side by side) from Team A's street
+  // (x -18, z -24.5) west and then south to the west field (x -30.5, z -16). The W1 block is cut by a 3 m lane from
+  // the street to the block's edge (a dead end, closed by a railing). Alley centre lines sit on the 1 m bot grid's
+  // half-metres so the bots' grid sees them as open.
+  const AL = 0.8; // half width of a 2-person alley
   const west = [
     box('house', X0, -12, Z0, -33, 'S02A_HOUSE_NW1'), // north-west row (behind Team A's spawn, west)
-    box('house', X0, -18, -33, -16, 'S02A_HOUSE_NW2'),
-    box('house', X0, -32, -16, 10, 'S02A_HOUSE_W1'),
+    box('house', X0, -18, -33, -24.5 - AL, 'S02A_HOUSE_NW2'),
+    box('house', X0, -30.5 - AL, -24.5 - AL, -16, 'S02A_HOUSE_NW3'),
+    box('house', -30.5 + AL, -18, -24.5 + AL, -16, 'S02A_HOUSE_NW4'),
+    box('house', X0, -32, -16, DE_W[0], 'S02A_HOUSE_W1'),
+    box('house', X0, -32, DE_W[1], 10, 'S02A_HOUSE_W1B'),
     box('house', X0, -41, 10, Z1, 'S02A_HOUSE_W2'),    // beside Team B's spawn
   ];
   for (const h of west) W(h, mirror(h, h.id.replace('_NW', '_NE').replace('_W', '_E')));
-  // South row behind the B to C street.
-  W(box('house', -22, 22, 36, Z1, 'S02A_HOUSE_S'));
+  // South row behind the B to C street, with a dead end in the middle (decision 079: "reduce some houses at the end of
+  // the map and just add a railings to it").
+  W(box('house', -22, -DE_S, 36, Z1, 'S02A_HOUSE_S'), box('house', DE_S, 22, 36, Z1, 'S02A_HOUSE_S2'));
 
   // ---- houses inside the triangle; the gaps between them are the side alleys to the plaza (>= 3 m)
+  // Decision 079: IW is cut by a 1.6 m alley (z 17) and IS by a 2 m alley on the centre line (plaza to the B-C street).
   const inner = [
-    box('house', -14, -9, 12, 22, 'S02A_HOUSE_IW'),
+    box('house', -14, -9, 12, 17 - AL, 'S02A_HOUSE_IW'),
+    box('house', -14, -9, 17 + AL, 22, 'S02A_HOUSE_IW2'),
     box('house', -12, -9, -9, -3, 'S02A_HOUSE_INW'),
   ];
   for (const h of inner) W(h, mirror(h, `${h.id}_M`));
-  W(box('house', -5, 5, 16, 24, 'S02A_HOUSE_IS'));
+  W(box('house', -5, -1, 16, 24, 'S02A_HOUSE_IS'), box('house', 1, 5, 16, 24, 'S02A_HOUSE_IS2'));
 
   // ---- prison pens (fenced, see-through; the gate faces the plaza so rescuers can walk in)
   const [ax, az] = fromPack(48, 57), [bx, bz] = fromPack(27, 20), [cx, cz] = fromPack(69, 20);
@@ -187,6 +207,32 @@ export function buildAgawanLayout(): AgawanLayout {
   // B and C equal), and three plaza benches facing the tree. All solid, all clear of the alleys into the plaza.
   W(prop('gifts', 0, 2.55, 2.4, 1.3, 'S02A_PLAZA_GIFTS_S'), prop('gifts', -2.25, -2.05, 1.5, 1.5, 'S02A_PLAZA_GIFTS_NW'), prop('gifts', 2.25, -2.05, 1.5, 1.5, 'S02A_PLAZA_GIFTS_NE'));
   W(prop('bench', -6.4, 0.6, 0.6, 2.2, 'S02A_PLAZA_BENCH_W'), prop('bench', 6.4, 0.6, 0.6, 2.2, 'S02A_PLAZA_BENCH_E'), prop('bench', 0, -6.6, 2.2, 0.6, 'S02A_PLAZA_BENCH_N'));
+
+  // ---- decision 079 (owner, 17 Dec 2026: "Add some small realistic stalls like sari sari store, small stalls like a
+  // banchetto as a block in some parts of the map. Make it more like a maze that provides small pathways and not just
+  // an open map"): stalls stand in the open fields beside the A-B and A-C streets, mirrored so B and C stay equal.
+  // Every one keeps the main streets' 2.5 m clear path and leaves gaps of at least 1.6 m between stalls. Sizes: a
+  // sari-sari store 3 x 2.4 m, a banchetto (food stall under a tarp) 2 x 1 m.
+  const market: AgawanWall[] = [
+    // west field (between the W1 block and the A-B street): a store and stalls that break the long views
+    prop('sarisari', -27.5, -10.5, 3, 2.4, 'S02A_SARI_W1'),
+    prop('banchetto', -23.5, -7.5, 2, 1, 'S02A_BAN_W1'),
+    prop('banchetto', -29.5, -6.8, 1, 2, 'S02A_BAN_W2'),
+    prop('sarisari', -28.5, 4, 2.4, 3, 'S02A_SARI_W2'),
+    prop('banchetto', -25, 0.5, 1, 2, 'S02A_BAN_W3'),
+    // between the A-B street and the plaza houses
+    prop('sarisari', -17.5, 5.5, 2.4, 3, 'S02A_SARI_W3'),
+    prop('banchetto', -15.5, -1.5, 1, 2, 'S02A_BAN_W4'),
+    // north, beside Team A's pen: a food stall that hides the pen's west side from the street
+    prop('banchetto', -12.5, -21.5, 1, 2, 'S02A_BAN_W5'),
+    // at the plaza's south corners, between the alleys
+    prop('banchetto', -7.5, 10, 2, 1, 'S02A_BAN_W6'),
+    // inside the triangle: a store between the plaza houses, a stall screening Team A's pen, one by the south houses
+    prop('sarisari', -11, 4.5, 2.4, 2, 'S02A_SARI_W4'),
+    prop('banchetto', -7, -13.5, 1, 2, 'S02A_BAN_W7'),
+    prop('banchetto', -9.5, 26.5, 2, 1, 'S02A_BAN_W8'),
+  ];
+  for (const m of market) W(m, mirror(m, m.id.replace('_W', '_E')));
 
   // ---- base decor (decision 050: "so it does not look too open"; mixed so no two bases look the same). Every piece
   // hugs a house face or the block's wall, away from the spawns, the capture rings and the main streets.

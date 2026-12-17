@@ -766,7 +766,16 @@ export function AgawanScene({ room }: { room: TrialRoom }) {
  * cut), banks are sized to stay clear of the houses, fade over a wide margin on every side, and fade out when seen
  * edge-on (a plane seen side-on reads as a bright strip). Low 1 sheet + 3 banks, Medium 1 + 5, High 1 + 7.
  */
-const STREET_MIST = { low: { banks: 3 }, medium: { banks: 5 }, high: { banks: 7 } } as const;
+const STREET_MIST = { low: { banks: 3, pockets: 6 }, medium: { banks: 5, pockets: 10 }, high: { banks: 7, pockets: 10 } } as const;
+/** Mist pockets in the maze (decision 079), most important first (Low keeps the first six). Mirrored for fairness. */
+const MIST_POCKETS: { x: number; z: number }[] = [
+  { x: -24, z: -3 }, { x: 24, z: -3 },     // the west and east fields among the stalls
+  { x: 0, z: 31 },                         // the middle of the B-C street
+  { x: -14, z: -18 }, { x: 14, z: -18 },   // beside Team A's pen
+  { x: 0, z: 13 },                         // the plaza's south mouth
+  { x: -38, z: -3 }, { x: 38, z: -3 },     // the dead-end lanes, toward the railings
+  { x: -21, z: 9 }, { x: 21, z: 9 },       // between the stores and the plaza houses
+];
 const streetMistFragment = /* glsl */ `
 uniform float uTime; uniform vec3 uColor; uniform float uOpacity; uniform float uVertical;
 varying vec2 vUv; varying vec3 vWorld; varying vec3 vNormalW;
@@ -788,12 +797,12 @@ void main() {
   gl_FragColor = vec4(uColor, a * uOpacity);
   #include <colorspace_fragment>
 }`;
-export const agawanMist = { pieces: 0, cones: 0 };
+export const agawanMist = { pieces: 0, cones: 0, pockets: 0 };
 /** How far a mist bank can reach each way from (x, z) along (dx, dz) before it would touch a house or the shell. */
-function clearReach(x: number, z: number, dx: number, dz: number, max: number): number {
+function clearReach(x: number, z: number, dx: number, dz: number, max: number, anySolid = false): number {
   for (let d = 0.5; d <= max; d += 0.5) {
     const px = x + dx * d, pz = z + dz * d;
-    if (layout.walls.some((w) => (w.kind === 'house' || w.kind === 'shell') && px > w.minX - 0.8 && px < w.maxX + 0.8 && pz > w.minZ - 0.8 && pz < w.maxZ + 0.8)) return d - 0.5;
+    if (layout.walls.some((w) => (anySolid ? w.kind !== 'fence' : w.kind === 'house' || w.kind === 'shell') && px > w.minX - 0.8 && px < w.maxX + 0.8 && pz > w.minZ - 0.8 && pz < w.maxZ + 0.8)) return d - 0.5;
   }
   return max;
 }
@@ -839,7 +848,29 @@ function StreetMist() {
       m.name = `S02A_MIST_BANK_${i + 1}`;
       g.add(m);
     });
-    agawanMist.pieces = 1 + Math.min(n.banks, spots.length);
+    // Decision 079 (owner, 17 Dec 2026: "Add some mist as well that blocks the view of some areas to add some intense
+    // moments"): thicker mist pockets in the maze, each two crossed curtains (seen from any side), sized to stay clear
+    // of every solid so no straight cut ever shows. All pockets share one mesh and one material: one draw call.
+    const pockets = MIST_POCKETS.slice(0, n.pockets);
+    const parts: THREE.BufferGeometry[] = [];
+    for (const p of pockets) for (const [dx, dz] of [[1, 0], [0, 1]] as const) {
+      const r1 = clearReach(p.x, p.z, dx, dz, 5, true), r2 = clearReach(p.x, p.z, -dx, -dz, 5, true);
+      const half = (r1 + r2) / 2, mid = (r1 - r2) / 2;
+      if (half < 1.2) continue;
+      const pg = new THREE.PlaneGeometry(half * 2, 5.5);
+      pg.rotateY(Math.atan2(dx, dz) + Math.PI / 2);
+      pg.translate(p.x + dx * mid, 2.75, p.z + dz * mid);
+      parts.push(pg);
+    }
+    if (parts.length) {
+      const m = new THREE.Mesh(mergeGeometries(parts, false)!, make(true, 0.62));
+      for (const pg of parts) pg.dispose();
+      m.name = 'S02A_MIST_POCKETS';
+      m.frustumCulled = false;
+      g.add(m);
+    }
+    agawanMist.pieces = 1 + Math.min(n.banks, spots.length) + (parts.length ? 1 : 0);
+    agawanMist.pockets = pockets.length;
     return g;
   }, [tier]);
   useEffect(() => () => { group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }); agawanMist.pieces = 0; }, [group]);

@@ -35,6 +35,8 @@ Positions that differ from the CSV are marked "moved" in the file (a point insid
 street). The plaza tree has a 2.4 m planter collider. Unit tests check spawns, pen slots, sight through the fences,
 route lengths, clear width along the routes and the two approaches per base.
 
+Decision 079 (17 Dec 2026) turns the block into a maze: houses are split to open alleys that only two players fit (0.8-1.6 m), each map end loses a house and gets a railing dead end (wall kind `railing`, 1.1 m) looking out on the misty mountains, and sari-sari stores (`sarisari`) and banchetto stalls (`banchetto`) stand in the streets as solid blocks. Everything is mirrored on X so teams B and C keep equal routes. Alley centre lines sit on half-metres so the 1 m bot nav grid finds them. The client adds mist pockets (`S02A_MIST_POCKETS`, one merged mesh) that hide parts of the map, and a full-size piko (0.84 m boxes) in the dead ends.
+
 ## 3. Server and bots
 
 - `AgawanEngine` (`agawan/agawan.ts`) implements the shared `StageEngine`. The room runs it at 30 Hz and builds

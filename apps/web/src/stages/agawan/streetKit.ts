@@ -814,9 +814,132 @@ function props(k: StreetBuild, rand: () => number): void {
       case 'slide': slide(k, w); break;
       case 'seesaw': seesaw(k, cx, cz, sx); break;
       case 'hoop': hoop(k, cx, cz); break;
+      case 'sarisari': sariSari(k, cx, cz, sx, sz, rand); break;
+      case 'banchetto': banchetto(k, cx, cz, sx, sz, rand); break;
+      case 'railing': railing(k, w); break;
       default: break;
     }
   }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Decision 079 (owner, 17 Dec 2026): the market blocks that make the street a maze, and the dead-end railings.
+
+/** The side of a box that faces the plaza (the open street), as a unit vector along X or Z. */
+function frontOf(cx: number, cz: number): [number, number] {
+  return Math.abs(cx) > Math.abs(cz) ? [-Math.sign(cx), 0] : [0, -Math.sign(cz) || 1];
+}
+
+/**
+ * A sari-sari store: a little hollow-block hut, painted and weathered, with a tin lean-to roof, a wide serving window
+ * behind a wire grille (shelves of goods glowing behind it), strips of snack sachets, a sign board, a bench and a crate
+ * of empty bottles out front, and a fluorescent tube. Fills its collision box; the roof overhangs a little.
+ */
+function sariSari(k: StreetBuild, cx: number, cz: number, sx: number, sz: number, rand: () => number): void {
+  const [fx, fz] = frontOf(cx, cz);
+  const w = fx ? sz : sx, d = fx ? sx : sz; // width across the front, depth
+  const ry = Math.atan2(fx, fz); // front face yaw
+  const ax = fz ? 1 : 0, az = fx ? 1 : 0; // along the front
+  const wall = WALLS[Math.floor(rand() * WALLS.length)];
+  // walls: a hollow-block base, painted plank upper
+  k.solid.box(cx, 0.45, cz, sx, 0.9, sz, '#9a958a');
+  k.solid.box(cx, 1.6, cz, sx, 1.4, sz, wall);
+  k.decals.skin(cx, 0.45, cz, sx, 0.9, sz, 0, 'blocks');
+  // back and sides get planks (the front is the window)
+  for (const [nx, nz] of [[-fx, -fz], [fz, fx], [-fz, -fx]] as const) {
+    const ww = nx ? sz : sx;
+    k.decals.face(cx + nx * (sx / 2 + 0.013), 1.6, cz + nz * (sz / 2 + 0.013), ww, 1.4, Math.atan2(nx, nz), 'planks', wall);
+  }
+  // the serving window: a lit shelf of goods behind a wire grille, a counter ledge below
+  const fxp = cx + fx * (sx / 2), fzp = cz + fz * (sz / 2);
+  k.lit.face(fxp + fx * 0.02, 1.45, fzp + fz * 0.02, w * 0.78, 0.9, ry, 'sari');
+  k.decals.face(fxp + fx * 0.05, 1.45, fzp + fz * 0.05, w * 0.8, 0.95, ry, 'grille', '#cfcfcf');
+  k.solid.box(fxp + fx * 0.15, 0.95, fzp + fz * 0.15, ax ? w * 0.85 : 0.3, 0.06, az ? w * 0.85 : 0.3, '#6b4b33');
+  // snack sachet strips hanging in the window
+  for (let i = 0; i < 6; i++) {
+    const t = (i / 5 - 0.5) * w * 0.7;
+    const col = ['#e84a3c', '#f2c230', '#3a8fd9', '#4fbf6a', '#f07fb0', '#ffffff'][i];
+    k.solid.box(fxp + fx * 0.1 + ax * t, 1.62, fzp + fz * 0.1 + az * t, ax ? 0.09 : 0.02, 0.5, az ? 0.09 : 0.02, col);
+  }
+  // sign board above the window
+  k.lit.face(fxp + fx * 0.06, 2.1, fzp + fz * 0.06, w * 0.9, 0.32, ry, 'banner');
+  // tin lean-to roof, sloping down to the front, overhanging it
+  const roofY = 2.45;
+  k.solid.box(cx + fx * 0.25, roofY, cz + fz * 0.25, sx + (ax ? 0.3 : 0.5), 0.05, sz + (az ? 0.3 : 0.5), '#7a7d80', 0, fz ? 0.16 * fz : 0, fx ? -0.16 * fx : 0);
+  k.decals.top(cx + fx * 0.25, roofY, cz + fz * 0.25, sx + (ax ? 0.3 : 0.5), 0.05, sz + (az ? 0.3 : 0.5), 'tin', '#b7b2a8', 0, fz ? 0.16 * fz : 0, fx ? -0.16 * fx : 0);
+  // fluorescent tube under the eave, its light on the ground
+  k.glow.box(fxp + fx * 0.35, 2.2, fzp + fz * 0.35, ax ? w * 0.5 : 0.05, 0.05, az ? w * 0.5 : 0.05, '#e9fbff');
+  k.halos.add(fxp + fx * 0.45, 2.15, fzp + fz * 0.45, '#dff6ff', 1.6);
+  k.pools.push({ x: fxp + fx * 1.4, z: fzp + fz * 1.4, r: 2.4, color: '#e6f4ff' });
+  // a bottle crate and a bench against the side (inside the box's footprint)
+  const sideT = w * 0.42;
+  k.solid.box(fxp - fx * 0.3 + ax * sideT, 0.2, fzp - fz * 0.3 + az * sideT, 0.45, 0.4, 0.35, '#c9302c');
+  for (let i = 0; i < 6; i++) k.solid.add(CYL, new THREE.Matrix4().compose(new THREE.Vector3(fxp - fx * 0.3 + ax * (sideT - 0.15 + (i % 3) * 0.15), 0.5, fzp - fz * 0.3 + az * (sideT - 0.15 + (i % 3) * 0.15) + (i < 3 ? 0.08 : -0.08) * ax), new THREE.Quaternion(), new THREE.Vector3(0.035, 0.22, 0.035)), '#3f6b3a');
+  // a small parol in the window corner (it is Christmas)
+  k.glow.add(SMALL_STAR, new THREE.Matrix4().compose(new THREE.Vector3(fxp + fx * 0.12 - ax * w * 0.42, 2.05, fzp + fz * 0.12 - az * w * 0.42), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(1, 1, 1)), PAROL[Math.floor(rand() * PAROL.length)]);
+  k.halos.add(fxp + fx * 0.12 - ax * w * 0.42, 2.05, fzp + fz * 0.12 - az * w * 0.42, '#ffcc66', 1.2);
+  void d;
+}
+
+/**
+ * A banchetto: a food stall under a tarp. A long table with a checked plastic cloth, trays and pots on it, four steel
+ * poles carrying a striped tarp canopy above head height, a bare bulb under it, and plastic stools tucked under the
+ * table. Fills its collision box (the canopy, above heads, reaches a little past it).
+ */
+function banchetto(k: StreetBuild, cx: number, cz: number, sx: number, sz: number, rand: () => number): void {
+  const along = sz > sx, L = Math.max(sx, sz), D = Math.min(sx, sz), ry = along ? Math.PI / 2 : 0;
+  const at = (u: number, v: number): [number, number] => along ? [cx + v, cz + u] : [cx + u, cz + v]; // u along, v across
+  // table
+  k.solid.box(cx, 0.76, cz, sx * 0.96, 0.05, sz * 0.96, '#e8e2d0');
+  k.solid.box(cx, 0.6, cz, sx * 0.97, 0.3, sz * 0.97, ['#c0392b', '#2e5d9a', '#2f7f6f'][Math.floor(rand() * 3)]); // the cloth's skirt
+  k.solid.box(cx, 0.22, cz, sx * 0.9, 0.04, sz * 0.9, '#6b6f73'); // the lower shelf
+  // food: trays, pots, a stack of bowls
+  const foods = ['#a0522d', '#d98c3a', '#e8d5a6', '#8b2e1f', '#c9a24a'];
+  for (let i = 0; i < 4; i++) {
+    const u = (i / 3 - 0.5) * L * 0.75;
+    const [x, z] = at(u, (rand() - 0.5) * D * 0.3);
+    if (i % 2) k.solid.add(CYL, new THREE.Matrix4().compose(new THREE.Vector3(x, 0.88, z), new THREE.Quaternion(), new THREE.Vector3(0.16, 0.2, 0.16)), '#9fa4a8'); // a pot
+    else k.solid.box(x, 0.81, z, along ? 0.3 : 0.4, 0.04, along ? 0.4 : 0.3, foods[i]); // a tray of food
+  }
+  // poles and the tarp canopy (striped)
+  const top = 2.3;
+  for (const su of [-1, 1]) for (const sv of [-1, 1]) {
+    const [x, z] = at(su * L * 0.48, sv * D * 0.46);
+    k.solid.add(CYL, new THREE.Matrix4().compose(new THREE.Vector3(x, top / 2, z), new THREE.Quaternion(), new THREE.Vector3(0.025, top, 0.025)), '#a9adb1');
+  }
+  const stripes = 6, cA = AWNINGS[Math.floor(rand() * AWNINGS.length)];
+  for (let i = 0; i < stripes; i++) {
+    const u = -L * 0.56 + (L * 1.12 * (i + 0.5)) / stripes;
+    const [x, z] = at(u, 0);
+    k.solid.box(x, top + 0.05, z, along ? D * 1.25 : (L * 1.12) / stripes, 0.03, along ? (L * 1.12) / stripes : D * 1.25, i % 2 ? '#efe9dc' : cA, 0, along ? 0 : 0.08, along ? 0.08 : 0);
+  }
+  // a bare bulb under the tarp, and its light
+  const [bx, bz] = at(0, 0);
+  k.glow.add(SPHERE, new THREE.Matrix4().compose(new THREE.Vector3(bx, top - 0.25, bz), new THREE.Quaternion(), new THREE.Vector3(0.07, 0.09, 0.07)), '#fff2c8');
+  k.halos.add(bx, top - 0.25, bz, '#ffd9a0', 1.8);
+  k.pools.push({ x: bx, z: bz, r: 2.6, color: '#ffcf8a' });
+  // plastic stools (monobloc), under the table's edge
+  for (const su of [-0.3, 0.3]) {
+    const [x, z] = at(su * L, D * 0.3);
+    k.solid.add(CYL, new THREE.Matrix4().compose(new THREE.Vector3(x, 0.2, z), new THREE.Quaternion(), new THREE.Vector3(0.14, 0.4, 0.14)), ['#d9342b', '#2f6fb3', '#2f9a57'][Math.floor(rand() * 3)]);
+  }
+  void ry;
+}
+
+/**
+ * A dead end's railing (decision 079): where a house used to close the street, concrete posts and two steel pipe rails
+ * stand on the block's edge, so players look out past them into the mist and the painted mountains.
+ */
+function railing(k: StreetBuild, w: { minX: number; maxX: number; minZ: number; maxZ: number }): void {
+  const cx = (w.minX + w.maxX) / 2, cz = (w.minZ + w.maxZ) / 2, sx = w.maxX - w.minX, sz = w.maxZ - w.minZ;
+  const along = sz > sx, L = Math.max(sx, sz);
+  const n = Math.max(2, Math.round(L / 1.6));
+  for (let i = 0; i <= n; i++) {
+    const t = -L / 2 + (L * i) / n;
+    k.solid.box(cx + (along ? 0 : t), 0.55, cz + (along ? t : 0), 0.16, 1.1, 0.16, '#a8a296'); // concrete post
+  }
+  for (const y of [0.55, 1.02]) k.solid.box(cx, y, cz, along ? 0.06 : L, 0.06, along ? L : 0.06, '#5d4a3a'); // rusty pipe
+  k.solid.box(cx, 0.06, cz, along ? 0.3 : L, 0.12, along ? L : 0.3, '#8f8a80'); // kerb
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -981,10 +1104,14 @@ function banners(k: StreetBuild): void {
 }
 
 function groundArt(k: StreetBuild): void {
-  // chalk piko (hopscotch) squares beside the plaza, where the street opens up
-  k.decals.ground(-6.5, -6.0, 1.7, 3.4, 0.6, 'piko');
-  k.decals.ground(6.8, 3.8, 1.7, 3.4, -2.2, 'piko');
-  k.decals.ground(-20, 33.5, 1.7, 3.4, 1.35, 'piko');
+  // Chalk piko (hopscotch). Decision 079 (owner, 17 Dec 2026: "make it larger on the actual ground area of the map and
+  // remove it to the center part where the christmas tree is ... each number box should have a size of a persons 2
+  // feets"): none in the plaza any more; three big ones in the quiet dead ends, each box 0.84 m square (the cell's box
+  // is 0.3 of its width and 0.15 of its length), the round "home" end toward the railing.
+  const PW = 2.8, PL = 5.6;
+  k.decals.ground(-40, -3, PW, PL, Math.PI / 2, 'piko');
+  k.decals.ground(40, -3, PW, PL, -Math.PI / 2, 'piko');
+  k.decals.ground(0, 37.9, PW, PL, Math.PI / 2, 'piko');
   // drain grates along the kerbs of the main streets
   for (const [x, z] of [[-18.5, -24], [18.5, -24], [-24, 30.6], [24, 30.6], [0, 35.4], [-22.4, 2], [22.4, 2]] as const) {
     if (!insideSolid(x, z, 0.4)) k.decals.ground(x, z, 0.9, 0.5, 0, 'grate', 0.015);
