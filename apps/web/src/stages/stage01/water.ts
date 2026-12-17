@@ -1,4 +1,4 @@
-// Stage 01 puddles as real standing water (decision 081; owner, 17 Dec 2026: "add more realistic feels like the
+// Stage 01 puddles as real standing water (decision 084; owner, 17 Dec 2026: "add more realistic feels like the
 // waters you did on stage 2 and apply it on stage 1", with a screenshot of the flat, hard-edged puddle polygons).
 //
 // Like Stage 02's wet street, the water now lives in the ground's own material instead of on separate flat

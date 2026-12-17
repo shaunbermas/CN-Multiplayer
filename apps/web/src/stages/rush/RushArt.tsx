@@ -31,6 +31,7 @@ import giftAtlasUrl from '../../../../../blender/exports/stage02/T02_StreetAtlas
 import { Kit, candyPost, chunked, disposeChunked, kitLit, litMaterial, peppermint } from './rushKit.ts';
 import { localKart, rushTrack as track } from './rushClient.ts';
 import { pineCutouts, type PinePlacement } from './RushMidground.tsx';
+import { nightAt, rushLamps } from './rushLamps.ts';
 
 /** Load problems, for the HUD's error panel and the tests. */
 export const rushArtStatus = { problems: [] as string[], trees: 0, bulbs: 0, gifts: 0, pools: 0, matte: 0 };
@@ -56,12 +57,7 @@ export function rushNormal(url: string, label: string): THREE.Texture {
  * How dark it is at a distance along the course: the evening (0) through the plaza, market, bridge and coaster; the
  * coaster tunnel turns it to night (1), which lasts over the Frozen Lake, Santa's Pursuit and the Toy Factory.
  */
-export function nightAt(s: number): number {
-  const tun = track.coaster.parts.find((p) => p.key === 'tunnel')!;
-  const a = tun.from - 6, b = tun.to + 14;
-  const t = Math.max(0, Math.min(1, (s - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-}
+export { nightAt };
 
 /** The current night level (0 evening .. 1 night), eased; written by RushSky every frame, read by the materials. */
 export const rushNight = { n: 0, target: 0 };
@@ -89,7 +85,10 @@ export function whiteoutAt(s: number): number {
 // Decision 077: day and night both read like Stage 01's misty night: a soft snowy haze that swallows the far
 // mountains, a clear skylight overhead, the aurora and the snow. Day is a pale frosted blue, night a deep teal blue.
 const DAY = { top: '#3d5f92', mid: '#88a6cc', low: '#c9d8e8', fog: '#b4c6da' };
-const NIGHT = { top: '#081a33', mid: '#173556', low: '#35566f', fog: '#2c4860' };
+// decision 081: a little darker at night ("dark but not too dark"), so the candy-cane lamps are the lights you see
+/** decision 081: how much the exposure drops at night (1.1 by day). */
+const NIGHT_DIM = 0.3;
+const NIGHT = { top: '#071729', mid: '#132d49', low: '#2b4960', fog: '#223b50' };
 /** Fog (exp2): share of the fog colour at distance d = 1 - exp(-(density * d)^2). 50 m 15 %, 100 m 49 %, 150 m 80 %. */
 export const RUSH_FOG = { density: 0.0094 };
 
@@ -171,7 +170,7 @@ export function RushSky() {
     };
   }, [scene, gl, quality, parts]);
   useEffect(() => () => { parts.dome.geometry.dispose(); parts.mat.dispose(); parts.hemi.dispose(); parts.moon.dispose(); parts.warm.dispose(); }, [parts]);
-  const cD = useMemo(() => ({ fogD: new THREE.Color(DAY.fog), fogN: new THREE.Color(NIGHT.fog), hD: new THREE.Color('#cfdcf2'), hN: new THREE.Color('#a4c4e6'), gD: new THREE.Color('#7c8aa6'), gN: new THREE.Color('#3c5270'), mD: new THREE.Color('#fff2de'), mN: new THREE.Color('#b8d2ff'), whiteD: new THREE.Color('#e4ecf5'), whiteN: new THREE.Color('#7f97ad') }), []);
+  const cD = useMemo(() => ({ fogD: new THREE.Color(DAY.fog), fogN: new THREE.Color(NIGHT.fog), hD: new THREE.Color('#cfdcf2'), hN: new THREE.Color('#93b2da'), gD: new THREE.Color('#7c8aa6'), gN: new THREE.Color('#3c5270'), mD: new THREE.Color('#fff2de'), mN: new THREE.Color('#b8d2ff'), whiteD: new THREE.Color('#e4ecf5'), whiteN: new THREE.Color('#7f97ad') }), []);
   useFrame((state, dt) => {
     // where the view is: your kart's distance along the course, or the camera's when you are not driving
     const fixedView = (window as unknown as { __cnView?: unknown }).__cnView;
@@ -195,13 +194,15 @@ export function RushSky() {
     }
     parts.mat.uniforms.uWhite.value = w;
     if (scene.background instanceof THREE.Color && fog) scene.background.copy(fog.color);
-    // night stays readable: a cool moonlit fill, the warm sunset light goes out
-    parts.hemi.intensity = 1.55 - 0.45 * n;
+    // night stays readable: a cool moonlit fill, the warm sunset light goes out; decision 081 dims it a little more
+    // so the lamps lead (like Stages 01 and 02: dark, but the course and the karts still read)
+    parts.hemi.intensity = 1.55 - 0.8 * n;
     parts.hemi.color.copy(cD.hD).lerp(cD.hN, n);
     parts.hemi.groundColor.copy(cD.gD).lerp(cD.gN, n);
-    parts.moon.intensity = 1.1 - 0.3 * n;
+    parts.moon.intensity = 1.1 - 0.6 * n;
+    gl.toneMappingExposure = 1.1 - NIGHT_DIM * n; // the lit world dims; the lamps, glows and sky (not tone-mapped) do not
     parts.moon.color.copy(cD.mD).lerp(cD.mN, n);
-    parts.warm.intensity = 0.55 * (1 - n) + 0.3 * n; // a warm festive glow stays on at night
+    parts.warm.intensity = 0.55 * (1 - n) + 0.18 * n; // a faint warm festive glow stays on at night
     parts.warm.color.setRGB(1, 0.76 - 0.12 * n, 0.54 + 0.25 * n);
   });
   return <primitive object={parts.dome} />;
@@ -343,9 +344,11 @@ function radialTexture(): THREE.Texture {
   c.width = c.height = 128;
   const g = c.getContext('2d')!;
   const grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  grd.addColorStop(0, 'rgba(255,255,255,1)');
-  grd.addColorStop(0.4, 'rgba(255,255,255,0.45)');
-  grd.addColorStop(1, 'rgba(255,255,255,0)');
+  // decision 081: a smooth bell-shaped falloff (no visible rim, no sharp circle on the road)
+  for (let i = 0; i <= 16; i++) {
+    const r = i / 16, a = Math.exp(-r * r * 4.2) * (1 - r * r);
+    grd.addColorStop(r, `rgba(255,255,255,${a.toFixed(4)})`);
+  }
   g.fillStyle = grd;
   g.fillRect(0, 0, 128, 128);
   const t = new THREE.CanvasTexture(c);
@@ -364,8 +367,6 @@ interface ArtBuild {
   bulbs: Dots; halos: Dots;
   wires: number[];
   pools: { x: number; y: number; z: number; r: number; color: string }[];
-  /** decision 074: soft beams of lamp light through the mist (apex at the lamp, foot on the road). */
-  beams: { x: number; y: number; z: number; h: number; r: number }[];
   gifts: Decals; bows: Kit; poles: Kit;
   rock: THREE.BufferGeometry;
   kicker: Kit;
@@ -753,7 +754,7 @@ function build(low: boolean): ArtBuild {
   const key = low ? 'low' : 'full';
   if (built && built.key === key) return built.b;
   rushArtStatus.trees = 0; rushArtStatus.gifts = 0;
-  const k: ArtBuild = { trees: new THREE.BufferGeometry(), bulbs: new Dots(), halos: new Dots(), wires: [], pools: [], beams: [], gifts: new Decals(), bows: new Kit(), poles: new Kit({ ao: true, soft: true }), rock: new THREE.BufferGeometry(), kicker: new Kit({ ao: true, soft: true }), candy: new Kit({ ao: true, soft: true }), mtnTrees: [], pines: [] };
+  const k: ArtBuild = { trees: new THREE.BufferGeometry(), bulbs: new Dots(), halos: new Dots(), wires: [], pools: [], gifts: new Decals(), bows: new Kit(), poles: new Kit({ ao: true, soft: true }), rock: new THREE.BufferGeometry(), kicker: new Kit({ ao: true, soft: true }), candy: new Kit({ ao: true, soft: true }), mtnTrees: [], pines: [] };
   const r = rng(0x7ee5);
   const [pz, m, b, c, lk, pu, f] = track.sections.map((x) => x.from);
 
@@ -838,7 +839,7 @@ function build(low: boolean): ArtBuild {
       k.poles.add('ball', '#ffd43b', q.x, p.y + hgt + 0.15, q.z, 0.2, 0.2, 0.2);
     }
     strand(k, a, b2, 1.1, 0.55, Math.floor(s));
-    for (const t of [0.25, 0.5, 0.75]) k.pools.push({ x: p.x + p.lx * (p.half * (1 - 2 * t)), y: p.y, z: p.z + p.lz * (p.half * (1 - 2 * t)), r: 3.6, color: t === 0.5 ? '#ffd8a0' : '#ffb8c8' });
+    // (decision 081: no light pools in the middle of the road under these thin strings: light only where a post is)
   }
 
   // ---- Stage 02 gift piles: beside the start grid, round the course, at the finish
@@ -863,15 +864,16 @@ function build(low: boolean): ArtBuild {
       if (clearOfRoad(x, z, 1)) giftPile(k, x, p.y, z, 1.8, r);
     }
   }
-  // ---- warm pools under the existing lamp posts (RushDressing puts one every 36 m)
-  for (let s = 20; s < track.length; s += low ? 60 : 36) {
-    const p = sampleAt(track, s);
-    if (p.edge === 'open' || p.sec === 3) continue;
-    const side = Math.floor(s / 36) % 2 ? 1 : -1;
-    const x = p.x + p.lx * side * (p.half + 0.6), z = p.z + p.lz * side * (p.half + 0.6);
-    k.pools.push({ x, y: p.y, z, r: 4.2, color: '#ffd9a0' });
-    k.beams.push({ x, y: p.y + 4.1, z, h: 4.1, r: 3.4 });
-    k.halos.add(p.x + p.lx * side * (p.half + 0.6), p.y + 4.2, p.z + p.lz * side * (p.half + 0.6), '#ffe0a0', 2.4);
+  // ---- the night lamps (decision 081): a warm glow round each bulb and a big soft pool on the road under it, like
+  // Stage 01's floodlights and Stage 02's street lamps; no visible cone of light any more
+  for (const L of rushLamps(low)) {
+    k.pools.push({ x: L.bx + L.ix * 1.2, y: L.y, z: L.bz + L.iz * 1.2, r: 6.4, color: '#ffbe74' });
+    k.halos.add(L.bx, L.by, L.bz, '#ffe2a8', 2.2);
+  }
+  // no light pools by day (decision 081): the evening stretch is lit by the sky alone
+  for (let i = k.pools.length - 1; i >= 0; i--) {
+    const p = k.pools[i];
+    if (nightAt(projectOnTrack(track, p.x, p.z).s) < 0.5) k.pools.splice(i, 1);
   }
   void b; void c; void lk; void pu; void f; void m;
 
@@ -905,10 +907,13 @@ function build(low: boolean): ArtBuild {
 }
 
 /** Everything above, drawn: trees, cliff rock, kicker, poles and bows, gift papers, wires, pools, bulbs, glows. */
+/** decision 081: the real lamp lights (count per tier, strength, reach in metres, falloff). */
+export const LAMP_LIGHTS = { high: 4, medium: 2, intensity: 40, range: 17, decay: 1.3 };
+
 export function RushArt() {
   const tier = useQuality();
   const low = tier === 'low';
-  const { size, camera, gl } = useThree();
+  const { size, camera, gl, scene } = useThree();
   const k = build(low);
   const o = useMemo(() => {
     const treeTex = rushTexture(treesUrl, 'tree sprites', false);
@@ -946,53 +951,36 @@ export function RushArt() {
     if (pools.instanceColor) pools.instanceColor.needsUpdate = true;
     pools.computeBoundingSphere();
     pools.renderOrder = 2;
-    // decision 074 (owner: "the lighting (See image 2)"): Stage 01's soft light cones, warm and candy-coloured, under
-    // every lamp post; additive, view-softened edges, one merged mesh; they show most at night and in the mist
-    const beamGeo = mergeGeometries(k.beams.map((b) => {
-      const g = new THREE.ConeGeometry(b.r, b.h, 14, 1, true);
-      g.translate(0, -b.h / 2, 0); // apex at the lamp
-      g.translate(b.x, b.y, b.z);
-      g.deleteAttribute('normal'); // rebuilt below (cones only, no shading needed beyond the view angle)
-      return g;
-    })) ?? new THREE.BufferGeometry();
-    beamGeo.computeVertexNormals();
-    const beams = new THREE.Mesh(beamGeo, new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
-      uniforms: { uColor: { value: new THREE.Color('#ffd7a3') }, uStrength: { value: 0.06 } },
-      vertexShader: /* glsl */ `
-        varying float vAlong; varying vec3 vN; varying vec3 vView;
-        void main() {
-          vAlong = 1.0 - uv.y;                                     // 0 at the lamp, 1 on the road
-          vec4 wp = modelMatrix * vec4(position, 1.0);
-          vN = normalize(mat3(modelMatrix) * normal);
-          vView = normalize(cameraPosition - wp.xyz);
-          gl_Position = projectionMatrix * viewMatrix * wp;
-        }`,
-      fragmentShader: /* glsl */ `
-        uniform vec3 uColor; uniform float uStrength; varying float vAlong; varying vec3 vN; varying vec3 vView;
-        void main() {
-          float edge = pow(abs(dot(normalize(vN), normalize(vView))), 2.0);
-          float fall = (1.0 - 0.55 * vAlong) * smoothstep(0.0, 0.1, vAlong) * (1.0 - smoothstep(0.85, 1.0, vAlong));
-          gl_FragColor = vec4(uColor * edge * fall * uStrength, 1.0);
-          #include <colorspace_fragment>
-        }`,
-    }));
-    beams.name = 'RUSH_LAMP_BEAMS';
-    beams.renderOrder = 6;
     // your own kart's headlights at night: a soft warm pool on the road ahead
     const head = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, toneMapped: false, color: '#fff1c8' }));
     head.name = 'RUSH_HEADLIGHTS';
     head.renderOrder = 2;
-    return { trees, pines, rock, kicker, candy, poles, bows, gifts, bulbs, halos, wires, pools, beams, head, textures: [treeTex, rockTex, giftTex, poolTex] };
+    return { trees, pines, rock, kicker, candy, poles, bows, gifts, bulbs, halos, wires, pools, head, textures: [treeTex, rockTex, giftTex, poolTex] };
   }, [k]);
   useEffect(() => () => {
     disposeChunked(o.candy);
-    for (const m of [o.trees, o.pines, o.rock, o.kicker, o.poles, o.bows, o.gifts, o.bulbs, o.halos, o.wires, o.pools, o.beams, o.head]) (m.material as THREE.Material).dispose();
-    for (const m of [o.kicker, o.poles, o.bows, o.wires, o.pools, o.beams, o.head]) m.geometry.dispose();
+    for (const m of [o.trees, o.pines, o.rock, o.kicker, o.poles, o.bows, o.gifts, o.bulbs, o.halos, o.wires, o.pools, o.head]) (m.material as THREE.Material).dispose();
+    for (const m of [o.kicker, o.poles, o.bows, o.wires, o.pools, o.head]) m.geometry.dispose();
     for (const t of o.textures) t.dispose();
     built = null; // the merged geometries were freed with the meshes above; a later mount builds them again
     o.trees.geometry.dispose(); o.pines.geometry.dispose(); o.rock.geometry.dispose(); o.gifts.geometry.dispose(); o.bulbs.geometry.dispose(); o.halos.geometry.dispose();
   }, [o]);
+  // decision 081: a few real warm lights at the lamps nearest the view (like Stage 01's floodlights and Stage 02's
+  // lantern), so karts and props light up as they pass under a lamp. A fixed count per tier, so no shader recompiles;
+  // none on Low (old Intel Macs, decision 072), where the pools and glows carry the look alone.
+  const lampLights = useMemo(() => {
+    const count = tier === 'high' ? LAMP_LIGHTS.high : tier === 'medium' ? LAMP_LIGHTS.medium : 0;
+    return Array.from({ length: count }, (_, i) => {
+      const l = new THREE.PointLight('#ffcf94', 0, LAMP_LIGHTS.range, LAMP_LIGHTS.decay);
+      l.name = `LGT_RUSH_Lamp${i}`;
+      return l;
+    });
+  }, [tier]);
+  useEffect(() => {
+    for (const l of lampLights) scene.add(l);
+    return () => { for (const l of lampLights) { scene.remove(l); l.dispose(); } };
+  }, [lampLights, scene]);
+  const near = useMemo(() => ({ dir: new THREE.Vector3(), pick: [] as { d: number; i: number }[] }), []);
   useFrame(() => {
     const cam = camera as THREE.PerspectiveCamera;
     const dpr = gl.getPixelRatio();
@@ -1004,8 +992,23 @@ export function RushArt() {
     bm.uniforms.uScale.value = scale; hm.uniforms.uScale.value = scale;
     bm.uniforms.uMax.value = POINT_MAX[tier].bulb * dpr; hm.uniforms.uMax.value = POINT_MAX[tier].halo * dpr;
     hm.uniforms.uAlpha.value = 0.28 + 0.5 * n; // the glows carry the night
-    (o.pools.material as THREE.MeshBasicMaterial).opacity = 0.22 + 0.5 * n;
-    (o.beams.material as THREE.ShaderMaterial).uniforms.uStrength.value = 0.018 + 0.05 * n;
+    (o.pools.material as THREE.MeshBasicMaterial).opacity = 0.62 * n; // night only: by day there are no pools (decision 081)
+    if (lampLights.length) {
+      const lamps = rushLamps(low);
+      cam.getWorldDirection(near.dir);
+      const ax = cam.position.x + near.dir.x * 14, az = cam.position.z + near.dir.z * 14; // a little ahead of the view
+      near.pick.length = 0;
+      for (let i = 0; i < lamps.length; i++) near.pick.push({ d: Math.hypot(lamps[i].bx - ax, lamps[i].bz - az), i });
+      near.pick.sort((a, b) => a.d - b.d);
+      const fade = lampLights.length >= 4 ? 62 : 36; // past this the next lamp would take the light: fade out before it
+      lampLights.forEach((l, j) => {
+        const p = near.pick[j];
+        if (!p || n < 0.02) { l.intensity = 0; return; }
+        const L = lamps[p.i];
+        l.position.set(L.bx, L.by - 0.15, L.bz);
+        l.intensity = LAMP_LIGHTS.intensity * n * (1 - THREE.MathUtils.smoothstep(p.d, fade * 0.6, fade));
+      });
+    }
     // the headlight pool, ahead of your kart, at night only
     const hmat = o.head.material as THREE.MeshBasicMaterial;
     hmat.opacity = localKart.active && localKart.fallT < 0 && localKart.flipT < 0 ? 0.55 * n : 0;
@@ -1030,7 +1033,6 @@ export function RushArt() {
       <primitive object={o.gifts} />
       <primitive object={o.wires} />
       <primitive object={o.pools} />
-      <primitive object={o.beams} />
       <primitive object={o.head} />
       <primitive object={o.bulbs} />
       <primitive object={o.halos} />

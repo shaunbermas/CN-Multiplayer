@@ -1,4 +1,4 @@
-// Decision 081 (owner, 17 Dec 2026: "fix more the physics ... collision, bumping ... on obstacles"): sub-stepped wall
+// Decision 084 (owner, 17 Dec 2026: "fix more the physics ... collision, bumping ... on obstacles"): sub-stepped wall
 // collision, knock-backs that never pass through a wall, and crowds that settle without overlaps.
 import { describe, expect, it } from 'vitest';
 import { COLLISION, MOVEMENT, SIM_DT, pushOutOfWalls, resolvePlayerContacts, step, sweepThroughWalls, type Rect } from '../src/index.ts';
@@ -8,7 +8,7 @@ const r = MOVEMENT.capsuleRadius;
 const inside = (x: number, z: number, w: Rect) => x > w.minX - r + 1e-6 && x < w.maxX + r - 1e-6 && z > w.minZ - r + 1e-6 && z < w.maxZ + r - 1e-6
   && Math.hypot(x - Math.max(w.minX, Math.min(x, w.maxX)), z - Math.max(w.minZ, Math.min(z, w.maxZ))) < r - 1e-6;
 
-describe('decision 081 physics', () => {
+describe('decision 084 physics', () => {
   it('a knock-back stops at a barricade instead of throwing the player through it', () => {
     const wall = box('B', -5, 5, -1.2, 0); // 1.2 m deep, like a jersey barrier
     const [x, z] = sweepThroughWalls(0, 0.5, 0, -1.4, [wall]);

@@ -263,7 +263,7 @@ export function resolveHazards(o: ResolvedObstacles, gt0: number, gt1: number, b
     const until = now + COLLISION.fallS + COLLISION.recoverS;
     p.downUntil = until; p.immuneUntil = until + COLLISION.immuneS; p.vx = 0; p.vz = 0;
     const l = Math.hypot(dx, dz) || 1;
-    [p.x, p.z] = sweepThroughWalls(p.x, p.z, (dx / l) * HAZARD.knockback, (dz / l) * HAZARD.knockback, walls); // never through a wall (decision 081)
+    [p.x, p.z] = sweepThroughWalls(p.x, p.z, (dx / l) * HAZARD.knockback, (dz / l) * HAZARD.knockback, walls); // never through a wall (decision 084)
     out.push({ id: p.id, kind, x: Math.round(p.x * 100) / 100, z: Math.round(p.z * 100) / 100 });
   };
   for (const p of bodies) {

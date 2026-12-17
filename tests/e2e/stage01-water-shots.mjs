@@ -1,4 +1,4 @@
-// Before/after review shots for Stage 01 puddles, ground mist and light cones (decision 081), against `wrangler dev`.
+// Before/after review shots for Stage 01 puddles, ground mist and light cones (decision 084), against `wrangler dev`.
 // Usage: tsx tests/e2e/stage01-water-shots.mjs <out-dir relative to the repo> [quality=high]
 // Software WebGL (SwiftShader): the pictures are right, the frame rate is not.
 import { execSync } from 'node:child_process';

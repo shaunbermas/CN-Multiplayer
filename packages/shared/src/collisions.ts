@@ -79,7 +79,7 @@ export function resolvePlayerContacts(bodies: CollisionBody[], now: number, wall
       separate(a, b, dist, nx, nz, walls);
     }
   }
-  // Decision 081: in a crowd (30 at the start line, a pile-up at a gap) one separation can push a player into a third
+  // Decision 084: in a crowd (30 at the start line, a pile-up at a gap) one separation can push a player into a third
   // one. Two more position-only passes settle the crowd, so nobody is left overlapping or squeezed through a box.
   for (let pass = 0; pass < 2; pass++) {
     let moved = false;

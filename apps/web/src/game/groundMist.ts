@@ -1,4 +1,4 @@
-// Ground mist without lines (decision 081; owner, 17 Dec 2026: "avoid having lines or container that can be seen on
+// Ground mist without lines (decision 084; owner, 17 Dec 2026: "avoid having lines or container that can be seen on
 // effects", with a screenshot of the Stage 01 mist sheet cutting across a contestant's hips).
 //
 // Mist drawn as flat transparent sheets always shows a hard line wherever a sheet passes through a contestant, an

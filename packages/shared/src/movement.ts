@@ -67,7 +67,7 @@ export function step(s: MoveState, input: MoveInput, dt: number, walls: Rect[], 
   if (dl > rate) { dvx = (dvx / dl) * rate; dvz = (dvz / dl) * rate; }
   let vx = s.vx + dvx;
   let vz = s.vz + dvz;
-  // Decision 081 (owner, 17 Dec 2026: "fix more the physics of all stages, like collision ... bumping on ...
+  // Decision 084 (owner, 17 Dec 2026: "fix more the physics of all stages, like collision ... bumping on ...
   // obstacles"): the move is split into sub-steps no longer than a third of the capsule radius, and each sub-step
   // settles against every wall up to three times. Before, one pass could push a capsule out of one barricade piece
   // and into the next (the pieces of a scattered row overlap at their ends), which read as jitter and snagging in
@@ -102,7 +102,7 @@ export function step(s: MoveState, input: MoveInput, dt: number, walls: Rect[], 
 
 /** Pushes a capsule centre out of every wall (used after a player-to-player separation push). */
 export function pushOutOfWalls(x: number, z: number, walls: Rect[]): [number, number] {
-  // Up to three passes (decision 081): leaving one box must not leave the capsule inside its neighbour.
+  // Up to three passes (decision 084): leaving one box must not leave the capsule inside its neighbour.
   for (let pass = 0; pass < 3; pass++) {
     let any = false;
     for (const w of walls) {
@@ -115,7 +115,7 @@ export function pushOutOfWalls(x: number, z: number, walls: Rect[]): [number, nu
 }
 
 /**
- * Moves a capsule by (dx, dz) in short steps, sliding along walls on the way (decision 081). Used for knock-backs:
+ * Moves a capsule by (dx, dz) in short steps, sliding along walls on the way (decision 084). Used for knock-backs:
  * a straight jump to the end point could land past the middle of a 1.2 m barricade and be pushed out on its far
  * side, so a hazard could throw a player through a wall.
  */

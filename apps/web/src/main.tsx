@@ -1,4 +1,4 @@
-import './game/groundMist.ts'; // patches the fog shader chunks before any program compiles (decision 081)
+import './game/groundMist.ts'; // patches the fog shader chunks before any program compiles (decision 084)
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';

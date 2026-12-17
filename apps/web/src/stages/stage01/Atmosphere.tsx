@@ -1,7 +1,7 @@
 // Stage 1.5 (Prompt 04): cinematic atmosphere for Stage 01, tiered for browser performance.
 //   SkyDome     gradient night sky, moon with halo, procedural stars and drifting cloud bands (one draw call)
 //   LightCones  soft additive cones under the floodlights, a cheap stand-in for volumetric light
-//   Ground mist  in the materials' fog step, not on sheets (decision 081, game/groundMist.ts)
+//   Ground mist  in the materials' fog step, not on sheets (decision 084, game/groundMist.ts)
 //   SignalWash  a coloured light at the signal gantry that follows the server's public signal
 //   PostFX      bloom on emissive lamps and a restrained colour grade with vignette (High only)
 // Presentation only: every gameplay decision stays on the server.
@@ -120,7 +120,7 @@ uniform vec3 uColor; uniform float uStrength; varying float vAlong; varying vec3
 void main() {
   float edge = pow(abs(dot(normalize(vN), normalize(vView))), 2.2); // soft at the silhouette (refinement: softer)
   float fall = (1.0 - vAlong) * (1.0 - vAlong) * smoothstep(0.0, 0.08, vAlong);
-  // decision 081: no hard ellipse where a cone meets the ground or a roof; the beam thins out over the last 3 m
+  // decision 084: no hard ellipse where a cone meets the ground or a roof; the beam thins out over the last 3 m
   fall *= smoothstep(0.0, 3.0, vY);
   gl_FragColor = vec4(uColor * edge * fall * uStrength, 1.0);
   #include <colorspace_fragment>
@@ -231,7 +231,7 @@ function RedDim({ room }: { room: TrialRoom }) {
 }
 
 // ------------------------------------------------------------------------------------------ ground mist
-// Decision 081 (owner, 17 Dec 2026: "avoid having lines or container that can be seen on effects"): the knee-height
+// Decision 084 (owner, 17 Dec 2026: "avoid having lines or container that can be seen on effects"): the knee-height
 // mist sheets along the fences, the two ground sheets over the lanes and the standing mist banks are gone. Each was
 // a flat transparent plane, and every plane showed a hard line wherever it passed through a contestant, an obstacle
 // or the horizon. The mist is now computed in every lit material's fog step (game/groundMist.ts, switched on by the

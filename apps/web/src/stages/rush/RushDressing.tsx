@@ -19,6 +19,7 @@ import { rng, sampleAt, type TrackSample } from '@cn-trials/shared';
 import { useQuality } from '../../game/quality.ts';
 import { Kit, candyPost, chunked, disposeChunked, kitGlow, kitLit, peppermint } from './rushKit.ts';
 import { rushObstacles, rushTrack as track } from './rushClient.ts';
+import { LAMP, rushLamps } from './rushLamps.ts';
 
 const BULBS = ['#ff4d4d', '#ffd43b', '#51cf66', '#4dabf7', '#ff922b', '#f783ac'];
 
@@ -206,16 +207,22 @@ function buildDressing(low: boolean): { lit: THREE.Group; glow: THREE.Mesh; bann
   const [pz, m, b, c, lk, pu, f] = track.sections.map((x) => x.from);
   const banners: THREE.Mesh[] = [];
 
-  // ---- lamp posts (the string lights along the barriers are bulb points in RushArt, decision 063)
-  for (let s = 20; s < track.length; s += low ? 60 : 36) {
-    const p = sampleAt(track, s);
-    if (p.edge === 'open' || p.sec === 3) continue;
-    const side = Math.floor(s / 36) % 2 ? 1 : -1;
-    const x = p.x + p.lx * side * (p.half + 1.4), z = p.z + p.lz * side * (p.half + 1.4);
-    k.add('cyl', '#2b2f36', x, p.y + 2.2, z, 0.1, 4.4, 0.1);
-    k.add('box', '#2b2f36', x - p.lx * side * 0.4, p.y + 4.4, z - p.lz * side * 0.4, 0.9, 0.08, 0.08, p.yaw + Math.PI / 2);
-    gl.add('ball', '#ffe8b0', x - p.lx * side * 0.8, p.y + 4.2, z - p.lz * side * 0.8, 0.28, 0.28, 0.28);
-    k.add('cone', '#e8364a', x, p.y + 3.4, z, 0.3, 0.5, 0.3); // a bow on every lamp
+  // ---- street lamps, at night only (decision 081, owner 17 Dec 2026: "remove the lights on the light scenery ... add a
+  // post of cane umbrella as a post for the lights"): a striped candy-cane post whose hook bends out over the road and
+  // holds a little candy umbrella with the bulb under it. The road pools and the real lights are in RushArt.
+  for (const [i, L] of rushLamps(low).entries()) {
+    candyPost(k, L.x, L.y, L.z, LAMP.h, LAMP.rod, '#e8364a', '#fff8f0', 10);
+    const R = LAMP.hook, beads = 8;
+    for (let j = 1; j <= beads; j++) {
+      const a = (j / beads) * Math.PI;
+      k.add('ball', j % 2 ? '#e8364a' : '#fff8f0', L.x + L.ix * R * (1 - Math.cos(a)), L.y + LAMP.h + R * Math.sin(a), L.z + L.iz * R * (1 - Math.cos(a)), LAMP.rod * 1.1, LAMP.rod * 1.1, LAMP.rod * 1.1);
+    }
+    const shade = i % 2 ? '#2f9e44' : '#e8364a';
+    k.add('cyl', '#fff8f0', L.bx, L.by + 0.42, L.bz, 0.035, 0.3, 0.035); // the umbrella's handle, from the hook tip
+    k.add('dome', shade, L.bx, L.by + 0.16, L.bz, 0.62, 0.34, 0.62); // the candy umbrella over the bulb
+    k.add('cyl', '#fff8f0', L.bx, L.by + 0.16, L.bz, 0.64, 0.05, 0.64); // its white rim
+    k.add('ball', '#ffd43b', L.bx, L.by + 0.52, L.bz, 0.07, 0.07, 0.07); // a gold knob on top
+    gl.add('ball', '#fff0c8', L.bx, L.by, L.bz, 0.2, 0.2, 0.2);
   }
 
   // ---- checkpoint gates: small round candy arches (decision 069: soft and round, no posts and beams)
@@ -287,15 +294,15 @@ function buildDressing(low: boolean): { lit: THREE.Group; glow: THREE.Mesh; bann
   for (const pr of track.props) if (pr.kind === 'pole') { candyPost(k, pr.x, 0, pr.z, 2.6, pr.r, '#e8364a', '#fff8f0', 8); k.add('ball', '#e8364a', pr.x, 2.7, pr.z, 0.42, 0.42, 0.42); gl.add('gem', '#ffd43b', pr.x, 3.25, pr.z, 0.18, 0.24, 0.18); }
 
   // ---- 3 · Peppermint Bridge: the canyon walls and the cliff faces are painted rock in RushArt (decision 063);
-  // here: candy lamp posts on the deck, warning chevrons before the gaps, the CANYON JUMP sign
+  // here: candy posts on the deck, warning chevrons before the gaps, the CANYON JUMP sign
   {
     for (let s = b + 10; s < c - 6; s += low ? 10 : 6) {
       const p = sampleAt(track, s);
-      // candy lamp posts on the deck's barriers, every 24 m
+      // candy posts on the deck's barriers, every 24 m
       if (Math.floor(s / 6) % 4 === 0 && p.edge !== 'open') for (const side of [1, -1]) {
         const x = p.x + p.lx * side * (p.half + 0.2), z = p.z + p.lz * side * (p.half + 0.2);
         candyPost(k, x, p.y + 0.9, z, 2.4, 0.09, '#e8364a', '#fff8f0', 6);
-        gl.add('ball', '#ffe8b0', x, p.y + 3.45, z, 0.22, 0.22, 0.22);
+        k.add('ball', '#e8364a', x, p.y + 3.45, z, 0.2, 0.2, 0.2); // a candy knob: no lamps by day (decision 081)
       }
     }
   }
