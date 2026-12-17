@@ -256,19 +256,20 @@ export function rayToHouse(x: number, z: number, dx: number, dz: number, max: nu
  * an alley (a side alley opening into it) gets its kerb and gutter only where it faces the street. `d` is the widest
  * gap of a closed run.
  */
-export function faceRuns(w: Rect, f: 'n' | 's' | 'w' | 'e', ext: number, max: number): { a: number; b: number; open: boolean; d: number }[] {
+export function faceRuns(w: Rect, f: 'n' | 's' | 'w' | 'e', ext: number, max: number): { a: number; b: number; open: boolean; d: number; house: boolean }[] {
   const along = f === 'n' || f === 's';
   const lo = (along ? w.minX : w.minZ) - ext, hi = (along ? w.maxX : w.maxZ) + ext;
   const ox = f === 'w' ? -1 : f === 'e' ? 1 : 0, oz = f === 'n' ? -1 : f === 's' ? 1 : 0;
   const fx = f === 'w' ? w.minX : w.maxX, fz = f === 'n' ? w.minZ : w.maxZ;
-  const runs: { a: number; b: number; open: boolean; d: number }[] = [];
+  const runs: { a: number; b: number; open: boolean; d: number; house: boolean }[] = [];
   const n = Math.max(1, Math.round((hi - lo) / 0.5));
   for (let i = 0; i < n; i++) {
     const a = lo + (hi - lo) * i / n, b = lo + (hi - lo) * (i + 1) / n, m = (a + b) / 2;
     const hit = along ? rayToHouse(m, fz + oz * 0.1, 0, oz, max) : rayToHouse(fx + ox * 0.1, m, ox, 0, max);
+    const house = !!hit && insideSolid(hit.x, hit.z)?.kind === 'house';
     const last = runs[runs.length - 1];
-    if (last && last.open === !hit) { last.b = b; if (hit) last.d = Math.max(last.d, hit.d); }
-    else runs.push({ a, b, open: !hit, d: hit ? hit.d : 0 });
+    if (last && last.open === !hit && last.house === house) { last.b = b; if (hit) last.d = Math.max(last.d, hit.d); }
+    else runs.push({ a, b, open: !hit, d: hit ? hit.d : 0, house });
   }
   return runs;
 }
@@ -1449,9 +1450,13 @@ function roadPaint(k: StreetBuild): void {
           if (along) k.solid.box(m, 0.03, fz + o * e, L, 0.06, 0.12, '#c2bcaf');
           else k.solid.box(fx + o * e, 0.03, m, 0.12, 0.06, L, '#c2bcaf');
         } else {
+          // Owner, 17 Dec 2026 (a striped patch on an alley floor): the houses on both sides of an alley used to pave
+          // the same strip at the same height, which z-fought. Only the north / west face of the pair paves it now.
+          if (r.house && (f === 's' || f === 'e')) continue;
           const d = r.d + 0.1;
-          if (along) k.solid.box(m, 0.02, fz + o * d / 2, L, 0.04, d, '#9c968a');
-          else k.solid.box(fx + o * d / 2, 0.02, m, d, 0.04, L, '#9c968a');
+          // 1 cm above the two sidewalks it crosses, so it never shares their top face either
+          if (along) k.solid.box(m, 0.025, fz + o * d / 2, L, 0.05, d, '#9c968a');
+          else k.solid.box(fx + o * d / 2, 0.025, m, d, 0.05, L, '#9c968a');
         }
       }
     }

@@ -337,11 +337,14 @@ function Street({ colors }: { colors: TeamColors }) {
     const wires = new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: '#16141b', transparent: true, opacity: 0.92 }));
     wires.name = 'S02A_WIRES';
     const tex = radialTexture();
-    const pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.62, toneMapped: false }), k.pools.length);
+    const pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.62, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), k.pools.length);
     pools.name = 'S02A_LIGHT_POOLS';
+    // Owner, 17 Dec 2026 (a striped, lit patch on an alley floor): the pools lay at 3 cm, between the road (0) and the
+    // sidewalks (4 cm), kerbs (6 cm) and alley paving (5 cm), so from a distance they fought those tops for depth.
+    // They now sit above every flat surface, with a polygon offset as well.
     const m = new THREE.Matrix4(), c = new THREE.Color();
     k.pools.forEach((p, i) => {
-      pools.setMatrixAt(i, m.makeScale(p.r * 2.9, 1, p.r * 2.9).setPosition(p.x, 0.03 + i * 0.0001, p.z));
+      pools.setMatrixAt(i, m.makeScale(p.r * 2.9, 1, p.r * 2.9).setPosition(p.x, 0.085 + i * 0.0002, p.z));
       pools.setColorAt(i, c.set(p.color));
     });
     pools.instanceMatrix.needsUpdate = true;
