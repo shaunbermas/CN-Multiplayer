@@ -63,6 +63,8 @@ export function resetLocalKart(x: number, z: number, h: number): void {
 export interface KartPose {
   x: number; y: number; z: number; yaw: number; pitch: number; roll: number;
   speed: number; steer: number; spin: number; visible: boolean; colorway: string; ghost: boolean; frame: number;
+  /** Ghosted or respawning after a flip: the kart blinks, so some frames leave it out on purpose. */
+  blinks?: boolean;
   /** The road height under the kart (its contact shadow stays there through hops, floats and flips); -1e9 = none (sunk, falling). */
   gy?: number;
 }
