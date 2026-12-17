@@ -38,7 +38,8 @@ export interface AgawanBotMemory {
   jobSet?: boolean;
 }
 
-export interface AgawanBotAction { mx: number; mz: number; yaw: number; hold: boolean }
+/** boost: ask for a Space burst (Decision 083); the engine applies its own cooldown. */
+export interface AgawanBotAction { mx: number; mz: number; yaw: number; hold: boolean; boost?: boolean }
 
 const yawTo = (dx: number, dz: number) => Math.atan2(-dx, -dz);
 /** Jobs by place in the team: 10 players -> 5 raiders, 2 defenders, 3 rovers; 3 players -> raider, defender, raider. */
@@ -57,7 +58,24 @@ function memory(b: BotBrain): AgawanBotMemory {
 }
 
 /** One think of an Agawan Base bot. */
+/**
+ * Decision 083: bots use the Space burst like a person would, when a rival they can see is a few steps away (to close
+ * in or to get away) and they are actually moving. The engine keeps the 8 s cooldown.
+ */
 export function agawanBotInput(b: BotBrain, me: AgawanBody, priv: AgawanPrivate | null, engine: AgawanEngine, pub: AgawanPublic, players: AgawanBody[], nav: NavGrid, now: number): AgawanBotAction {
+  const act = decide(b, me, priv, engine, pub, players, nav, now);
+  if (!priv || priv.pen || (act.mx === 0 && act.mz === 0)) return act;
+  const team = pub.teamOf[me.id];
+  const close = players.some((o) => {
+    const t = pub.teamOf[o.id];
+    if (!t || t === team || o.status !== 'active') return false;
+    const d = Math.hypot(o.x - me.x, o.z - me.z);
+    return d > AGAWAN.health.reachM && d < 7 && lineOfSight(me.x, me.z, o.x, o.z, engine.layout.walls);
+  });
+  return close ? { ...act, boost: true } : act;
+}
+
+function decide(b: BotBrain, me: AgawanBody, priv: AgawanPrivate | null, engine: AgawanEngine, pub: AgawanPublic, players: AgawanBody[], nav: NavGrid, now: number): AgawanBotAction {
   const m = memory(b);
   const idle: AgawanBotAction = { mx: 0, mz: 0, yaw: me.yaw, hold: false };
   if (!priv || engine.phase !== 'active' || priv.pen || me.status !== 'active' || me.downUntil > now) { m.path = []; m.goal = null; return idle; }

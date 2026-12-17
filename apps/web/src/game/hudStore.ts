@@ -15,3 +15,9 @@ export const hud = {
   /** Seconds of collision knock-down left for the local player (0 = standing). */
   down: 0,
 };
+
+/**
+ * Decision 083 (Agawan Base): the local Space / Left Shift burst. Written by the movement loop (seconds of boost left,
+ * seconds until the next one), read by the HUD meter.
+ */
+export const agBoost = { left: 0, cd: 0, startedAt: -1 };

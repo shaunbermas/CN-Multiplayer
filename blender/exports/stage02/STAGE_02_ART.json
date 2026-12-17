@@ -290,5 +290,35 @@
       "source_bytes": 965409,
       "runtime_bytes": 73960
     }
+  },
+  "jeepney": {
+    "texture": "blender/exports/stage02/T02_Jeepney.webp",
+    "source": "art/stage02/source/T02_Jeepney.png",
+    "px": [
+      2048,
+      1024
+    ],
+    "cells": {
+      "side": [
+        0.0009765625,
+        0.501953125,
+        0.9990234375,
+        0.998046875
+      ],
+      "front": [
+        0.0009765625,
+        0.001953125,
+        0.4990234375,
+        0.498046875
+      ],
+      "back": [
+        0.5009765625,
+        0.001953125,
+        0.9990234375,
+        0.498046875
+      ]
+    },
+    "generator": "tools/stage02/generate_jeepney_art.py",
+    "runtime_bytes": 118210
   }
 }

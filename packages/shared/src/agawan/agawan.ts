@@ -155,6 +155,8 @@ export class AgawanEngine implements StageEngine {
   /** Decision 050: the stage ended before the timer because nothing was left to play for. */
   endReason: AgawanEndReason | null = null;
   private readonly walls: AgawanWall[];
+  /** Decision 083: Space / Left Shift speed bursts (seconds on the room clock), by player id. Lobby practice too. */
+  private readonly boosts = new Map<string, { until: number; ready: number }>();
 
   constructor(readonly layout: AgawanLayout) {
     this.walls = layout.walls;
@@ -174,7 +176,7 @@ export class AgawanEngine implements StageEngine {
     this.resultsS = opts.resultsS ?? ROUND.resultsS;
     if (typeof opts.roundS === 'number') this.matchS = Math.max(5, opts.roundS);
     this.mode = opts.mode === 'tournament' ? 'tournament' : 'standup';
-    this.lastResults = []; this.skipped.clear(); this.state.clear(); this.events = [];
+    this.lastResults = []; this.skipped.clear(); this.state.clear(); this.events = []; this.boosts.clear();
     this.sudden = false; this.winners = []; this.suddenTied = []; this.endReason = null;
     this.slots = TEAM_SLOTS.slice(0, opts.teamCount === 2 ? 2 : 3);
     this.teams.clear(); this.bases.clear(); this.occupancy.clear();
@@ -220,6 +222,26 @@ export class AgawanEngine implements StageEngine {
   }
 
   afterMove(): void { /* hits, rescues and captures run in tick() */ }
+
+  /** Decision 083: the walking speed multiplier (a boost in progress). */
+  speedScale(p: RoundPlayer): number {
+    const b = this.boosts.get(p.id);
+    return b && b.until > this.now && this.canMove(p) ? AGAWAN.boost.speed : 1;
+  }
+
+  /** Decision 083: report / input flag 2 asks for a boost; it starts when the cooldown is over and the player moves. */
+  applyFlags(p: RoundPlayer, flags: number, moving: boolean): void {
+    if (!(flags & 2) || !moving || !this.canMove(p)) return;
+    const b = this.boosts.get(p.id);
+    if (b && b.ready > this.now) return;
+    this.boosts.set(p.id, { until: this.now + AGAWAN.boost.durationS, ready: this.now + AGAWAN.boost.cooldownS });
+  }
+
+  /** Seconds of boost left and until the next one (tests, bots). */
+  boostOf(id: string): { left: number; cd: number } {
+    const b = this.boosts.get(id);
+    return { left: b ? Math.max(0, b.until - this.now) : 0, cd: b ? Math.max(0, b.ready - this.now) : 0 };
+  }
 
   /** E pressed (true) or released (false). A press is remembered until the next tick, so a quick tap always counts. */
   setHold(p: RoundPlayer, holding: boolean): void {

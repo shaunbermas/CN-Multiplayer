@@ -22,6 +22,7 @@ import yardUrl from '../../../../../blender/exports/stage02/T02_CementYard.webp?
 import mosaicUrl from '../../../../../blender/exports/stage02/T02_PlazaMosaic.webp?url';
 import wetUrl from '../../../../../blender/exports/stage02/T02_WetMask.webp?url';
 import detailUrl from '../../../../../blender/exports/stage02/T02_SurfaceDetail.webp?url';
+import jeepUrl from '../../../../../blender/exports/stage02/T02_Jeepney.webp?url';
 import { clearWet, setWetArea } from '../../game/groundFx.ts';
 import { FOG as STAGE01_FOG } from '../stage01/fog.ts';
 import { withStreetDirt } from './streetDirt.ts';
@@ -55,7 +56,7 @@ export const agawanAssets = {
  * 84 % at 40 m, so a rival two blocks away is only a shape in the mist until they come close. The Christmas lights
  * fade less than the houses (as Stage 01's floodlights do), so they glow through it.
  */
-const FOG = { color: '#' + STAGE01_FOG.color.clone().multiplyScalar(0.72).getHexString(), density: 0.032 }; // Stage 01's mist hue, a shade darker for the lamp-lit street
+const FOG = { color: '#' + STAGE01_FOG.color.clone().multiplyScalar(0.72).getHexString(), density: 0.038 }; // decision 079: 0.032 -> 0.038 (bases harder to read from afar). Stage 01's mist hue, a shade darker for the lamp-lit street
 /** Largest bulb and glow sprite, in CSS pixels, per tier (performance pass, 26 Nov 2026). */
 export const POINT_MAX = { high: { bulb: 48, halo: 112 }, medium: { bulb: 40, halo: 84 }, low: { bulb: 32, halo: 60 } } as const;
 
@@ -302,6 +303,10 @@ function Street({ colors }: { colors: TeamColors }) {
     lit.name = 'S02A_STREET_LIT_DETAILS';
     const solid = new THREE.Mesh(k.solid.build(), withWeathering(withGrime(withSurfaceDetail(withBakedLight(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.04 }), 1.45))), { desat: 0.38, dim: 0.84, grime: 0.9, damp: 0.9 }) /* decision 059 */);
     solid.name = 'S02A_STREET_SOLID';
+    // Decision 079: the jeepneys' painted livery (one texture, one draw call for every jeepney)
+    const jeepTex = texture(jeepUrl, 'jeepney livery'); jeepTex.anisotropy = 8;
+    const jeep = new THREE.Mesh(k.jeep.build(), withWeathering(withSurfaceDetail(withBakedLight(new THREE.MeshStandardMaterial({ map: jeepTex, vertexColors: true, roughness: 0.42, metalness: 0.28, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }), 1.45), 0.25, 0.35), { desat: 0.15, dim: 0.92, grime: 0.45, damp: 0.7 }));
+    jeep.name = 'S02A_JEEPNEY_LIVERY';
     const wet = new THREE.Mesh(k.wet.build(), withWet(withBakedLight(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.1 }), 1.2), 0.85));
     wet.name = 'S02A_GUTTERS';
     const glow = new THREE.Mesh(k.glow.build(), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
@@ -346,11 +351,12 @@ function Street({ colors }: { colors: TeamColors }) {
     agawanAssets.parts = { solid: k.solid.count, glow: k.glow.count, decals: k.decals.count, lit: k.lit.count, bulbs: k.bulbs.size.length, halos: k.halos.size.length, wires: k.wires.length / 6, pools: k.pools.length, wet: k.wet.count, poles: k.poles.length, reflections: rs.length };
     agawanAssets.verts = { solid: solid.geometry.getAttribute('position')?.count ?? 0, glow: glow.geometry.getAttribute('position')?.count ?? 0, decals: decals.geometry.getAttribute('position')?.count ?? 0 };
     agawanAssets.mounts++;
-    return { solid, glow, decals, lit, bulbs, halos, wires, pools, tex, atlas, wet, reflections };
+    return { solid, glow, decals, lit, bulbs, halos, wires, pools, tex, atlas, wet, reflections, jeep, jeepTex };
   }, [k]);
   useEffect(() => () => {
-    for (const o of [objs.solid, objs.glow, objs.decals, objs.lit, objs.bulbs, objs.halos, objs.wires, objs.pools, objs.wet, objs.reflections]) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); }
+    for (const o of [objs.solid, objs.glow, objs.decals, objs.lit, objs.bulbs, objs.halos, objs.wires, objs.pools, objs.wet, objs.reflections, objs.jeep]) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); }
     objs.tex.dispose();
+    objs.jeepTex.dispose();
     objs.atlas.dispose();
   }, [objs]);
   useFrame(() => {
@@ -374,6 +380,7 @@ function Street({ colors }: { colors: TeamColors }) {
       <primitive object={objs.reflections} />
       <primitive object={objs.glow} />
       <primitive object={objs.decals} />
+      <primitive object={objs.jeep} />
       <primitive object={objs.lit} />
       <primitive object={objs.wires} />
       <primitive object={objs.pools} />
@@ -832,7 +839,7 @@ const ALLEY_MIST: { x: number; z: number; axis: 'x' | 'z'; w: number }[] = [
   { x: 0, z: 20, axis: 'z', w: 2 },                                                   // the centre alley, south houses
 ];
 const streetMistFragment = /* glsl */ `
-uniform float uTime; uniform vec3 uColor; uniform float uOpacity; uniform float uVertical; uniform float uEdge; uniform float uNear;
+uniform float uTime; uniform vec3 uColor; uniform float uOpacity; uniform float uVertical; uniform float uEdge; uniform float uNear; uniform float uFloor;
 varying vec2 vUv; varying vec3 vWorld; varying vec3 vNormalW;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -844,7 +851,8 @@ void main() {
   // wide soft margins: no straight edge is ever visible
   float ex = smoothstep(0.0, uEdge, vUv.x) * (1.0 - smoothstep(1.0 - uEdge, 1.0, vUv.x));
   float ey = vert ? smoothstep(0.0, 0.3, vUv.y) * (1.0 - smoothstep(0.35, 1.0, vUv.y)) : smoothstep(0.0, 0.2, vUv.y) * (1.0 - smoothstep(0.8, 1.0, vUv.y));
-  float a = smoothstep(0.2, 0.78, n) * ex * ey;
+  // uFloor: where the noise starts to show (0.2 = patchy wisps; the base veils use 0 = a mostly solid bank)
+  float a = smoothstep(uFloor, uFloor + 0.58, n) * ex * ey;
   vec3 view = normalize(cameraPosition - vWorld);
   float facing = abs(dot(normalize(vNormalW), view));
   a *= vert ? smoothstep(0.15, 0.6, facing) : smoothstep(0.02, 0.25, facing);
@@ -868,9 +876,9 @@ function StreetMist() {
     g.name = 'S02A_STREET_MIST';
     const b = layout.bounds, w = b.maxX - b.minX + 24, d = b.maxZ - b.minZ + 24;
     const colour = new THREE.Color(FOG.color).multiplyScalar(1.45);
-    const make = (vertical: boolean, opacity: number, edge = 0.35, near = 10) => new THREE.ShaderMaterial({
+    const make = (vertical: boolean, opacity: number, edge = 0.35, near = 10, floor = 0.2) => new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide,
-      uniforms: { uTime: { value: 0 }, uColor: { value: colour }, uOpacity: { value: opacity }, uVertical: { value: vertical ? 1 : 0 }, uEdge: { value: edge }, uNear: { value: near } },
+      uniforms: { uTime: { value: 0 }, uColor: { value: colour }, uOpacity: { value: opacity }, uVertical: { value: vertical ? 1 : 0 }, uEdge: { value: edge }, uNear: { value: near }, uFloor: { value: floor } },
       vertexShader: 'varying vec2 vUv; varying vec3 vWorld; varying vec3 vNormalW; void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; vNormalW = mat3(modelMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * w; }',
       fragmentShader: streetMistFragment,
     });
@@ -917,6 +925,23 @@ function StreetMist() {
       pg.translate(p.x + dx * mid, 2.75, p.z + dz * mid);
       parts.push(pg);
     }
+    const veils: THREE.BufferGeometry[] = [];
+    // Base veils (owner, 17 Dec 2026: "very less visible area for a fog/mist so players will not see each other right
+    // away on their respective bases"): every base sits inside a ring of mist, two curtains deep, 8.5 and 10 m out, so
+    // a base's defenders are hidden until you are almost there. Decision 083: their own denser material (uFloor 0, so
+    // the bank is mostly solid with soft holes) in one more mesh; Low keeps the inner ring only.
+    for (const b of Object.values(layout.bases)) for (const [r, a0] of (tier === 'low' ? [[8.5, 0]] : [[8.5, 0], [10, Math.PI / 8]]) as [number, number][]) for (let i = 0; i < 8; i++) {
+      const a = a0 + (i / 8) * Math.PI * 2, x = b.x + Math.cos(a) * r, z = b.z + Math.sin(a) * r;
+      if (x < layout.bounds.minX + 1 || x > layout.bounds.maxX - 1 || z < layout.bounds.minZ + 1 || z > layout.bounds.maxZ - 1) continue;
+      const tx = -Math.sin(a), tz = Math.cos(a); // along the ring
+      const r1 = clearReach(x, z, tx, tz, 4, true), r2 = clearReach(x, z, -tx, -tz, 4, true);
+      const half = (r1 + r2) / 2, mid = (r1 - r2) / 2;
+      if (half < 1.5) continue;
+      const pg = new THREE.PlaneGeometry(half * 2, 5.5);
+      pg.rotateY(Math.atan2(tx, tz) + Math.PI / 2);
+      pg.translate(x + tx * mid, 2.75, z + tz * mid);
+      veils.push(pg);
+    }
     // Alley curtains: their own mesh, because they meet the walls with almost no side fade (one more draw call).
     const alley: THREE.BufferGeometry[] = [];
     for (const a of ALLEY_MIST) for (const o of [-1.2, 0, 1.2]) {
@@ -939,7 +964,14 @@ function StreetMist() {
       m.frustumCulled = false;
       g.add(m);
     }
-    agawanMist.pieces = 2 + Math.min(n.banks, spots.length) + (parts.length ? 1 : 0);
+    if (veils.length) {
+      const m = new THREE.Mesh(mergeGeometries(veils, false)!, make(true, 0.82, 0.3, 6, 0.0));
+      for (const pg of veils) pg.dispose();
+      m.name = 'S02A_MIST_VEILS';
+      m.frustumCulled = false;
+      g.add(m);
+    }
+    agawanMist.pieces = 2 + Math.min(n.banks, spots.length) + (parts.length ? 1 : 0) + (veils.length ? 1 : 0);
     agawanMist.pockets = pockets.length;
     return g;
   }, [tier]);
