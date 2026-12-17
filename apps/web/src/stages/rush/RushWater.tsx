@@ -1,4 +1,4 @@
-// Jingle Rush: water on the road (decision 084, owner 17 Dec 2026: "Add a slippery area since its snowing add the
+// Jingle Rush: water on the road (decision 086, owner 17 Dec 2026: "Add a slippery area since its snowing add the
 // physics water as well with the same render quality in stage 2"). The zones and their physics are shared
 // (track.water, stepKart: deep water slows, slush is slippery for a while, no HUD). Here they are drawn:
 //   - deep snowmelt: a dark, clear, mirror-like pool that reflects the sky (Fresnel), with wind ripples, rain-like

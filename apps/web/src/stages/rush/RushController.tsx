@@ -126,7 +126,7 @@ export function RushController({ room }: { room: TrialRoom }) {
       if (e.kind === 'bump' && e.id === room.id) {
         const k = lk.k;
         k.bumpLeft = RUSH.bump.slowS;
-        // decision 084: the shove follows the line between the karts and how hard they met (older rooms: sideways)
+        // decision 086: the shove follows the line between the karts and how hard they met (older rooms: sideways)
         if (e.nx !== undefined && e.nz !== undefined && e.imp) {
           k.vx += e.nx * e.imp; k.vz += e.nz * e.imp;
           k.h += e.side * RUSH.bump.yawKick * Math.min(1, e.imp / RUSH.bump.maxShove);

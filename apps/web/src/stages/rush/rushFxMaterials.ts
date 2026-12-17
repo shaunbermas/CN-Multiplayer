@@ -167,7 +167,7 @@ export function speedLines(): THREE.Mesh {
         float rr = 0.25 + head * 1.1;
         float streak = smoothstep(0.0, 0.03, r - (rr - 0.28 - rnd * 0.2)) * smoothstep(0.02, 0.0, r - rr);
         float thin = 1.0 - smoothstep(0.0, 0.3, abs(fract((a / 6.2832 + 0.5) * lanes) - 0.5) * 2.0);
-        // decision 084 (owner: "avoid having lines ... that can be seen on effects"): only a few faint streaks, at
+        // decision 086 (owner: "avoid having lines ... that can be seen on effects"): only a few faint streaks, at
         // the edges of the screen, like air rushing past, not a comic-book burst over the road
         float show = step(0.72, rnd) * smoothstep(0.5, 0.95, r);
         // a soft cold rush of air round the edges of the screen

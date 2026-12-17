@@ -137,7 +137,7 @@ try {
       const half = sampleAt(track, Math.max(z.s0, Math.min(z.s1, s))).half, m = RUSH.kart.radius + 1.2;
       return { lat: half - z.lat1 >= z.lat0 + half ? (z.lat1 + half) / 2 + m / 2 : (z.lat0 - half) / 2 - m / 2 };
     }
-    // water on the road (decision 084): keep to the dry line beside it
+    // water on the road (decision 086): keep to the dry line beside it
     for (const w of track.water) {
       if (s < w.s0 - 25 || s > w.s1 + 1) continue;
       const half = sampleAt(track, Math.max(w.s0, Math.min(w.s1, s))).half - 1.4;

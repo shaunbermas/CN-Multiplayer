@@ -26,7 +26,7 @@ import { kartPoses, localKart, rushObstacles, rushRaceT, rushTrack as track } fr
 function iceShards(r: number): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   const rand = rng(7301);
-  // decision 084: the Icicle Path, a cluster of sharp icicles jutting out of the ice (spins rivals out)
+  // decision 086: the Icicle Path, a cluster of sharp icicles jutting out of the ice (spins rivals out)
   for (let i = 0; i < 9; i++) {
     const g = new THREE.ConeGeometry(1, 1, 5, 1);
     const a = rand() * Math.PI * 2, d = r * (0.1 + rand() * 0.6), h = 0.35 + rand() * 0.55;

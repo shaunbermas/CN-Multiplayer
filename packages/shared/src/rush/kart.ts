@@ -33,7 +33,7 @@ export interface KartState {
   /** Power-up and hazard timers (s): Peppermint Turbo, Snowglobe Float, Jingle Bell Pulse stun, steering wobble,
    *  boost ramp, and a rival's Frost Trail under the kart. */
   turboLeft: number; floatLeft: number; stunLeft: number; wobbleLeft: number; padLeft: number; frostLeft: number;
-  /** Decision 084: spinning out on a rival's Icicle Path (s left, and the wait before another spin can start), deep
+  /** Decision 086: spinning out on a rival's Icicle Path (s left, and the wait before another spin can start), deep
    *  water's drag (s left) and slush's slipperiness (s left). Optional so older saved states still step. */
   spinLeft?: number; spinCd?: number; wetLeft?: number; slipLeft?: number;
   /** Offset across the coaster rails (m) while riding it. */
@@ -64,7 +64,7 @@ export interface KartStepResult {
   s: number; lat: number;
   /** On the guided roller-coaster ride this step. */
   ride: boolean;
-  /** Decision 084: a spin-out started this step (an Icicle Path), or the kart touched water ('deep' or 'slush'). */
+  /** Decision 086: a spin-out started this step (an Icicle Path), or the kart touched water ('deep' or 'slush'). */
   spun?: boolean; water?: 'deep' | 'slush';
   /** The kart flipped this step (a crash into a barrier or prop at speed, or a crooked landing): RUSH.flip. */
   flip?: boolean;
@@ -74,7 +74,7 @@ export interface KartStepResult {
  *  obstacles that are solid right now. */
 export interface KartEnv {
   self?: string;
-  /** Decision 084: this kart's Bubble Shield is up (icicles cannot spin it). */
+  /** Decision 086: this kart's Bubble Shield is up (icicles cannot spin it). */
   shield?: boolean;
   frost?: readonly { x: number; z: number; o: string }[];
   solids?: readonly { x: number; z: number; r: number }[];
@@ -161,7 +161,7 @@ export function stepKart(k: KartState, inp: KartInput, dt: number, track: Track,
     }
   }
   if (zoneAt(track.pads, pre.s, pre.lat)) k.padLeft = RUSH.surface.padS;
-  // water on the road (decision 084): deep water drags, slush leaves the kart slippery for a while
+  // water on the road (decision 086): deep water drags, slush leaves the kart slippery for a while
   const wz = k.floatLeft > 0 ? undefined : zoneAt(track.water, pre.s, pre.lat);
   const water: 'deep' | 'slush' | undefined = wz ? (wz.deep ? 'deep' : 'slush') : undefined;
   if (wz?.deep) k.wetLeft = RUSH.water.deepAfterS;
@@ -291,7 +291,7 @@ export function stepKart(k: KartState, inp: KartInput, dt: number, track: Track,
     const into = k.vx * nx + k.vz * nz;
     if (into < 0) {
       if (si < fixed && -into >= RUSH.flip.wallImpact) flip = true;
-      // decision 084 (owner: "bumping on houses or decorations or obstacles"): a firm knock bounces the kart back a
+      // decision 086 (owner: "bumping on houses or decorations or obstacles"): a firm knock bounces the kart back a
       // little and turns it off the prop, instead of gluing it on and sliding round
       const bounce = -into > 3 ? K.propBounce : 0;
       k.vx -= nx * into * (1 + bounce); k.vz -= nz * into * (1 + bounce);

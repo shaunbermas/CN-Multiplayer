@@ -214,7 +214,7 @@ export function RushFx({ room }: { room: TrialRoom }) {
             case 'snow': // a powdery snow plume
               alpha.emit(v.x, v.y + 0.05, v.z, sx * 0.7, 1.0 + Math.random() * 1.6, sz * 0.7, c.set('#ffffff'), 0.16, 0.5, 0.55 + Math.random() * 0.3, 0, 2.5, 1.6, 0.8);
               break;
-            case 'water': // decision 084: a spray of droplets off the wheels and a fine mist
+            case 'water': // decision 086: a spray of droplets off the wheels and a fine mist
               for (let d = 0; d < 3; d++) alpha.emit(v.x, v.y + 0.05, v.z, sx * (0.6 + Math.random() * 0.5), 1.8 + Math.random() * 2.4, sz * (0.6 + Math.random() * 0.5), c.set(d ? '#d6ecf7' : '#a9cbe0'), 0.07, 0.05, 0.5 + Math.random() * 0.2, 0, 11, 0.6, 0.85);
               if (Math.random() < 0.45) alpha.emit(v.x, v.y + 0.1, v.z, sx * 0.35, 0.7, sz * 0.35, c.set('#eef6fb'), 0.3, 1.1, 0.6, 0, -0.2, 2.2, 0.35);
               break;
@@ -251,7 +251,7 @@ export function RushFx({ room }: { room: TrialRoom }) {
           add.emit(v.x, v.y, v.z, bx * 26, 0, bz * 26, c.set('#e7f5ff'), 0.07, 0.04, 0.35, 0, 0, 0, 0.6);
         }
       }
-      // ---- decision 084: spinning out on an Icicle Path: shards of ice and frost thrown off the whirling kart
+      // ---- decision 086: spinning out on an Icicle Path: shards of ice and frost thrown off the whirling kart
       if (id === room.id && localKart.spinOutFx > 0 && Math.random() < 0.8 * rate) {
         const ang = Math.random() * Math.PI * 2;
         add.emit(pose.x + Math.cos(ang) * 1.1, pose.y + 0.3, pose.z + Math.sin(ang) * 1.1, Math.cos(ang) * 4, 1.5 + Math.random() * 2, Math.sin(ang) * 4, c.set(Math.random() < 0.5 ? '#d0ebff' : '#ffffff'), 0.16, 0.03, 0.5, 1, 8, 0.8, 1);

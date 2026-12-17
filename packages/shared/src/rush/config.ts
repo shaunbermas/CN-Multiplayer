@@ -38,7 +38,7 @@ export const RUSH = {
     steerRate: 9,
     /** Sideways grip (1/s): how fast sideways sliding dies away. High = arcade grip, no excessive drifting. */
     grip: 9,
-    /** Decision 084: a firm hit on a prop or moving obstacle bounces back this share of the speed into it, and turns
+    /** Decision 086: a firm hit on a prop or moving obstacle bounces back this share of the speed into it, and turns
      *  the kart away by up to propYawKick (rad). */
     propBounce: 0.3, propYawKick: 0.45,
     /** Wall contact: speed kept per scrape step, and the extra loss for a head-on hit (share of the speed into it). */
@@ -57,7 +57,7 @@ export const RUSH = {
     minImpact: 2.5,
     /** Sideways nudge speed given to the bumped kart (m/s), fading with the grip. */
     nudge: 4.5,
-    /** Decision 084: the shove along the line between the karts is this share of the closing speed (m/s), at most
+    /** Decision 086: the shove along the line between the karts is this share of the closing speed (m/s), at most
      *  maxShove; the hitter loses hitterLoss of it; the kart that was hit turns by up to yawKick (rad). */
     shoveShare: 0.55, maxShove: 7, hitterLoss: 0.35, yawKick: 0.35,
     /** Speed limit while bumped (share of normal) and for how long (s). */
@@ -196,11 +196,11 @@ export const RUSH = {
     maxBoxes: 8, respawnS: 4, pickupR: 2.2,
     turbo: { speed: 1.3, durationS: 3 },
     floatS: 2.5,
-    /** Decision 084: the Bubble Shield blocks every obstacle while it is up (Santa, hazards, bumps, icicles). */
+    /** Decision 086: the Bubble Shield blocks every obstacle while it is up (Santa, hazards, bumps, icicles). */
     shieldS: 5,
     decoyS: 4,
     frost: { durationS: 3, dropEveryS: 0.25, patchR: 1.8, patchLifeS: 4 },
-    /** Decision 084 (owner, 17 Dec 2026: "icicle path that let the players who stepped on it will spin their card
+    /** Decision 086 (owner, 17 Dec 2026: "icicle path that let the players who stepped on it will spin their card
      *  uncontrollably"): a rival who drives on an Icicle Path patch spins out for `spinS` (no steering, no throttle,
      *  speed limit x `spinSlow`), turning `spinRate` rad/s; then `spinCdS` before the next spin can start. */
     spin: { spinS: 1.3, spinRate: 8.5, spinSlow: 0.55, spinCdS: 1.6 },
@@ -209,7 +209,7 @@ export const RUSH = {
     botUseMinS: 1.5, botUseMaxS: 6,
   },
 
-  /** Water on the road (decision 084, owner 17 Dec 2026: "Add a slippery area since its snowing add the physics water
+  /** Water on the road (decision 086, owner 17 Dec 2026: "Add a slippery area since its snowing add the physics water
    *  ... users who stepped on the water part either slow down due to the water depth and some parts wherein the water
    *  is just somewhat not that deep have slippery wherein players will have a hard time controlling their carts for
    *  2-3 seconds (Do not show a UI or timer above)"). Deep water: the speed limit drops to `deepSpeed` while in it
@@ -240,7 +240,7 @@ export const RUSH_ITEMS = ['turbo', 'float', 'shield', 'decoy', 'frost', 'pulse'
 export type RushItem = (typeof RUSH_ITEMS)[number];
 /** Decision 077 (owner: "there's no point in adding a power up or a booster of jump power here if there's nothing to
  *  jump on to"): gift boxes no longer give the Snowglobe Float (its code stays; the bridge gaps are cleared at speed). */
-/** Decision 084 (owner, 17 Dec 2026: "Remove some power ups and only retain shield for all obstacles, booster speed, and
+/** Decision 086 (owner, 17 Dec 2026: "Remove some power ups and only retain shield for all obstacles, booster speed, and
  *  icicle path"): gift boxes give only the Bubble Shield, the Peppermint Turbo and the Icicle Path (the old Frost
  *  Trail). The other items' code stays, unused. */
 export const RUSH_BOX_ITEMS: readonly RushItem[] = ['turbo', 'shield', 'frost'];

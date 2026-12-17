@@ -60,7 +60,7 @@ export interface Track {
   gaps: Gap[];
   conveyors: (Zone & { dir: 1 | -1 })[];
   pads: Zone[];
-  /** Decision 084: water on the road. `deep` slows the kart; shallow slush makes it slippery for a while. */
+  /** Decision 086: water on the road. `deep` slows the kart; shallow slush makes it slippery for a while. */
   water: (Zone & { deep: boolean })[];
   /** Fixed gift-box spawn points (the room keeps at most RUSH.items.maxBoxes of them filled). */
   boxSpawns: { id: number; s: number; lat: number; x: number; z: number }[];
@@ -242,7 +242,7 @@ export function buildTrack(): Track {
   at('PURSUIT_PINE_1', 'tree', pu + 96, 0, 1.6); // between two of Santa's zones
   // Small jumps (visual hop; the road under them is solid except the ramp gaps). The Canyon Cliff Jump's arc runs from
   // the kicker's lip over the 18 m chasm to the far cliff.
-  // Decision 084 (owner, 17 Dec 2026: "In stage 3, totally remove the jump functionality (Just for show)"): the small
+  // Decision 086 (owner, 17 Dec 2026: "In stage 3, totally remove the jump functionality (Just for show)"): the small
   // show-only hops are gone; only the Canyon Cliff Jump's real arc stays.
   track.jumps.push({ s: b + 112, len: 30, h: 3.4 });
   // Phase 02 zones
@@ -271,7 +271,7 @@ export function buildTrack(): Track {
     { s0: f + 40, s1: f + 68, lat0: W(2), lat1: W(9), dir: -1 },
   ];
   track.pads = [{ s0: f + 144, s1: f + 152, lat0: W(-6), lat1: W(6) }];
-  // decision 084: snowmelt on the road (never on the plaza or factory roads, decision 069; never on the ice or gaps).
+  // decision 086: snowmelt on the road (never on the plaza or factory roads, decision 069; never on the ice or gaps).
   // Each covers part of the road only, so there is always a dry line past it.
   track.water = [
     { s0: m + 58, s1: m + 74, lat0: W(1), lat1: W(7), deep: false },

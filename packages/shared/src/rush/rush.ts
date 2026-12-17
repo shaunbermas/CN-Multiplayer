@@ -618,12 +618,12 @@ export class RushEngine implements StageEngine {
   private bump(who: RushBody, by: RushBody, now: number, closing: number = RUSH.bump.minImpact): boolean {
     const s = this.state.get(who.id)!;
     if (now - s.bumpedAt < RUSH.bump.selfCooldownS) return false;
-    if (s.shieldUntil > now) return false; // decision 084: the Bubble Shield shrugs off every hit
+    if (s.shieldUntil > now) return false; // decision 086: the Bubble Shield shrugs off every hit
     s.bumpedAt = now;
     s.bumps++;
     const rx = Math.cos(who.yaw), rz = -Math.sin(who.yaw);
     const side = Math.sign((who.x - by.x) * rx + (who.z - by.z) * rz) || 1;
-    // decision 084 (owner: "fix more the physics ... bumping cars"): the shove follows the line between the two karts
+    // decision 086 (owner: "fix more the physics ... bumping cars"): the shove follows the line between the two karts
     // and grows with how hard they met, like a real knock; the hitter loses some of its speed into the other kart
     const d = Math.hypot(who.x - by.x, who.z - by.z) || 1;
     const nx = (who.x - by.x) / d, nz = (who.z - by.z) / d;
@@ -860,7 +860,7 @@ export class RushEngine implements StageEngine {
     for (const { b, s } of this.hittable(bodies)) {
       if (s.s < lo || s.s > hi || Math.abs(s.lat - sa.lane) > S.hitHalfWidth || s.santaSafeUntil > this.now) continue;
       if (s.shieldUntil > this.now) {
-        // decision 084: the shield stays up for its whole time and blocks every hit (it is not used up)
+        // decision 086: the shield stays up for its whole time and blocks every hit (it is not used up)
         s.santaSafeUntil = this.now + 2; s.shieldBlocks++;
         this.events.push({ kind: 'shield', id: b.id, by: 'SANTA' });
         continue;
