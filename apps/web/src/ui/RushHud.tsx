@@ -123,7 +123,7 @@ export function RushNotices({ room }: { room: TrialRoom }) {
         : rushHud.iceAhead === 1 ? <div className="banner rush-note santa-warn" data-testid="rush-ice-cracking"><b>The ice is cracking!</b><span>Someone is on it · go round</span></div>
         : rushHud.iceAhead === 3 ? <div className="banner rush-note" data-testid="rush-ice-run"><b>Keep going!</b><span>The ice is falling in behind you</span></div>
         : santaNear ? <div className="banner rush-note santa-warn" data-testid="rush-santa-warn"><b>Santa is charging!</b><span>Move to a safe lane</span></div>
-        : last?.kind === 'rewind' && now - last.at < 1800 ? <div className="banner rush-note rewind" data-testid="rush-rewind"><b>Rewind</b><span>{last.fallback ? 'Back to your last checkpoint' : 'Back five seconds'} · a moment of protection</span></div>
+        : last?.kind === 'rewind' && now - last.at < 1800 ? <div className="banner rush-note rewind" data-testid="rush-rewind"><b>Rewind</b><span>{last.fallback ? 'Back to your last checkpoint' : 'Back three seconds'} · a moment of protection</span></div>
         : last?.kind === 'finish' ? <div className="banner finished" data-testid="rush-finished"><b>Finished {ordinal(last.place)}</b><span>{last.time.toFixed(2)} s</span></div>
         : last?.kind === 'checkpoint' && now - last.at < 1200 ? <div className="rush-cp-flash" data-testid="rush-cp-flash">Checkpoint {last.cp} / {r.rush.gates}</div>
         : used && now - used.at < 1400 ? <div className="rush-cp-flash item" data-testid="rush-item-flash">{used.kind === 'shield' ? 'Shield blocked it!' : used.kind === 'item' ? `Got ${RUSH_ITEM_NAMES[used.item]}` : RUSH_ITEM_NAMES[used.item]}</div>

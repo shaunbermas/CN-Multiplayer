@@ -77,14 +77,19 @@ export const RUSH = {
     /** Rolling history: one safe sample every 0.5 s, enough for the window plus a margin. */
     sampleS: 0.5,
     keep: 14,
-    /** How far back a rewind goes (s). */
-    backS: 5,
+    /** How far back a rewind goes (s). Decision 089 (owner, 18 Dec 2026: "shorten the respawn time to 3 seconds
+     *  after falling, falling down, flipping, etc."): 3 s, was 5. */
+    backS: 3,
     /** A sample is safe only this far (m) inside the road edge (not hanging over a drop). */
     safeMargin: 1.6,
     /** Owner 16 Dec 2026 ("respawn the player to a safe place"): a kart is put back at least this far (m) from thin
      *  ice and side gaps, never on the coaster, and this far (m) before a ramp gap so it can build speed again. */
     iceClear: 5,
-    rampRunup: 45,
+    /** Decision 089 ("If the user falls through the cliff, do not respawn the player in the cliff where they fall.
+     *  Respawn them a bit farther away from the cliff"): 60 m before a ramp gap, was 45. */
+    rampRunup: 60,
+    /** A put-back spot stays this clear (m) of moving obstacles over the next `obstacleLookS` seconds. */
+    obstacleLookS: 3,
     /** ...and at least this far (m) inside the road edge. */
     laneMargin: 3,
     /** The fall plays for this long before the kart is put back (s); no control meanwhile. */

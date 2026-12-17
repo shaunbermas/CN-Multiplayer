@@ -17,7 +17,7 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { sampleAt, sectionAt, type RushItem } from '@cn-trials/shared';
+import { sampleAt, sectionAt, waterAt, type RushItem } from '@cn-trials/shared';
 import type { TrialRoom } from '../../net.ts';
 import { useQuality } from '../../game/quality.ts';
 import { groundAt, kartPoses, localKart, rushTrack as track } from './rushClient.ts';
@@ -135,7 +135,7 @@ class Pool {
 // ------------------------------------------------------------------------------------------------ surfaces
 type Surface = 'sugar' | 'dirt' | 'snow' | 'ice' | 'water' | 'slush' | 'none';
 function surfaceAt(s: number, lat: number): Surface {
-  for (const z of track.water) if (s >= z.s0 && s <= z.s1 && lat >= z.lat0 && lat <= z.lat1) return z.deep ? 'water' : 'slush';
+  { const z = waterAt(track.water, s, lat); if (z) return z.deep ? 'water' : 'slush'; }
   for (const z of track.ice) if (s >= z.s0 && s <= z.s1 && lat >= z.lat0 && lat <= z.lat1) return 'ice';
   const key = sectionAt(track, s).key;
   switch (key) {
