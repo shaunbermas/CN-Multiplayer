@@ -98,7 +98,7 @@ try {
   // the browser keeps only the last 300 race events: the test keeps all of the host's
   const hostFeed = [];
   let lastN = 0;
-  const feedCopy = setInterval(() => { for (const e of host.rushFeed) if (e.n > lastN) { hostFeed.push(e); lastN = e.n; } }, 50);
+  const feedCopy = setInterval(() => { for (const e of host.rushFeed) if (e.n > lastN) { hostFeed.push({ ...e, wall: Date.now() }); lastN = e.n; } }, 50);
   host.fillBots();
   await waitFor(() => host.players.size === 30, 8000, '30 players');
 
@@ -236,11 +236,15 @@ try {
     check(hostFinish.time > 60 && hostFinish.time <= RUSH.raceS, `host finish time ${hostFinish.time}`);
     report.scenarios.B = { checkpoints: cps.length, finishTime: hostFinish.time, place: hostFinish.place, reportsSent: dHost.sent };
   } else {
-    const incidents = hostFeed.filter((x) => x.id === host.id && ['flip', 'santa', 'fall', 'sink', 'rewind'].includes(x.kind)).map((x) => `${x.kind}@${x.roundT}`);
+    // where each incident happened (the host's course position at that moment, from the driver's trace)
+    const sAt = (wall) => { let v = 0; for (const [t, ss] of dHost.trace) { if (t > wall) break; v = ss; } return Math.round(v); };
+    const incidents = hostFeed.filter((x) => x.id === host.id && ['flip', 'santa', 'fall', 'sink', 'rewind'].includes(x.kind)).map((x) => `${x.kind}@${x.roundT}${x.wall ? ` s${sAt(x.wall)}` : ''}`);
     const lastS = dHost.trace.slice(-1)[0]?.[1] ?? 0;
     check(incidents.length > 0, `host did not finish in ${RUSH.raceS} s without any incident (at s ${Math.round(lastS)})`);
     check(lastS > track.length * 0.8, `host did not finish and was only at s ${Math.round(lastS)} of ${Math.round(track.length)}`);
-    check(cps.length >= track.checkpoints.length - 4, `host passed only ${cps.length} checkpoints`);
+    // every gate it drove past (a little slack for the one it may be crossing as the race ends)
+    const behind = track.checkpoints.filter((g) => g.index > 0 && g.s < lastS - 5).length;
+    check(cps.length >= behind - 1, `host passed only ${cps.length} checkpoints of the ${behind} behind it at s ${Math.round(lastS)}`);
     report.scenarios.B = { checkpoints: cps.length, unfinished: true, at: Math.round(lastS), incidents, reportsSent: dHost.sent };
   }
 
