@@ -104,9 +104,10 @@ try {
     await ctx.close();
   }
 
-  // ---- default: starts on High; the adaptive monitor protects the frame rate
+  // ---- default on a machine with a graphics chip: starts on High; the adaptive monitor protects the frame rate
+  // (decision 089: this runner draws in software, which starts on Low, so a GPU name is given; checked below).
   {
-    const { ctx, page, consoleErrors } = await openPage('Qauto', '');
+    const { ctx, page, consoleErrors } = await openPage('Qauto', '&gpu=Apple%20M2');
     const first = await page.evaluate(() => window.__cn.quality());
     const startTier = first.changes[0]?.from.split('@')[0] ?? first.tier;
     if (first.pinned) errors.push('default page is pinned');
@@ -126,6 +127,15 @@ try {
   }
 
   // ---- integrated Intel graphics (owner 15 Dec 2026: old Intel Macs without lag): Auto starts on Low at 1x, no MSAA
+  // ---- decision 089: no graphics chip (this runner's software renderer) starts on Low at 0.75x
+  {
+    const { ctx, page, consoleErrors } = await openPage('Qsoft', '');
+    const q0 = await page.evaluate(() => window.__cn.quality());
+    const start = q0.changes[0]?.from ?? `${q0.tier}@${q0.dpr}x`;
+    if (!/^low@0\.75x/.test(start)) errors.push(`software renderer started on ${start}, expected low@0.75x`);
+    errors.push(...consoleErrors);
+    await ctx.close();
+  }
   let intel = null;
   {
     const { ctx, page, consoleErrors } = await openPage('Qintel', '&gpu=ANGLE%20(Intel%20Inc.%2C%20Intel(R)%20HD%20Graphics%206000%20OpenGL%20Engine)');

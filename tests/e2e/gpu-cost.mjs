@@ -43,6 +43,17 @@ async function median(page, n) {
 try {
   await worker.ready;
   browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  {
+    // The main-menu graphics check on an idle page (no game running beside it), at the measuring size.
+    const ctx = await browser.newContext({ viewport: { width: W, height: H } });
+    const page = await ctx.newPage();
+    await page.goto(`http://127.0.0.1:${PORT}/?quality=high`);
+    await waitFor(page, () => !!window.__cnRunBench);
+    const runs = [];
+    for (let i = 0; i < 3; i++) runs.push(await page.evaluate(async ([w, h]) => (await window.__cnRunBench(w, h, 6))?.screenMs, [W, H]));
+    console.log(`bench at ${W}x${H}: ${runs.map((r) => r?.toFixed(1)).join(' / ')} ms per screen`);
+    await ctx.close();
+  }
   for (const s of stages) for (const tier of tiers) {
     const ctx = await browser.newContext({ viewport: { width: W, height: H } });
     await ctx.addInitScript(INIT);
@@ -55,7 +66,8 @@ try {
     await sleep(6000);
     const base = await median(page, N);
     const info = await page.evaluate(() => { const { gl, scene } = window.__cnThree; const l = []; scene.traverse((o) => { if (o.isLight && o.visible) l.push(o.type.replace('Light', '')); }); return { lights: l.join(','), size: `${gl.domElement.width}x${gl.domElement.height}` }; });
-    console.log(`\n== ${s} ${tier}: ${base} ms/frame at ${info.size}; lights ${info.lights}`);
+    const bench = await page.evaluate(async () => { const { gl } = window.__cnThree; const r = await window.__cnRunBench?.(gl.domElement.width, gl.domElement.height, 6); return r ? +r.screenMs.toFixed(1) : null; });
+    console.log(`\n== ${s} ${tier}: ${base} ms/frame at ${info.size}; bench ${bench} ms/screen (COST ${bench ? (base / bench).toFixed(2) : '?'}); lights ${info.lights}`);
     if (GROUPS) {
       // Feature ablation: switch one thing off, let shaders settle, time it, switch it back.
       const FEATURES = {

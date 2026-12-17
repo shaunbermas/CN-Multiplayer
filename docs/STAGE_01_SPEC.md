@@ -103,6 +103,8 @@ The seed and the full signal sequence are logged per round (GDD §3.1).
 | D5 | Safe players | Players inside the finish trigger or safe zone are immune |
 | D6 | Inputs during RED | Accepted (no lockout), so a mistake is the player's own; the server judges the resulting motion |
 
+> Decision 089 (owner, 17 Dec 2026): the player's own browser judges its contestant with a 0.2 s grace (`ROUND.playerGraceS`), so a player who keeps walking freezes almost at once. Bots keep 0.4 s.
+
 ## 5. Round end and results
 
 | ID | Item | Full tournament | Standup Quick |

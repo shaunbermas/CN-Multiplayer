@@ -47,6 +47,21 @@ Decision 056 (2 Dec 2026): Stage 02 lost the decorative light poles and most han
 
 Stage 02 re-measured **2 Dec 2026** after decision 055 (utility poles, gutters, wet street, plaza tree). The poles, cables and the bigger tree join the existing merged meshes and line set; the gutters and the wet-ground light reflections add one draw call each. No real-time lights were added: the wet look is a gloss mask on the ground materials plus mirrored glow sprites.
 
+## Main-menu quality check and a lighter Stage 01 (decision 089, 17 Dec 2026)
+
+- **Main menu:** `game/benchmark.ts` draws a few hidden screens of a lighting-heavy shader at a quarter of the view's
+  pixels and times them (`readPixels` waits for the GPU). `COST` (High 6, Medium 4, Low 2 benchmark screens per
+  Stage 01 frame) is an estimate from the shaders, since this container has no GPU; the best tier, then the
+  sharpest resolution, that fits 9 ms of shading is the starting setting for every stage, remembered per graphics
+  chip (`cn-trials-bench-v1`). A browser without a graphics chip (SwiftShader, llvmpipe, Basic Render) starts on Low
+  at 0.75x. The stage check behind the loading screen (decision 088) now steps down above 10 ms of drawing (was 14).
+- **In play:** the monitor steps down below 55 fps (was 50) or when a 2 s window has more than 3 frames over 50 ms.
+- **Stage 01** (`npm run test:gpu-cost`, software rendering, 640x400, 30 players): High 425 to about 365 ms a frame,
+  Medium about 285, Low about 205. Water reflects the 4 nearest floodlights (was 10), with one ripple octave on water
+  pixels only; the finish-gate area light is an additive ground glow; 4 / 3 floodlight spots on High / Medium (was
+  6 / 4); moon shadow map 1536. Stages 02 and 03 cost about 175 ms on High; their transparent layers (mist veils,
+  glows) are about a fifth of that.
+
 ## Stage start-up and device setting (decision 088, 17 Dec 2026)
 
 Owner, 17 Dec 2026: the game lagged on his M2 MacBook Air, "The loading of the game is too long, it's lag when it
