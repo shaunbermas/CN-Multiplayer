@@ -49,6 +49,16 @@ export function streetDirtMap(): THREE.CanvasTexture {
     g.lineWidth = 3.4 * PX_PER_M;
     g.strokeRect(X(w.minX), Z(w.minZ), (w.maxX - w.minX) * PX_PER_M, (w.maxZ - w.minZ) * PX_PER_M);
   }
+  // Decision 079: the narrow alleys and dead-end lanes are dirty from wall to wall (the two kerb bands used to leave a
+  // cleaner stripe down the middle, which the owner read as something laid in the middle of the alley).
+  g.filter = 'blur(2px)';
+  g.fillStyle = 'rgba(255,0,0,0.85)';
+  for (const a of solid) for (const b of solid) {
+    if (a === b) continue;
+    const oz0 = Math.max(a.minZ, b.minZ), oz1 = Math.min(a.maxZ, b.maxZ), ox0 = Math.max(a.minX, b.minX), ox1 = Math.min(a.maxX, b.maxX);
+    if (b.minX > a.maxX && b.minX - a.maxX < 3.6 && oz1 - oz0 > 1) g.fillRect(X(a.maxX), Z(oz0), (b.minX - a.maxX) * PX_PER_M, (oz1 - oz0) * PX_PER_M);
+    if (b.minZ > a.maxZ && b.minZ - a.maxZ < 3.6 && ox1 - ox0 > 1) g.fillRect(X(ox0), Z(a.maxZ), (ox1 - ox0) * PX_PER_M, (b.minZ - a.maxZ) * PX_PER_M);
+  }
   g.filter = 'blur(8px)';
   for (let i = 0; i < 140; i++) { // drifts: heavier patches along the kerbs and loose blotches anywhere
     const w = solid[Math.floor(rand() * solid.length)];
