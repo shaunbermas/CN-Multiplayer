@@ -76,6 +76,10 @@ try {
   // Decision 088: the stage shows once its shaders are compiled behind the loading screen (a 6x-throttled software
   // page on the CI runner takes a while); the first screenshot waits for that, as a player does.
   await waitFor(async () => !(await pageA.evaluate(() => !!document.querySelector('[data-testid=loading]'))), 'Stage 01 shown on Alpha', 180_000);
+  // The loading screen gives up after 12 s (HOLD_MAX_MS); on the slow runner the throttled page can still be compiling
+  // then, and a screenshot needs a finished frame. Wait until the warm-up has finished and the stage is drawing.
+  await waitFor(async () => pageA.evaluate(() => { const r = window.__cn.renderInfo(); return r.probe.ms > 0 && r.calls > 0; }),
+    'Stage 01 shaders compiled and drawing on Alpha', 300_000);
   await sleep(1500); // let the stage render and the camera settle
   await pageA.screenshot({ path: `${shots}/s1-3_start_view.png`, timeout: 120_000 });
 
