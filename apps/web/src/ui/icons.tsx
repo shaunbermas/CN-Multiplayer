@@ -16,7 +16,8 @@ export const IconUsers = (p: { size?: number }) => (
     <path d="M5.5 21c0-4 2.9-7 6.5-7s6.5 3 6.5 7z" /><path d="M0.5 20c0-3 1.8-5.3 4.5-5.3 1 0 1.8.3 2.5.8-1.3 1.3-2.1 2.9-2.4 4.5z" /><path d="M23.5 20c0-3-1.8-5.3-4.5-5.3-1 0-1.8.3-2.5.8 1.3 1.3 2.1 2.9 2.4 4.5z" /></Svg>
 );
 export const IconCode = (p: { size?: number }) => <Svg {...p}><path d="M8 7l-5 5 5 5" /><path d="M16 7l5 5-5 5" /><path d="M14 4l-4 16" /></Svg>;
-export const IconBook = (p: { size?: number }) => <Svg {...p}><path d="M2 5c3-1.3 6.5-1.3 10 1 3.5-2.3 7-2.3 10-1v14c-3-1.3-6.5-1.3-10 1-3.5-2.3-7-2.3-10-1z" /><path d="M12 6v14" /></Svg>;
+/** A circled i (how-to-play tooltip on the menu stage cards). */
+export const IconInfo = (p: { size?: number }) => <Svg {...p}><circle cx="12" cy="12" r="9.5" /><path d="M12 11v6" /><path d="M12 7.2v.1" strokeWidth={2.6} /></Svg>;
 export const IconGear = (p: { size?: number }) => (
   <Svg {...p} fill><path fillRule="evenodd" d="M10.3 1.5h3.4l.5 2.7c.8.3 1.5.7 2.2 1.2l2.6-.9 1.7 2.9-2.1 1.8c.1.9.1 1.7 0 2.6l2.1 1.8-1.7 2.9-2.6-.9c-.7.5-1.4.9-2.2 1.2l-.5 2.7h-3.4l-.5-2.7c-.8-.3-1.5-.7-2.2-1.2l-2.6.9-1.7-2.9 2.1-1.8c-.1-.9-.1-1.7 0-2.6L3.3 7.4 5 4.5l2.6.9c.7-.5 1.4-.9 2.2-1.2zM12 15.6a3.6 3.6 0 1 0 0-7.2 3.6 3.6 0 0 0 0 7.2z" /></Svg>
 );
