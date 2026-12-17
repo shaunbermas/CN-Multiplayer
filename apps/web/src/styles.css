@@ -446,6 +446,14 @@ label.check { display: flex !important; align-items: center; gap: 8px; font: 500
 .hb-finish b { font: italic 700 calc(25px * var(--hud-scale))/1 var(--display); letter-spacing: 0.04em; text-transform: uppercase; }
 .hb-room { color: #d6d8da; }
 .hb-room b { color: #fff; font-weight: 700; }
+.hb-key { display: inline-flex; align-items: center; gap: calc(6px * var(--hud-scale)); }
+.hb-key kbd { padding: 0 calc(6px * var(--hud-scale)); }
+.hb-key em { margin: 0 calc(10px * var(--hud-scale)) 0 calc(8px * var(--hud-scale)); }
+/* every shortcut of the stage (owner, 17 Dec 2026): the secondary ones smaller, after the main controls */
+.hb-key.minor kbd { min-width: calc(24px * var(--hud-scale)); height: calc(24px * var(--hud-scale)); padding: 0 calc(4px * var(--hud-scale)); border-width: 1.5px; border-radius: 5px; font-size: calc(12px * var(--hud-scale)); }
+.hb-key.minor em { margin: 0 calc(8px * var(--hud-scale)) 0 calc(4px * var(--hud-scale)); font-size: calc(15px * var(--hud-scale)); color: #aeb2b5; }
+.howto-panel { display: grid; gap: 10px; font: 400 16px/1.45 var(--body); color: #ece7df; }
+.howto-panel .stage-tip-row { grid-template-columns: 210px 1fr; }
 @media (max-width: 1100px) { .hb-keys em.extra { display: none; } }
 @media (max-width: 860px) { .hb-keys { display: none; } .hud-bottom .sep:nth-of-type(2) { display: none; } }
 
