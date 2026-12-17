@@ -126,8 +126,17 @@ export function RushController({ room }: { room: TrialRoom }) {
       if (e.kind === 'bump' && e.id === room.id) {
         const k = lk.k;
         k.bumpLeft = RUSH.bump.slowS;
-        k.vx += Math.cos(k.h) * e.side * RUSH.bump.nudge; k.vz += -Math.sin(k.h) * e.side * RUSH.bump.nudge;
+        // decision 084: the shove follows the line between the karts and how hard they met (older rooms: sideways)
+        if (e.nx !== undefined && e.nz !== undefined && e.imp) {
+          k.vx += e.nx * e.imp; k.vz += e.nz * e.imp;
+          k.h += e.side * RUSH.bump.yawKick * Math.min(1, e.imp / RUSH.bump.maxShove);
+        } else { k.vx += Math.cos(k.h) * e.side * RUSH.bump.nudge; k.vz += -Math.sin(k.h) * e.side * RUSH.bump.nudge; }
         lk.wobble = 0.8;
+      }
+      // you hit someone: some of your speed went into their kart
+      if (e.kind === 'bump' && e.by === room.id && e.nx !== undefined && e.nz !== undefined && e.imp) {
+        const k = lk.k;
+        k.vx -= e.nx * e.imp * RUSH.bump.hitterLoss; k.vz -= e.nz * e.imp * RUSH.bump.hitterLoss;
       }
       if (e.kind === 'rewind' && e.id === room.id) { lk.rewindFx = 1.2; lk.spinFx = 0; rushSound.rewind(); }
       if (e.kind === 'hit' && e.id === room.id) {
@@ -205,10 +214,12 @@ export function RushController({ room }: { room: TrialRoom }) {
       itemTap.current = false;
       let flipped = false;
       if (go) {
-        const env = { self: room.id, frost: room.round.rush?.frost, solids: solidsNear(rushObstacles, rushRaceT(room), lk.s || k.hint * 2) };
+        const env = { self: room.id, shield: !!room.round.rush?.fx?.[room.id]?.includes('S'), frost: room.round.rush?.frost, solids: solidsNear(rushObstacles, rushRaceT(room), lk.s || k.hint * 2) };
         const r = stepKart(k, inp, SIM_DT, rushTrack, env);
         rushHud.ride = r.ride;
         if (r.boosted) { lk.boostFx = RUSH.boost.durationS; rushSound.boost(); }
+        if (r.spun) { lk.spinOutFx = RUSH.items.spin.spinS; rushSound.wobble(); }
+        lk.water = r.water ?? '';
         lk.s = r.s; lk.lat = r.lat;
         separate(room);
         if (r.fell) { lk.fallT = 0; rushSound.fall(); }
@@ -231,6 +242,7 @@ export function RushController({ room }: { room: TrialRoom }) {
     lk.render.h = lk.prev.h + dh * a;
     lk.wobble = Math.max(0, lk.wobble - dt);
     lk.boostFx = Math.max(0, lk.boostFx - dt);
+    lk.spinOutFx = Math.max(0, lk.spinOutFx - dt);
     lk.rewindFx = Math.max(0, lk.rewindFx - dt);
     lk.spinFx = Math.max(0, lk.spinFx - dt);
     lk.cliffFx = Math.max(0, lk.cliffFx - dt);

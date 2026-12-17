@@ -472,3 +472,11 @@ gingerbread man, swinging sock, cookie wheel, falling cupcake. All in the one ca
 - At night (`nightAt(s) >= 0.5`, `rushLamps.ts`): candy-cane umbrella lamps every 30 m (46 m on Low), alternating sides, a striped post, a bead hook over the road edge and a red or green candy umbrella over the bulb.
 - Light comes only from real sources: a glow round each bulb, a soft warm pool on the road under it, and a few real point lights that follow the lamps nearest the view (High 4, Medium 2, Low none: `LAMP_LIGHTS`). No visible light cones; no pools under the thin bulb strings.
 - Night is a little darker (hemisphere 0.75, moon 0.5, exposure 0.8, darker night fog and sky); glows and pools are not dimmed, so the lamps lead.
+
+## Water, three power-ups, firmer bumps (decision 084)
+- Water zones (`track.water`): Gingerbread Market (2 slush), Frozen Lake (1 deep, 1 slush), Santa's Pursuit (1 slush, 1 deep). Each covers part of the road; there is always a dry line beside it.
+- Deep water: speed limit x0.5 while in it and 0.35 s after. Slush: 2.5 s of grip x0.16, steering at x0.35 speed, and a slow sway of the tail. No HUD or timer.
+- Gift boxes: Peppermint Turbo, Bubble Shield, Icicle Path. Icicle Path: a 1.3 s spin-out for rivals (no steering or throttle, speed x0.55), then 1.6 s before another spin. The shield blocks every hit while it is up.
+- No show-only jumps: only the Canyon Cliff Jump.
+- Bumps: shove = 0.55 x closing speed (at most 7 m/s) along the line between the karts, the hitter loses 35 % of it, a turn of up to 0.35 rad. Props and obstacles: 30 % bounce on a firm hit and a turn of up to 0.45 rad.
+

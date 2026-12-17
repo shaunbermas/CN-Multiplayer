@@ -166,11 +166,13 @@ export function speedLines(): THREE.Mesh {
         float head = fract(uTime * (1.4 + rnd * 1.8) + rnd2);
         float rr = 0.25 + head * 1.1;
         float streak = smoothstep(0.0, 0.03, r - (rr - 0.28 - rnd * 0.2)) * smoothstep(0.02, 0.0, r - rr);
-        float thin = 1.0 - smoothstep(0.08, 0.5, abs(fract((a / 6.2832 + 0.5) * lanes) - 0.5) * 2.0);
-        float show = step(0.45, rnd) * smoothstep(0.3, 0.75, r);
+        float thin = 1.0 - smoothstep(0.0, 0.3, abs(fract((a / 6.2832 + 0.5) * lanes) - 0.5) * 2.0);
+        // decision 084 (owner: "avoid having lines ... that can be seen on effects"): only a few faint streaks, at
+        // the edges of the screen, like air rushing past, not a comic-book burst over the road
+        float show = step(0.72, rnd) * smoothstep(0.5, 0.95, r);
         // a soft cold rush of air round the edges of the screen
         float edge = smoothstep(0.55, 1.05, r) * 0.18;
-        vec3 col = vec3(0.92, 0.97, 1.0) * (streak * thin * show * 0.55 + edge);
+        vec3 col = vec3(0.92, 0.97, 1.0) * (streak * thin * show * 0.22 + edge);
         gl_FragColor = vec4(col * uAmount, 1.0);
       }`,
   });

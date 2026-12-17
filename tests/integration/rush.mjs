@@ -137,6 +137,12 @@ try {
       const half = sampleAt(track, Math.max(z.s0, Math.min(z.s1, s))).half, m = RUSH.kart.radius + 1.2;
       return { lat: half - z.lat1 >= z.lat0 + half ? (z.lat1 + half) / 2 + m / 2 : (z.lat0 - half) / 2 - m / 2 };
     }
+    // water on the road (decision 084): keep to the dry line beside it
+    for (const w of track.water) {
+      if (s < w.s0 - 25 || s > w.s1 + 1) continue;
+      const half = sampleAt(track, Math.max(w.s0, Math.min(w.s1, s))).half - 1.4;
+      return { lat: w.lat0 >= 0 ? Math.max(-half, w.lat0 - 3.2) : Math.min(half, w.lat1 + 3.2) };
+    }
     let lat = 0;
     // no power-up held: drive through the next gift box (like a person would)
     if (!c.round.rush?.inv?.[c.id]) for (const id of c.round.rush?.boxes ?? []) { const b = track.boxSpawns[id]; if (b.s > s + 4 && b.s < s + 32) { lat = b.lat; break; } }
@@ -266,7 +272,10 @@ try {
   const warns = feed.filter((e) => e.kind === 'santaWarn');
   check(warns.length > 0, 'Santa never warned');
   for (const h of santaHits) {
-    const w = warns.filter((x) => x.roundT <= h.roundT).pop();
+    // the last warning before the hit in the feed's own order (a hit from the parked or turning sleigh can share its
+    // tick with the next rush's warning, which comes after it)
+    const hi = feed.indexOf(h);
+    const w = warns.filter((x) => feed.indexOf(x) < hi).pop();
     check(!!w && h.roundT - w.roundT >= RUSH.santa.warnS - 0.05, `Santa hit ${h.id} at ${h.roundT} without a ${RUSH.santa.warnS} s warning first`);
     const rw = feed.filter((x) => x.kind === 'rewind' && x.id === h.id && x.roundT >= h.roundT && x.roundT <= h.roundT + RUSH.santa.knockS + 0.3);
     check(rw.length === 1, `Santa hit on ${h.id} gave ${rw.length} rewinds`);

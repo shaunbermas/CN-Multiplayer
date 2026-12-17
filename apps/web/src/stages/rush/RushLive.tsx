@@ -26,12 +26,14 @@ import { kartPoses, localKart, rushObstacles, rushRaceT, rushTrack as track } fr
 function iceShards(r: number): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   const rand = rng(7301);
-  for (let i = 0; i < 6; i++) {
-    const g = new THREE.OctahedronGeometry(1, 0);
-    const a = rand() * Math.PI * 2, d = r * (0.15 + rand() * 0.55), h = 0.25 + rand() * 0.35;
-    g.scale(0.09 + rand() * 0.07, h, 0.09 + rand() * 0.07);
+  // decision 084: the Icicle Path, a cluster of sharp icicles jutting out of the ice (spins rivals out)
+  for (let i = 0; i < 9; i++) {
+    const g = new THREE.ConeGeometry(1, 1, 5, 1);
+    const a = rand() * Math.PI * 2, d = r * (0.1 + rand() * 0.6), h = 0.35 + rand() * 0.55;
+    g.translate(0, 0.5, 0);
+    g.scale(0.07 + rand() * 0.07, h, 0.07 + rand() * 0.07);
     g.rotateZ((rand() - 0.5) * 0.7); g.rotateX((rand() - 0.5) * 0.7);
-    g.translate(Math.cos(a) * d, h * 0.55, Math.sin(a) * d);
+    g.translate(Math.cos(a) * d, -0.05, Math.sin(a) * d);
     parts.push(g.toNonIndexed());
   }
   const pos: number[] = [];

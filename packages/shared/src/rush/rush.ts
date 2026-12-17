@@ -109,7 +109,7 @@ export interface RushPublic {
 }
 
 export type RushEvent =
-  | { kind: 'bump'; id: string; by: string; side: number }
+  | { kind: 'bump'; id: string; by: string; side: number; nx?: number; nz?: number; imp?: number }
   | { kind: 'fall'; id: string }
   /** The kart flipped (a crash at speed, a crooked landing, a hard hit from a rival): a roll, then the rewind. */
   | { kind: 'flip'; id: string; why: 'crash' | 'landing' | 'bump' }
@@ -189,7 +189,8 @@ export class RushEngine implements StageEngine {
 
   /** What a kart the room simulates meets on the road: rivals' Frost Trail and solid obstacles near it. */
   private env(id: string, s: number): KartEnv {
-    return { self: id, frost: this.frost, solids: solidsNear(this.hazardList, this.raceT(), s) };
+    const st = this.state.get(id);
+    return { self: id, shield: !!st && st.shieldUntil > this.now, frost: this.frost, solids: solidsNear(this.hazardList, this.raceT(), s) };
   }
 
   private setPhase(p: Phase, duration: number): void { this.phase = p; this.phaseStart = this.now; this.phaseEnd = this.now + duration; }
@@ -277,7 +278,7 @@ export class RushEngine implements StageEngine {
     const s = this.state.get(p.id);
     // 8 = the browser's kart flipped (its own crash or landing, from the shared controller). It only ever costs that
     // player, so the room takes it as reported, once per incident.
-    if (s && flags & 8 && (this.phase === 'lobby' || (this.phase === 'active' && p.status === 'active'))) this.flip(p as RushBody, s, 'crash');
+    if (s && flags & 8 && s.shieldUntil <= this.now && (this.phase === 'lobby' || (this.phase === 'active' && p.status === 'active'))) this.flip(p as RushBody, s, 'crash');
     if (s && flags & 4) this.useItem(p as RushBody, s);
     if (!s || !(flags & 2) || this.now < s.boostReadyAt) return;
     s.boostUntil = this.now + RUSH.boost.durationS + 0.4; // a little extra for the boost's fade back to normal speed
@@ -594,8 +595,8 @@ export class RushEngine implements StageEngine {
       const hitA = bIn > aIn - 1.5, hitB = aIn > bIn - 1.5; // the kart that was hit; both in a head-on
       // a hard hit at racing speed may roll the kart that was hit (RUSH.flip: a chance, like a real crash)
       const hard = aIn + bIn >= RUSH.flip.bumpImpact;
-      if (hitB && this.bump(b, a, now) && !(hard && this.flipRoll(b, now))) out.push({ a: b.id, b: a.id });
-      if (hitA && this.bump(a, b, now) && !(hard && this.flipRoll(a, now))) out.push({ a: a.id, b: b.id });
+      if (hitB && this.bump(b, a, now, aIn + bIn) && !(hard && this.flipRoll(b, now))) out.push({ a: b.id, b: a.id });
+      if (hitA && this.bump(a, b, now, aIn + bIn) && !(hard && this.flipRoll(a, now))) out.push({ a: a.id, b: b.id });
     }
     for (const [key, pr] of this.pairs) if (!touching.has(key)) { if (now - pr.lastBump > B.pairCooldownS) this.pairs.delete(key); else pr.since = Infinity; }
     for (const pr of this.pairs.values()) if (pr.since === Infinity) pr.since = now;
@@ -614,19 +615,28 @@ export class RushEngine implements StageEngine {
   }
 
   /** `who` was bumped by `by`. Simulated karts get the nudge here; a browser applies it to its kart from the event. */
-  private bump(who: RushBody, by: RushBody, now: number): boolean {
+  private bump(who: RushBody, by: RushBody, now: number, closing: number = RUSH.bump.minImpact): boolean {
     const s = this.state.get(who.id)!;
     if (now - s.bumpedAt < RUSH.bump.selfCooldownS) return false;
+    if (s.shieldUntil > now) return false; // decision 084: the Bubble Shield shrugs off every hit
     s.bumpedAt = now;
     s.bumps++;
     const rx = Math.cos(who.yaw), rz = -Math.sin(who.yaw);
     const side = Math.sign((who.x - by.x) * rx + (who.z - by.z) * rz) || 1;
+    // decision 084 (owner: "fix more the physics ... bumping cars"): the shove follows the line between the two karts
+    // and grows with how hard they met, like a real knock; the hitter loses some of its speed into the other kart
+    const d = Math.hypot(who.x - by.x, who.z - by.z) || 1;
+    const nx = (who.x - by.x) / d, nz = (who.z - by.z) / d;
+    const imp = Math.max(RUSH.bump.nudge * 0.6, Math.min(RUSH.bump.maxShove, closing * RUSH.bump.shoveShare));
     if (!who.clientAuth) {
       s.kart.bumpLeft = RUSH.bump.slowS;
-      s.kart.vx += rx * side * RUSH.bump.nudge; s.kart.vz += rz * side * RUSH.bump.nudge;
+      s.kart.vx += nx * imp; s.kart.vz += nz * imp;
+      s.kart.h += side * RUSH.bump.yawKick * Math.min(1, imp / RUSH.bump.maxShove);
       who.vx = s.kart.vx; who.vz = s.kart.vz;
     }
-    this.events.push({ kind: 'bump', id: who.id, by: by.id, side });
+    const bs = this.state.get(by.id);
+    if (bs && !by.clientAuth) { bs.kart.vx -= nx * imp * RUSH.bump.hitterLoss; bs.kart.vz -= nz * imp * RUSH.bump.hitterLoss; by.vx = bs.kart.vx; by.vz = bs.kart.vz; }
+    this.events.push({ kind: 'bump', id: who.id, by: by.id, side, nx: Math.round(nx * 100) / 100, nz: Math.round(nz * 100) / 100, imp: Math.round(imp * 10) / 10 });
     return true;
   }
 
@@ -850,7 +860,8 @@ export class RushEngine implements StageEngine {
     for (const { b, s } of this.hittable(bodies)) {
       if (s.s < lo || s.s > hi || Math.abs(s.lat - sa.lane) > S.hitHalfWidth || s.santaSafeUntil > this.now) continue;
       if (s.shieldUntil > this.now) {
-        s.shieldUntil = 0; s.santaSafeUntil = this.now + 2; s.shieldBlocks++;
+        // decision 084: the shield stays up for its whole time and blocks every hit (it is not used up)
+        s.santaSafeUntil = this.now + 2; s.shieldBlocks++;
         this.events.push({ kind: 'shield', id: b.id, by: 'SANTA' });
         continue;
       }

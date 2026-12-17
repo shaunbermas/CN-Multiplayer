@@ -133,8 +133,9 @@ class Pool {
 }
 
 // ------------------------------------------------------------------------------------------------ surfaces
-type Surface = 'sugar' | 'dirt' | 'snow' | 'ice' | 'none';
+type Surface = 'sugar' | 'dirt' | 'snow' | 'ice' | 'water' | 'slush' | 'none';
 function surfaceAt(s: number, lat: number): Surface {
+  for (const z of track.water) if (s >= z.s0 && s <= z.s1 && lat >= z.lat0 && lat <= z.lat1) return z.deep ? 'water' : 'slush';
   for (const z of track.ice) if (s >= z.s0 && s <= z.s1 && lat >= z.lat0 && lat <= z.lat1) return 'ice';
   const key = sectionAt(track, s).key;
   switch (key) {
@@ -194,7 +195,7 @@ export function RushFx({ room }: { room: TrialRoom }) {
       const surf = flipping ? 'none' : surfaceAt(g.s, g.lat);
       const sp = pose.speed;
       if (surf !== 'none' && sp > 4 && Math.abs(pose.y - g.y) < 0.4) {
-        a += dt * sp * (surf === 'ice' ? 0.9 : 1.6) * rate * near;
+        a += dt * sp * (surf === 'ice' ? 0.9 : surf === 'water' ? 2.2 : 1.6) * rate * near;
         while (a >= 1) {
           a -= 1;
           const side = Math.random() < 0.5 ? -0.72 : 0.72;
@@ -212,6 +213,14 @@ export function RushFx({ room }: { room: TrialRoom }) {
               break;
             case 'snow': // a powdery snow plume
               alpha.emit(v.x, v.y + 0.05, v.z, sx * 0.7, 1.0 + Math.random() * 1.6, sz * 0.7, c.set('#ffffff'), 0.16, 0.5, 0.55 + Math.random() * 0.3, 0, 2.5, 1.6, 0.8);
+              break;
+            case 'water': // decision 084: a spray of droplets off the wheels and a fine mist
+              for (let d = 0; d < 3; d++) alpha.emit(v.x, v.y + 0.05, v.z, sx * (0.6 + Math.random() * 0.5), 1.8 + Math.random() * 2.4, sz * (0.6 + Math.random() * 0.5), c.set(d ? '#d6ecf7' : '#a9cbe0'), 0.07, 0.05, 0.5 + Math.random() * 0.2, 0, 11, 0.6, 0.85);
+              if (Math.random() < 0.45) alpha.emit(v.x, v.y + 0.1, v.z, sx * 0.35, 0.7, sz * 0.35, c.set('#eef6fb'), 0.3, 1.1, 0.6, 0, -0.2, 2.2, 0.35);
+              break;
+            case 'slush': // grey-white clumps of wet snow
+              alpha.emit(v.x, v.y + 0.05, v.z, sx * 0.7, 1.4 + Math.random() * 1.6, sz * 0.7, c.set(Math.random() < 0.5 ? '#dfe7ee' : '#b9c6d2'), 0.11, 0.08, 0.5, 0, 10, 0.9, 1);
+              if (Math.random() < 0.3) alpha.emit(v.x, v.y + 0.05, v.z, sx * 0.4, 1.0, sz * 0.4, c.set('#cfe2ef'), 0.06, 0.04, 0.4, 0, 11, 0.7, 0.8);
               break;
             case 'ice': // glints and a thin frost mist
               add.emit(v.x, v.y + 0.05, v.z, sx * 0.4, 0.6 + Math.random(), sz * 0.4, c.set('#bfe6ff'), 0.12, 0.02, 0.35, 1, 2, 1.5, 0.9);
@@ -241,6 +250,12 @@ export function RushFx({ room }: { room: TrialRoom }) {
           v.set(Math.cos(ang) * rr, 1 + Math.sin(ang) * rr * 0.6, -3 - Math.random() * 3).applyQuaternion(q).add(w.set(pose.x, pose.y, pose.z));
           add.emit(v.x, v.y, v.z, bx * 26, 0, bz * 26, c.set('#e7f5ff'), 0.07, 0.04, 0.35, 0, 0, 0, 0.6);
         }
+      }
+      // ---- decision 084: spinning out on an Icicle Path: shards of ice and frost thrown off the whirling kart
+      if (id === room.id && localKart.spinOutFx > 0 && Math.random() < 0.8 * rate) {
+        const ang = Math.random() * Math.PI * 2;
+        add.emit(pose.x + Math.cos(ang) * 1.1, pose.y + 0.3, pose.z + Math.sin(ang) * 1.1, Math.cos(ang) * 4, 1.5 + Math.random() * 2, Math.sin(ang) * 4, c.set(Math.random() < 0.5 ? '#d0ebff' : '#ffffff'), 0.16, 0.03, 0.5, 1, 8, 0.8, 1);
+        if (Math.random() < 0.4) alpha.emit(pose.x, pose.y + 0.2, pose.z, Math.cos(ang) * 1.5, 0.6, Math.sin(ang) * 1.5, c.set('#e7f5ff'), 0.4, 1.2, 0.6, 0, 0, 2, 0.4);
       }
       // ---- Snowglobe Float and Bubble Shield shimmer
       if (fxs.includes('F') && Math.random() < 0.5 * rate) {

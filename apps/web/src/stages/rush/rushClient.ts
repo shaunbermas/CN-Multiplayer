@@ -29,6 +29,8 @@ export const localKart = {
   s: 0, lat: 0,
   /** Seconds of the wobble after a bump (presentation). */
   wobble: 0,
+  /** Decision 084: seconds of an Icicle Path spin-out left (presentation), and the water under the kart now. */
+  spinOutFx: 0, water: '' as '' | 'deep' | 'slush',
   /** Seconds of the speed-line / boost glow left. */
   boostFx: 0,
   /** Seconds of the "rewind" screen effect left. */

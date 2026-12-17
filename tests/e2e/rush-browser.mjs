@@ -58,7 +58,7 @@ try {
     report.menu = { rush: /jingle rush/i.test(text), hunt: /the hunt/i.test(text) };
     check(report.menu.rush, 'main menu does not list Jingle Rush');
     check(!report.menu.hunt, 'main menu still lists The Hunt');
-    await menu.screenshot({ path: `${shots}/stage03-menu.png` });
+    await menu.screenshot({ path: `${shots}/stage03-menu.png`, timeout: 90_000 });
     await menu.close();
   }
 
@@ -94,10 +94,10 @@ try {
   const sp = await host.evaluate(() => window.__cn.self());
   await host.evaluate((s) => { window.__cnView = { pos: [s.x + 14, 7, s.z - 10], look: [s.x, 0, s.z + 10] }; }, sp);
   await sleep(1500);
-  await host.screenshot({ path: `${shots}/stage03-grid.png` });
+  await host.screenshot({ path: `${shots}/stage03-grid.png`, timeout: 90_000 });
   await host.evaluate((s) => { window.__cnView = { pos: [s.x + 1.5, 2.4, s.z - 5], look: [s.x, 0.8, s.z + 1] }; }, sp);
   await sleep(1200);
-  await host.screenshot({ path: `${shots}/stage03-kart-closeup.png` });
+  await host.screenshot({ path: `${shots}/stage03-kart-closeup.png`, timeout: 90_000 });
   await host.evaluate(() => { delete window.__cnView; document.querySelectorAll('style').forEach((s) => { if (s.textContent.includes('.hud{display:none')) s.remove(); }); });
 
   // Start the race
@@ -152,7 +152,8 @@ try {
   // read right away: on a slow runner the sampling below can take longer than the whole 8 s cooldown
   const boostAfter = await host.evaluate(() => window.__cn.rush().hud);
   const boostAfterS = (Date.now() - boostAt) / 1000;
-  await host.screenshot({ path: `${shots}/stage03-race.png` });
+  // a busy CI runner (several Checks at once) can take longer than the default 30 s for a WebGL capture
+  await host.screenshot({ path: `${shots}/stage03-race.png`, timeout: 90_000 });
   // Every kart is drawn, except protected or ghosted karts, which blink (half their frames hidden).
   // Sampled over about 1.5 s: the most karts drawn in one frame is the whole field (blinks all show at once).
   const samples = [];
@@ -172,7 +173,7 @@ try {
   check(boost.boostCd > 5, `boost cooldown ${boost.boostCd} s right after the boost (expected about 8)`);
   check(seenByGuest && Math.hypot(seenByGuest.x - mine.self.x, seenByGuest.z - mine.self.z) < 8, `guest sees the host kart ${seenByGuest ? Math.hypot(seenByGuest.x - mine.self.x, seenByGuest.z - mine.self.z).toFixed(1) : '?'} m away`);
   check(Math.abs((guestPub.cp[mine.id] ?? -1) - (mine.pub.cp[mine.id] ?? -1)) <= 1, 'pages disagree on checkpoints');
-  await guest.screenshot({ path: `${shots}/stage03-race-guest.png` });
+  await guest.screenshot({ path: `${shots}/stage03-race-guest.png`, timeout: 90_000 });
   // Phase 02 on screen: dressing, obstacles, Santa, gift boxes (the room's boxes, drawn)
   // the drawn boxes follow the room's on the next frame: wait for them to agree (a racer may take one in between)
   await until(host, () => { const r = window.__cn.rush(); return r.live.boxes === r.pub.boxes.length; }, 5000, 'drawn boxes to match the room').catch(() => {});
@@ -217,7 +218,7 @@ try {
     report.phase03.unfinished = un.length;
     check(sorted, 'unfinished drivers are not ranked by checkpoints, then progress');
   }
-  await host.screenshot({ path: `${shots}/stage03-results.png` });
+  await host.screenshot({ path: `${shots}/stage03-results.png`, timeout: 90_000 });
   report.pageErrors = pageErrors;
   check(pageErrors.length === 0, `page errors: ${pageErrors.slice(0, 5).join(' | ')}`);
 } catch (e) {
