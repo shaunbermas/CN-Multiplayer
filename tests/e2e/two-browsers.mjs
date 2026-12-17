@@ -73,6 +73,9 @@ try {
   const roomA = await pageA.evaluate(() => window.__cn.roomId);
   const roomB = await pageB.evaluate(() => window.__cn.roomId);
   if (roomA !== roomB) errors.push(`Different rooms: ${roomA} vs ${roomB}`);
+  // Decision 088: the stage shows once its shaders are compiled behind the loading screen (a 6x-throttled software
+  // page on the CI runner takes a while); the first screenshot waits for that, as a player does.
+  await waitFor(async () => !(await pageA.evaluate(() => !!document.querySelector('[data-testid=loading]'))), 'Stage 01 shown on Alpha', 180_000);
   await sleep(1500); // let the stage render and the camera settle
   await pageA.screenshot({ path: `${shots}/s1-3_start_view.png`, timeout: 120_000 });
 
