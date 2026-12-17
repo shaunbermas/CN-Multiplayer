@@ -181,11 +181,20 @@ export function kartColours(colorway: string): { body: string; accent: string; d
 }
 
 /** Test hook data: what the fleet drew last frame. */
-export const fleetStatus = { karts: 0, drawCalls: 5, colours: {} as Record<string, string> };
+export const fleetStatus = { karts: 0, shadows: 0, drawCalls: 6, colours: {} as Record<string, string> };
 
 let frameNo = 0;
 /** The pose counter the contestants stamp their pose with this frame. */
 export function fleetFrame(): number { return frameNo; }
+
+/** The karts' contact shadows: a soft dark oval worked out from the quad's uv (no texture), faded with distance. */
+function blobMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
+    vertexShader: 'varying vec2 vUv; varying float vD; void main(){ vUv = uv; vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0); vD = -mv.z; gl_Position = projectionMatrix * mv; }',
+    fragmentShader: 'varying vec2 vUv; varying float vD; void main(){ float d = length(vUv * 2.0 - 1.0); float a = (1.0 - smoothstep(0.35, 1.0, d)) * 0.78 * (1.0 - smoothstep(45.0, 90.0, vD)); if (a < 0.003) discard; gl_FragColor = vec4(0.0, 0.01, 0.04, a); }',
+  });
+}
 
 export function KartFleet({ room }: { room: TrialRoom }) {
   const low = useQuality() === 'low';
@@ -204,17 +213,29 @@ export function KartFleet({ room }: { room: TrialRoom }) {
     // decision 067: donut wheels with cookie hubs (one shared wheel geometry, axis along x)
     const wheels = new THREE.InstancedMesh(donutWheel(low), litMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.02 }), MAX * 4);
     wheels.name = 'RUSH_KART_WHEELS'; wheels.frustumCulled = false; wheels.count = 0;
-    return { body, accent, detail, neutral, wheels };
+    // a soft contact shadow under every kart (owner, 17 Dec 2026: "more realistic"): the karts sit on the road instead
+    // of floating over it. One instanced quad with a painted blur, no shadow maps.
+    const shadows = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), blobMaterial(), MAX);
+    shadows.name = 'RUSH_KART_SHADOWS'; shadows.frustumCulled = false; shadows.count = 0; shadows.renderOrder = 1;
+    return { body, accent, detail, neutral, wheels, shadows };
   }, [low]);
   useEffect(() => () => { for (const m of Object.values(meshes)) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); m.dispose(); } }, [meshes]);
-  const tmp = useMemo(() => ({ m: new THREE.Matrix4(), w: new THREE.Matrix4(), a: new THREE.Matrix4(), b: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(0, 0, 0, 'YXZ'), p: new THREE.Vector3(), s: new THREE.Vector3(1, 1, 1), c: new THREE.Color() }), []);
+  const tmp = useMemo(() => ({ m: new THREE.Matrix4(), w: new THREE.Matrix4(), a: new THREE.Matrix4(), b: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(0, 0, 0, 'YXZ'), p: new THREE.Vector3(), p2: new THREE.Vector3(), s: new THREE.Vector3(1, 1, 1), c: new THREE.Color() }), []);
   const colours = useRef(new Map<string, ReturnType<typeof kartColours>>());
   useFrame(() => {
-    const { body, accent, detail, neutral, wheels } = meshes;
-    let i = 0, w = 0;
+    const { body, accent, detail, neutral, wheels, shadows } = meshes;
+    let i = 0, w = 0, sh = 0;
     for (const [id, pose] of kartPoses) {
       if (pose.frame !== frameNo || !pose.visible || i >= MAX) continue;
       if (!room.players.has(id)) continue;
+      tmp.q.setFromEuler(tmp.e.set(pose.pitch, pose.yaw, pose.roll, 'YXZ'));
+      if (pose.gy !== undefined && pose.gy > -1e8) {
+        // flat on the road under the kart, smaller the higher the kart is off it
+        const up = Math.max(0, pose.y - pose.gy), f = 1 / (1 + up * 0.6);
+        tmp.m.compose(tmp.p.set(pose.x, pose.gy + 0.04, pose.z), tmp.q.setFromAxisAngle(tmp.p2.set(0, 1, 0), pose.yaw), tmp.s.set(2.9 * f, 1, 3.8 * f));
+        shadows.setMatrixAt(sh, tmp.m);
+        sh++;
+      }
       tmp.q.setFromEuler(tmp.e.set(pose.pitch, pose.yaw, pose.roll, 'YXZ'));
       tmp.m.compose(tmp.p.set(pose.x, pose.y, pose.z), tmp.q, tmp.s.set(1, 1, 1));
       for (const mesh of [body, accent, detail, neutral]) mesh.setMatrixAt(i, tmp.m);
@@ -239,14 +260,44 @@ export function KartFleet({ room }: { room: TrialRoom }) {
     }
     wheels.count = w;
     wheels.instanceMatrix.needsUpdate = true;
+    shadows.count = sh;
+    shadows.instanceMatrix.needsUpdate = true;
     fleetStatus.karts = i;
+    fleetStatus.shadows = sh;
     frameNo++;
   });
   return <>{Object.values(meshes).map((m) => <primitive key={m.name} object={m} />)}</>;
 }
 
 /** Per-kart presentation state kept between frames (heading smoothing, falls, wobbles). */
-const live = new Map<string, { yaw: number; fallAt: number; flipAt: number; sinkAt: number; wobbleUntil: number; spin: number; steer: number; lastX: number; lastZ: number; feedN: number; finishAt: number; rewindAt: number; offX: number; offZ: number; animDt: number; animN: number }>();
+const live = new Map<string, { yaw: number; fallAt: number; flipAt: number; sinkAt: number; wobbleUntil: number; spin: number; steer: number; lastX: number; lastZ: number; feedN: number; finishAt: number; rewindAt: number; offX: number; offZ: number; animDt: number; animN: number; susp: Susp }>();
+/**
+ * Suspension (owner, 17 Dec 2026: "more realistic ... the physics of the game"): the kart body leans out of a corner,
+ * squats when it accelerates, dips its nose when it brakes and jiggles over cobbles and bumps. Two damped springs per
+ * kart (roll, pitch) driven by the kart's own sideways and forward acceleration; looks only, the room's rules are the
+ * same. Cheap: a few multiplies per kart per frame.
+ */
+interface Susp { roll: number; rollV: number; pitch: number; pitchV: number; speed: number; head: number }
+function newSusp(head: number): Susp { return { roll: 0, rollV: 0, pitch: 0, pitchV: 0, speed: 0, head }; }
+function stepSusp(s: Susp, dt: number, speed: number, head: number, rough: number, now: number): void {
+  if (dt <= 0 || dt > 0.2) { s.speed = speed; s.head = head; return; }
+  let dh = head - s.head; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+  const sp = s.speed + (Math.min(speed, 40) - s.speed) * Math.min(1, dt * 8); // frame speeds are noisy: smooth first
+  const lat = sp * (dh / dt);                        // sideways acceleration (m/s2): speed x turn rate
+  const lon = (sp - s.speed) / dt;                   // forward acceleration
+  s.speed = sp; s.head = head;
+  const rollT = Math.max(-0.11, Math.min(0.11, lat * 0.0065));
+  const pitchT = Math.max(-0.06, Math.min(0.06, -lon * 0.0045));
+  // stiff, lightly damped springs (a small kart on balloon donut tyres)
+  const k = 110, c = 11;
+  s.rollV += ((rollT - s.roll) * k - s.rollV * c) * dt; s.roll += s.rollV * dt;
+  s.pitchV += ((pitchT - s.pitch) * k - s.pitchV * c) * dt; s.pitch += s.pitchV * dt;
+  // road texture: a fine chatter that grows with speed (cobbles and planks shake more)
+  const sh = rough * Math.min(1, speed / 18);
+  s.roll += Math.sin(now * 47.0 + head * 9.0) * 0.006 * sh;
+  s.pitch += Math.sin(now * 39.0 + head * 5.0) * 0.005 * sh;
+}
+
 /** The finish celebration: a hop with a full turn of the kart (seconds), then the driver keeps cheering a while. */
 const CELEBRATE_S = 1.1, CHEER_S = 6;
 
@@ -260,7 +311,7 @@ export function driveKartContestant(args: {
   const { id, room, local, group: g, inst, dt, camera } = args;
   const p = room.players.get(id)!;
   let st = live.get(id);
-  if (!st) { st = { yaw: p.yaw, fallAt: -1, flipAt: -1, sinkAt: -1, wobbleUntil: 0, spin: 0, steer: 0, lastX: p.x, lastZ: p.z, feedN: 0, finishAt: -1e9, rewindAt: -1e9, offX: 0, offZ: 0, animDt: 0, animN: 0 }; live.set(id, st); }
+  if (!st) { st = { yaw: p.yaw, fallAt: -1, flipAt: -1, sinkAt: -1, wobbleUntil: 0, spin: 0, steer: 0, lastX: p.x, lastZ: p.z, feedN: 0, finishAt: -1e9, rewindAt: -1e9, offX: 0, offZ: 0, animDt: 0, animN: 0, susp: newSusp(p.yaw) }; live.set(id, st); }
   const now = performance.now() / 1000;
   // bumps on this kart (from the room's feed): a wobble
   for (let k = room.rushFeed.length - 1; k >= 0; k--) {
@@ -338,16 +389,20 @@ export function driveKartContestant(args: {
   const speed = dt > 0 ? moved / dt : 0;
   st.spin += moved / 0.28;
   const wob = st.wobbleUntil > now || (local && lk.wobble > 0) ? Math.sin(now * 38) * 0.09 * Math.max(0, (local ? lk.wobble : st.wobbleUntil - now) / 0.8) : 0;
-  const roll = flipRoll + sinkTilt + wob + steer * Math.min(1, speed / RUSH.kart.maxSpeed) * -0.05 + (falling ? Math.min(1.2, ft * 2.2) * (ground.lat > 0 ? 1 : -1) : 0);
+  const calm = flipping || falling || sunk || knocked || celebrating;
+  if (calm) Object.assign(st.susp, { roll: 0, rollV: 0, pitch: 0, pitchV: 0, speed, head: yaw });
+  else stepSusp(st.susp, dt, speed, yaw, ground.rough, now);
+  const roll = flipRoll + sinkTilt + wob + steer * Math.min(1, speed / RUSH.kart.maxSpeed) * -0.05 + (falling ? Math.min(1.2, ft * 2.2) * (ground.lat > 0 ? 1 : -1) : 0) + (calm ? 0 : st.susp.roll);
+  const pitch = ground.pitch + sinkTilt * 0.6 + (calm ? 0 : st.susp.pitch);
   const ghost = !!room.round.rush?.ghost.includes(id);
   // decision 067: after the 2 s roll the flipped kart flickers on and off (the respawn) until the rewind at 3 s
   const respawning = flipping && now - st.flipAt > RUSH.flip.rollS;
   const blink = (ghost && Math.floor(now * 9) % 2 === 0) || (respawning && Math.floor(now * 14) % 2 === 0);
   g.position.set(x, ground.y - drop + floatY + hop + flipY + sinkY + (knocked ? 0.4 : 0), z);
-  g.rotation.set(ground.pitch + sinkTilt * 0.6, yaw, roll, 'YXZ');
+  g.rotation.set(pitch, yaw, roll, 'YXZ');
   g.visible = !blink && p.status !== 'waiting' && !(window as unknown as { __cnHidePlayers?: boolean }).__cnHidePlayers;
   const pose: KartPose = kartPoses.get(id) ?? { x, y: 0, z, yaw, pitch: 0, roll: 0, speed: 0, steer: 0, spin: 0, visible: true, colorway: args.colorway, ghost, frame: 0 };
-  Object.assign(pose, { x, y: ground.y - drop + floatY + hop + flipY + sinkY + (knocked ? 0.4 : 0), z, yaw, pitch: ground.pitch + sinkTilt * 0.6, roll, speed, steer, spin: st.spin, visible: g.visible, colorway: args.colorway, ghost, frame: fleetFrame() });
+  Object.assign(pose, { x, y: ground.y - drop + floatY + hop + flipY + sinkY + (knocked ? 0.4 : 0), z, gy: falling || sunk ? -1e9 : ground.y, yaw, pitch, roll, speed, steer, spin: st.spin, visible: g.visible, colorway: args.colorway, ghost, frame: fleetFrame() });
   kartPoses.set(id, pose);
   if (inst) {
     inst.root.position.set(0, SEAT.y, SEAT.z);

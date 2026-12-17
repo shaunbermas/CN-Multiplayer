@@ -350,6 +350,7 @@ function Ground() {
     rock: litMaterial({ color: '#e6f0fa', roughness: 0.6, map: tex.rock }),
     ice: litMaterial({ color: '#e6f4fb', roughness: 0.08, metalness: 0.15, map: tex.ice, normalMap: tex.iceN, normalScale: new THREE.Vector2(0.6, 0.6), envMap: candyEnv(), envMapIntensity: 0.6 }),
   }), [tex]);
+  useMemo(() => snowGlitter(mats.snow), [mats]);
   useEffect(() => () => { tex.snow.dispose(); tex.ice.dispose(); tex.rock.dispose(); tex.snowN.dispose(); tex.iceN.dispose(); mats.snow.dispose(); mats.rock.dispose(); mats.ice.dispose(); }, [tex, mats]);
   return (
     <group name="RUSH_GROUND">
@@ -367,6 +368,30 @@ function Ground() {
       </mesh>
     </group>
   );
+}
+
+/**
+ * Real snow glitters (owner, 17 Dec 2026: "more realistic ... the textures"): tiny ice crystals in the snow catch the
+ * light and wink as you move past them. A hash of small world cells and the camera's position picks a few sparkling
+ * crystals near the camera; no textures, a few instructions in the snow's own shader.
+ */
+function snowGlitter(mat: THREE.Material): void {
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying vec3 vGlitW;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vGlitW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = 'varying vec3 vGlitW;\nfloat glitH(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }\n' +
+      sh.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>
+  {
+    vec2 gp = vGlitW.xz * 14.0;
+    vec2 cell = floor(gp);
+    vec3 cq = floor(cameraPosition * 1.6);            // the sparkle moves on as the camera moves
+    float h = glitH(vec3(cell, 0.0) + cq * 0.37);
+    float d = distance(cameraPosition, vGlitW);
+    float dotR = 0.12 + 0.18 * smoothstep(4.0, 20.0, d);  // a tiny round crystal (a little bigger far away, so it still shows)
+    float g = step(0.987, h) * smoothstep(dotR, dotR * 0.25, length(fract(gp) - 0.5)) * (1.0 - smoothstep(6.0, 30.0, d));
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0), g) + vec3(0.25, 0.3, 0.4) * g;
+  }`);
+  };
+  mat.customProgramCacheKey = () => 'rush-snow-glitter';
 }
 
 /** Keeps the draw-call count for the performance tests. */

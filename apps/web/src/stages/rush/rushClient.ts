@@ -61,13 +61,18 @@ export function resetLocalKart(x: number, z: number, h: number): void {
 export interface KartPose {
   x: number; y: number; z: number; yaw: number; pitch: number; roll: number;
   speed: number; steer: number; spin: number; visible: boolean; colorway: string; ghost: boolean; frame: number;
+  /** The road height under the kart (its contact shadow stays there through hops, floats and flips); -1e9 = none (sunk, falling). */
+  gy?: number;
 }
 export const kartPoses = new Map<string, KartPose>();
 /** Course sample index per drawn kart, so each projection stays local and cheap. */
 const hints = new Map<string, number>();
 
 /** Road height under a drawn kart, plus the hop over a jump, and the course slope (for the kart's pitch). */
-export function groundAt(id: string, x: number, z: number): { y: number; pitch: number; s: number; lat: number; half: number; open: boolean } {
+/** How much the road surface shakes a kart (0 glassy .. 1 cobbles), by section: plaza, market, bridge, coaster, lake, pursuit, factory. */
+const ROUGH = [0.25, 1, 0.8, 0.35, 0.15, 0.55, 0.25];
+
+export function groundAt(id: string, x: number, z: number): { y: number; pitch: number; s: number; lat: number; half: number; open: boolean; rough: number } {
   let pos = projectOnTrack(rushTrack, x, z, hints.get(id) ?? -1);
   // a stale hint (a rewind, a thaw, a room correction moved the kart far): search the whole course again, or the kart
   // takes the height of the wrong stretch of road and sinks into (or floats over) the raised track (owner, 15 Dec 2026)
@@ -77,8 +82,9 @@ export function groundAt(id: string, x: number, z: number): { y: number; pitch: 
   // the road under the kart's middle (the road mesh is straight between samples: this is the drawn surface), plus a
   // jump: the cliff kicker is a real ramp (always), a small jump is a hop that needs speed (a stopped kart sits on
   // the road instead of hovering)
-  const y = sampleAt(rushTrack, pos.s).y + jumpLift(rushTrack, pos.s) * hopScale(id, pos.s);
-  return { y, pitch: Math.atan2(b.y - a.y, 3), s: pos.s, lat: pos.lat, half: pos.half, open: pos.edge === 'open' };
+  const mid = sampleAt(rushTrack, pos.s);
+  const y = mid.y + jumpLift(rushTrack, pos.s) * hopScale(id, pos.s);
+  return { y, pitch: Math.atan2(b.y - a.y, 3), s: pos.s, lat: pos.lat, half: pos.half, open: pos.edge === 'open', rough: ROUGH[mid.sec] ?? 0.3 };
 }
 
 export function forgetHint(id: string): void { hints.delete(id); kartPoses.delete(id); hopSpeed.delete(id); }
