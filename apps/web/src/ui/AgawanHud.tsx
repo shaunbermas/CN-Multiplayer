@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { AGAWAN, TeamChampionship, contribution, getStage, type AgawanPublic, type TeamSlot } from '@cn-trials/shared';
 import type { TrialRoom } from '../net.ts';
 import { colorOf } from '../game/teamColors.ts';
+import { agBoost } from '../game/hudStore.ts';
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
 const clock = (t: number) => { const c = Math.ceil(Math.max(0, t)); return `${pad2(Math.floor(c / 60))}:${pad2(c % 60)}`; };
@@ -62,6 +63,30 @@ export function AgawanTop({ room }: { room: TrialRoom }) {
         })}
       </ul>
     </div>
+  );
+}
+
+/**
+ * Decision 083: the Space / Left Shift burst, a small meter in the bottom bar: full and bright when ready, draining while
+ * the burst runs, then filling back over the 8 s cooldown.
+ */
+export function AgawanBoost() {
+  const [v, setV] = useState({ fill: 1, on: false, ready: true });
+  useEffect(() => {
+    let raf = 0;
+    const loop = () => {
+      const on = agBoost.left > 0, ready = agBoost.cd <= 0;
+      const fill = on ? agBoost.left / AGAWAN.boost.durationS : ready ? 1 : 1 - agBoost.cd / AGAWAN.boost.cooldownS;
+      setV((o) => (o.on === on && o.ready === ready && Math.abs(o.fill - fill) < 0.02 ? o : { fill, on, ready }));
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  return (
+    <span className={`hb-cell ag-boost${v.on ? ' on' : ''}${v.ready ? ' ready' : ''}`} data-testid="ag-boost">
+      <b>Boost</b><i className="ag-boost-bar"><i style={{ width: `${Math.round(v.fill * 100)}%` }} /></i>
+    </span>
   );
 }
 

@@ -4,6 +4,8 @@ export const input = {
   forward: 0, right: 0, yaw: 0, pitch: -0.12, respawn: false, skip: false, cycle: false, emote: null as null | 'jump' | 'dive',
   /** The Hunt: E held (capture hold / hide toggle on press), Q pressed (pulse), Shift held (sprint), C held (crouch). */
   interact: false, interactPressed: false, pulse: false, sprint: false, crouch: false,
+  /** Decision 083 (Agawan Base): Space or Left Shift was pressed; latched until a movement step uses it. */
+  boostTap: false,
 };
 
 const held = new Set<string>();
@@ -22,6 +24,7 @@ export function attachInput(canvas: HTMLElement): () => void {
     if (e.code === 'KeyR') input.respawn = true;
     if (e.code === 'Space' || e.code === 'Enter') input.skip = true;
     if (e.code === 'Space' && !e.repeat) input.emote = 'jump'; // lobby emotes (visual only)
+    if ((e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat) input.boostTap = true;
     if (e.code === 'KeyE' && !e.repeat) { input.emote = 'dive'; input.interactPressed = true; }
     if ((e.code === 'KeyQ' || e.code === 'KeyF') && !e.repeat) input.pulse = true;
     if (e.code === 'Tab' || e.code === 'KeyT') { input.cycle = true; e.preventDefault(); }

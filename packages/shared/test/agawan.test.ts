@@ -500,3 +500,24 @@ describe('early end and contribution ranking (decision 050)', () => {
     expect(contribution({ bases: 1, tags: 0, rescues: 0 })).toBeGreaterThan(contribution({ bases: 0, tags: 3, rescues: 3 }));
   });
 });
+
+describe('Space burst (Decision 083)', () => {
+  it('speeds a moving player up for 1.2 s, then waits out the 8 s cooldown', () => {
+    const a = body('a', 1), b = body('b', 2);
+    const { e, run } = active([a, b], { a: 'A', b: 'B' });
+    expect(e.speedScale(a)).toBe(1);
+    e.applyFlags(a, 2, false);
+    expect(e.speedScale(a)).toBe(1); // standing still: no burst
+    e.applyFlags(a, 2, true);
+    expect(e.speedScale(a)).toBe(AGAWAN.boost.speed);
+    run(AGAWAN.boost.durationS + 0.05);
+    expect(e.speedScale(a)).toBe(1);
+    e.applyFlags(a, 2, true);
+    expect(e.speedScale(a)).toBe(1); // cooling down
+    run(AGAWAN.boost.cooldownS - AGAWAN.boost.durationS);
+    e.applyFlags(a, 2, true);
+    expect(e.speedScale(a)).toBe(AGAWAN.boost.speed);
+    expect(AGAWAN.boost.durationS).toBe(1.2);
+    expect(AGAWAN.boost.cooldownS).toBe(8);
+  });
+});

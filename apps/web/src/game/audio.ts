@@ -288,6 +288,8 @@ export const sfx = {
   /** You were tagged: a lighter version of the spotted hit and a falling tone (no doom: it's a playground game). */
   agTagged(): void { impact(0, 0.7); tone(LOW.A2 * 4, 0.02, 0.9, { type: 'triangle', to: LOW.A2 * 2, gain: 0.1 }); },
   /** Someone else was tagged: a soft distant tap. */
+  /** Decision 083: the Space burst in Agawan Base, a quick rising swoosh kept tonal (decision 072: no noise beds). */
+  agBoost(): void { tone(330, 0, 0.28, { type: 'triangle', to: 990, gain: 0.07 }); tone(660, 0.04, 0.22, { type: 'sine', to: 1320, gain: 0.04 }); },
   agTagOther(): void { noise(0, 0.04, { type: 'bandpass', freq: 1800, q: 5, gain: 0.08 }); },
   /** A rescue (you were freed or freed someone): rising bells. */
   agRescue(near: boolean): void { const g = near ? 0.11 : 0.04; [659.25, 783.99, 987.77].forEach((f, i) => sfx.bell(f, i * 0.09, g)); if (near) sfx.jingle(0.1, 4, 0.05); },

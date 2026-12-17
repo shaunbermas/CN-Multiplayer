@@ -79,7 +79,7 @@ function agawanBase(): StageDefinition {
     rules: 'agawan_base',
     briefing: {
       rule: 'Three teams. Tag rivals, rescue your teammates, raid the other bases.',
-      detail: 'Hold E near a rival to tag them into your pen. Hold E beside a captured teammate to free them. Hold E at an enemy base marker to raid it for 5 points.',
+      detail: 'Tap E on a rival to take a heart: three and they go to your pen. Hold E beside a captured teammate to free them. Stand in an enemy base ring to take it over. Space or Left Shift gives a quick burst of speed (8 s cooldown).',
     },
     figure: 'The other teams',
     metadata: null,

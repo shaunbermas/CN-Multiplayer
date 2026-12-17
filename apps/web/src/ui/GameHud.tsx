@@ -19,7 +19,7 @@ import { IconBars, IconFlag, IconGear, IconHome, IconMouse, IconPause, IconPin, 
 import { setMuted } from '../game/audio.ts';
 import { HuntBriefingRole, HuntPanel, HuntRoleChip, HuntTop, captureText } from './HuntHud.tsx';
 import { RushClock, RushNameCard, RushNotices, RushPlaceCard, rushFeedLines } from './RushHud.tsx';
-import { AgawanPanel, AgawanResultsBoard, AgawanTeamChip, AgawanTeamStatus, AgawanTop, TeamChampionshipBoard, teamName } from './AgawanHud.tsx';
+import { AgawanBoost, AgawanPanel, AgawanResultsBoard, AgawanTeamChip, AgawanTeamStatus, AgawanTop, TeamChampionshipBoard, teamName } from './AgawanHud.tsx';
 import { TeamLobby, teamsVisible } from './TeamLobby.tsx';
 import { WinnerCeremony } from './WinnerCeremony.tsx';
 
@@ -441,11 +441,12 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
         <i className="sep" />
         <span className="hb-cell hb-keys">{isRush
           ? <><kbd>W</kbd><em>Gas</em><kbd>S</kbd><em>Brake</em><kbd>A</kbd><kbd>D</kbd><em>Steer</em><span className="dot" aria-hidden="true">•</span><kbd>Space</kbd><em>Boost</em><kbd>F</kbd><em>Power-up</em></>
-          : <><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><em>Move</em><span className="dot" aria-hidden="true">•</span><IconMouse size={26} /><em>Look</em></>}
+          : <><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><em>Move</em><span className="dot" aria-hidden="true">•</span><IconMouse size={26} /><em>Look</em>{isAgawan && <><span className="dot" aria-hidden="true">•</span><kbd>Space</kbd><em>Boost</em></>}</>}
           {isAgawan && r.phase === 'active' && <em className="extra"><kbd>E</kbd> Hit (tap) / Free (hold) · <kbd>Tab</kbd> Team status</em>}
           {isHunt && r.phase === 'active' && <em className="extra">{room.hunt?.role === 'hunter' ? 'Q pulse · hold E capture · Shift sprint' : 'E hide · Shift sprint · C crouch'}</em>}
           {me?.status === 'spotted' && <em className="extra">Tab switch</em>}{r.phase === 'lobby' && !isRush && <em className="extra">R respawn</em>}<em className="extra">{isRush ? 'Esc / P pause' : 'P pause'}</em></span>
         <i className="sep" />
+        {isAgawan && <><AgawanBoost /><i className="sep" /></>}
         {!noCourse && <><span className="hb-cell hb-finish"><IconFlag size={28} /><b>Finish</b></span><i className="sep" /></>}
         <span className="hb-cell hb-room">Room <b>{room.room.toUpperCase()}</b></span>
       </div>

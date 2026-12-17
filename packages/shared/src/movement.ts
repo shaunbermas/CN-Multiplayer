@@ -69,9 +69,14 @@ export function step(s: MoveState, input: MoveInput, dt: number, walls: Rect[], 
   let vz = s.vz + dvz;
   let x = s.x + vx * dt;
   let z = s.z + vz * dt;
+  // Two passes when anything was hit (Decision 083): in a narrow alley or an inside corner, the push out of one wall can
+  // put the capsule into the next one; the second pass settles it in the same step instead of jittering next frame.
+  for (let pass = 0, any = true; pass < 2 && any; pass++) {
+  any = false;
   for (const w of walls) {
     const [nx, nz, hit] = resolveRect(x, z, MOVEMENT.capsuleRadius, w);
     if (hit) {
+      any = true;
       // Remove the velocity component pointing into the wall.
       const px = nx - x, pz = nz - z;
       const pl = Math.hypot(px, pz);
@@ -82,6 +87,7 @@ export function step(s: MoveState, input: MoveInput, dt: number, walls: Rect[], 
       }
       x = nx; z = nz;
     }
+  }
   }
   return { x, z, vx, vz };
 }

@@ -155,7 +155,10 @@ export function buildAgawanLayout(): AgawanLayout {
   const AL = 0.8; // half width of a 2-person alley
   const west = [
     box('house', X0, -12, Z0, -33, 'S02A_HOUSE_NW1'), // north-west row (behind Team A's spawn, west)
-    box('house', X0, -18, -33, -24.5 - AL, 'S02A_HOUSE_NW2'),
+    // Owner, 17 Dec 2026 (afternoon): "add more alley ways or shortcut ... to each camp or base of each team". The L
+    // alley's north-south leg now runs on to z -32.2 and turns east into Team A's yard: a back way into base A.
+    box('house', X0, -30.5 - AL, -33, -24.5 - AL, 'S02A_HOUSE_NW2'),
+    box('house', -30.5 + AL, -18, -31.4, -24.5 - AL, 'S02A_HOUSE_NW2B'),
     box('house', X0, -30.5 - AL, -24.5 - AL, -16, 'S02A_HOUSE_NW3'),
     box('house', -30.5 + AL, -18, -24.5 + AL, -16, 'S02A_HOUSE_NW4'),
     box('house', X0, -32, -16, DE_W[0], 'S02A_HOUSE_W1'),
@@ -238,6 +241,15 @@ export function buildAgawanLayout(): AgawanLayout {
     prop('trash', -40.4, -2.15, 1.6, 1.3, 'S02A_TRASH_W2'),
     prop('trash', -45.4, -3.85, 1.6, 1.3, 'S02A_TRASH_W3'),
     prop('trash', -5.25, 37.4, 1.5, 1.6, 'S02A_TRASH_W4'),
+    // Owner, 17 Dec 2026 (afternoon): "blocking houses or jeepneys, carts to each camp or base of each team not just on
+    // the other side ... in all 3 sides of the map". Around Team B (and C, mirrored): a small house off the west row,
+    // a jeepney parked across the base's north side and a house jutting from the south row. Around Team A (on the
+    // centre line, so the pair is mirrored): two jeepneys parked in the yard, plus the new back alley above.
+    box('house', X0 + 7, -35, 13.6, 19, 'S02A_HOUSE_BW1'),
+    prop('jeepney', -34.2, 20.7, 6, 2.2, 'S02A_JEEP_BW'),
+    box('house', -21.5, -17, 33.6, 36, 'S02A_HOUSE_BW2'),
+    prop('jeepney', -10.1, -28, 2.2, 6, 'S02A_JEEP_AW'),
+
   ];
   for (const m of market) W(m, mirror(m, m.id.replace('_W', '_E')));
 
