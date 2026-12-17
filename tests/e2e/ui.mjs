@@ -27,7 +27,7 @@ const waitFor = async (fn, label, ms = 60_000) => {
   throw new Error(`Timed out: ${label}`);
 };
 const step = async (page, name, check) => {
-  try { if (check) await check(); await page.screenshot({ path: `${shots}/ui_${name}.png` }); done.push(name); }
+  try { if (check) await check(); await page.screenshot({ path: `${shots}/ui_${name}.png`, timeout: 90_000 }); /* a busy CI runner can take over 30 s for a WebGL capture */ done.push(name); }
   catch (e) { errors.push(`${name}: ${e.message ?? e}`); }
 };
 const visible = (page, sel) => page.locator(sel).first().isVisible();
