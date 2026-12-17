@@ -41,15 +41,16 @@ try {
   page.on('pageerror', (e) => consoleErrors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error' && !/WebSocket|ERR_CONNECTION|Failed to load resource/.test(m.text())) consoleErrors.push(m.text()); });
 
-  // 1–4: menu, how to play, settings, join by code
+  // 1–4: menu, how-to-play tooltip, settings, join by code
   await page.goto(`${base}?quality=low`);
   await step(page, '01_menu', async () => { await waitFor(() => visible(page, '[data-testid=menu]'), 'menu'); });
   // keyboard: Tab reaches the primary action and shows a focus ring
   await page.keyboard.press('Tab'); await page.keyboard.press('Tab');
   await step(page, '01b_menu_keyboard_focus');
-  await page.getByRole('button', { name: 'How to play' }).click();
-  await step(page, '02_how_to_play', async () => { await waitFor(() => visible(page, '[data-testid=howto]'), 'howto'); });
-  await page.getByRole('button', { name: 'Close' }).click();
+  // how to play lives in a tooltip on each stage card (owner, 17 Dec 2026)
+  await page.hover('[data-testid=stage-tip-01] button');
+  await step(page, '02_how_to_play', async () => { await waitFor(() => visible(page, '[data-testid=stage-tip-01] [role=tooltip]'), 'stage tooltip'); });
+  await page.mouse.move(1, 1);
   await page.getByRole('button', { name: 'Settings' }).click();
   await step(page, '03_settings', async () => { await waitFor(() => visible(page, '[data-testid=settings]'), 'settings'); });
   await page.getByRole('button', { name: 'Close' }).click();
