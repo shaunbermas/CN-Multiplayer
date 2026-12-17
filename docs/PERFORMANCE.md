@@ -47,7 +47,7 @@ Decision 056 (2 Dec 2026): Stage 02 lost the decorative light poles and most han
 
 Stage 02 re-measured **2 Dec 2026** after decision 055 (utility poles, gutters, wet street, plaza tree). The poles, cables and the bigger tree join the existing merged meshes and line set; the gutters and the wet-ground light reflections add one draw call each. No real-time lights were added: the wet look is a gloss mask on the ground materials plus mirrored glow sprites.
 
-## Stage start-up and device setting (decision 087, 17 Dec 2026)
+## Stage start-up and device setting (decision 088, 17 Dec 2026)
 
 Owner, 17 Dec 2026: the game lagged on his M2 MacBook Air, "The loading of the game is too long, it's lag when it
 starts. When I froze in stage 1 it lags or delay ... Load right away the setting that matches their device not while

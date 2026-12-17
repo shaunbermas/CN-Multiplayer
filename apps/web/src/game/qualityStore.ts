@@ -3,7 +3,7 @@
 // (?quality=low|medium|high), an adaptive monitor keeps the frame rate smooth: when the average frame rate
 // stays under MIN_FPS it first lowers the resolution, then steps the tier down (high -> medium -> low).
 // In play it never steps the tier back up, so the picture does not flicker between tiers; each stage load starts on
-// that stage's remembered setting and is checked behind the loading screen (stageWarm, decision 087).
+// that stage's remembered setting and is checked behind the loading screen (stageWarm, decision 088).
 import { useSyncExternalStore } from 'react';
 import { settings } from '../ui/settings.ts';
 
