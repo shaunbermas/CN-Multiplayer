@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { AGAWAN_ENABLED, AGAWAN_STAGE_ID, DEFAULT_STAGE_ID, RUSH_STAGE_ID, STARTABLE_STAGES, stageNumber } from '@cn-trials/shared';
 import { IconArrowRight, IconCode, IconGear, IconInfo, IconUser, IconUsers } from './icons.tsx';
 import { applyGraphicsSetting } from '../game/qualityStore.ts';
+import { HowToBody, STAGE_TIPS, type StageTipInfo } from './howto.tsx';
 import { updateSettings, useSettings, type GraphicsSetting } from './settings.ts';
 import { applyVolume, setMuted } from '../game/audio.ts';
 
@@ -68,76 +69,15 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
  * Rush. The Hunt (Stage 03 until decision 060) is no longer offered.
  * Agawan Base shows as "Coming soon" and cannot be picked until it is built and switched on (AGAWAN_ENABLED).
  */
-type Tip = { summary: string[]; keys: [ReactNode, string][] };
-
-/**
- * How to play, one tooltip per stage card (owner, 17 Dec 2026: "a summary that even a 12 year old can understand" plus
- * every control of that stage; the How to play button is gone). Keep these in step with the stage controls.
- */
-const TIPS: Record<string, Tip> = {
-  [DEFAULT_STAGE_ID]: {
-    summary: [
-      'Race to the finish line at the far end of the yard.',
-      'Walk on GREEN. Stop dead on RED: The Watcher turns around, and anyone still moving gets frozen in ice for a moment.',
-      'Dodge the barriers, sweepers and hammers on the way. Finish first for the most points.',
-    ],
-    keys: [
-      [<><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows</>, 'Move'],
-      ['Mouse (click the game first)', 'Look around'],
-      [<kbd>Space</kbd>, 'Skip the briefing'],
-      [<kbd>R</kbd>, 'Respawn (lobby)'],
-      [<kbd>P</kbd>, 'Pause (host only)'],
-      [<kbd>M</kbd>, 'Sound on or off'],
-      [<kbd>Esc</kbd>, 'Free the mouse'],
-    ],
-  },
-  [AGAWAN_STAGE_ID]: {
-    summary: [
-      'Teams battle for bases. Your team is the colour of your suit.',
-      'Stand in a rival base to take it over (more teammates take it faster). Hit rivals to knock off their hearts: lose all 3 and you are caught.',
-      'Caught players wait in jail until a teammate frees them. Hold the most bases when the whistle blows to win.',
-    ],
-    keys: [
-      [<><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows</>, 'Move'],
-      ['Mouse (click the game first)', 'Look around'],
-      [<><kbd>Space</kbd> or <kbd>Shift</kbd></>, 'Speed boost (1.2 s burst, ready again after 8 s)'],
-      [<>Tap <kbd>E</kbd></>, 'Hit a rival'],
-      [<>Hold <kbd>E</kbd></>, 'Free a teammate at the jail fence'],
-      [<>Hold <kbd>Tab</kbd></>, 'Team status'],
-      [<kbd>R</kbd>, 'Respawn (lobby)'],
-      [<kbd>P</kbd>, 'Pause (host only)'],
-      [<kbd>M</kbd>, 'Sound on or off'],
-      [<kbd>Esc</kbd>, 'Free the mouse'],
-    ],
-  },
-  [RUSH_STAGE_ID]: {
-    summary: [
-      'A Christmas kart race! Drive around the candy track and cross the finish line first.',
-      'Drive through gift boxes to grab power-ups, and boost on the straights.',
-      "Watch out for Santa's sleigh and the candy traps. Fall off or flip over and you jump back a few seconds.",
-    ],
-    keys: [
-      [<><kbd>W</kbd> or <kbd>↑</kbd></>, 'Gas'],
-      [<><kbd>S</kbd> or <kbd>↓</kbd></>, 'Brake and reverse'],
-      [<><kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd></>, 'Steer'],
-      [<><kbd>Space</kbd> or <kbd>Shift</kbd></>, 'Speed boost (1.2 s burst, ready again after 8 s)'],
-      [<kbd>F</kbd>, 'Use your power-up'],
-      [<><kbd>P</kbd> or <kbd>Esc</kbd></>, 'Pause (host only)'],
-      [<kbd>M</kbd>, 'Sound on or off'],
-    ],
-  },
-};
-
 /** The how-to-play tooltip in a stage card's top-right corner: shows on hover or keyboard focus. */
-function StageTip({ no, name, tip }: { no: string; name: string; tip: Tip }) {
+function StageTip({ no, name, tip }: { no: string; name: string; tip: StageTipInfo }) {
   const id = `stage-tip-${no}`;
   return (
     <span className="stage-tip" data-testid={id}>
       <button type="button" className="stage-tip-btn" aria-label={`How to play ${name}`} aria-describedby={id + '-pop'}><IconInfo size={18} /></button>
       <span className="stage-tip-pop" role="tooltip" id={id + '-pop'}>
         <b className="stage-tip-title">How to play · {name}</b>
-        {tip.summary.map((t, i) => <span key={i} className="stage-tip-line">{t}</span>)}
-        <span className="stage-tip-keys">{tip.keys.map(([k, what], i) => <span key={i} className="stage-tip-row"><span className="k">{k}</span><span>{what}</span></span>)}</span>
+        <HowToBody tip={tip} />
       </span>
     </span>
   );
@@ -161,7 +101,7 @@ function StagePicker({ value }: { value: string }) {
           onClick={() => { if (p.enabled) updateSettings({ startStage: p.id }); }} title={p.enabled ? undefined : 'Coming soon'} data-testid={`stage-pick-${p.no}`}>
           <b>Stage {p.no}</b><span className="stage-name">{p.name.split(', ').map((w, i, all) => <span key={i}>{w}{i < all.length - 1 ? ',' : ''}<br hidden={i === all.length - 1} /></span>)}</span>{p.sub && <small>{p.sub}</small>}
         </button>
-        {TIPS[p.id] && <StageTip no={p.no} name={p.name} tip={TIPS[p.id]} />}
+        {STAGE_TIPS[p.id] && <StageTip no={p.no} name={p.name} tip={STAGE_TIPS[p.id]} />}
         </div>
       ))}
     </div>

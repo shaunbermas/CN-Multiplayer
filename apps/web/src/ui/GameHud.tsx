@@ -12,10 +12,11 @@ import { signalView } from '../game/roundClock.ts';
 import { freezeView } from '../game/freeze.ts';
 import { activeStage } from '../game/stage.ts';
 import { STAGE_SCENES } from '../stages/registry.ts';
-import { Brand, SettingsPanel } from './Menu.tsx';
+import { Brand, Modal, SettingsPanel } from './Menu.tsx';
+import { HowToBody, STAGE_TIPS, barKeys } from './howto.tsx';
 import { useSettings } from './settings.ts';
 import { settings, updateSettings } from './settings.ts';
-import { IconBars, IconFlag, IconGear, IconHome, IconMouse, IconPause, IconPin, IconPlay, IconRestart, IconRestartCcw, IconVolume, IconVolumeOff } from './icons.tsx';
+import { IconBars, IconBook, IconFlag, IconGear, IconHome, IconMouse, IconPause, IconPin, IconPlay, IconRestart, IconRestartCcw, IconVolume, IconVolumeOff } from './icons.tsx';
 import { setMuted } from '../game/audio.ts';
 import { HuntBriefingRole, HuntPanel, HuntRoleChip, HuntTop, captureText } from './HuntHud.tsx';
 import { RushClock, RushNameCard, RushNotices, RushPlaceCard, rushFeedLines } from './RushHud.tsx';
@@ -214,7 +215,7 @@ function Confirm({ title, text, yes, onYes, onNo, testid, yesId, noId }: {
  * Pause panel (owner's HUD design, 25 Nov 2026): Resume, Restart stage, Main menu. The host's pause freezes the whole
  * room for everyone; anyone else gets the same menu while the game keeps running.
  */
-function PausePanel({ room, onResume, onRestart, onMenu }: { room: TrialRoom; onResume: () => void; onRestart: () => void; onMenu: () => void }) {
+function PausePanel({ room, onResume, onRestart, onMenu, onHowTo }: { room: TrialRoom; onResume: () => void; onRestart: () => void; onMenu: () => void; onHowTo?: () => void }) {
   const paused = !!room.round.paused;
   const host = room.isHost;
   return (
@@ -222,6 +223,7 @@ function PausePanel({ room, onResume, onRestart, onMenu }: { room: TrialRoom; on
       <h2>Paused</h2>
       {!host && <p className="pause-note">{paused ? 'The host paused the game.' : 'Only the host can pause. The game keeps running.'}</p>}
       {(host || !paused) && <button className="pause-btn" onClick={onResume} data-testid="resume" autoFocus><IconPlay size={24} /><span>Resume</span></button>}
+      {onHowTo && <button className="pause-btn" onClick={onHowTo} data-testid="pause-howto"><IconBook size={26} /><span>How to play</span></button>}
       {host && <button className="pause-btn" onClick={onRestart} data-testid="pause-restart"><IconRestartCcw size={26} /><span>Restart stage</span></button>}
       <button className="pause-btn" onClick={onMenu} data-testid="main-menu"><IconHome size={26} /><span>Main menu</span></button>
     </section>
@@ -238,7 +240,7 @@ function firstFinisherId(room: TrialRoom): string | null {
 export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageError: string; onLeave: () => void }) {
   useTick(100);
   const s = useSettings();
-  const [overlay, setOverlay] = useState<'none' | 'settings'>('none');
+  const [overlay, setOverlay] = useState<'none' | 'settings' | 'howto'>('none');
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirm, setConfirm] = useState<'none' | 'restart' | 'leave'>('none');
   const stage = activeStage(room).def;
@@ -271,6 +273,7 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
   const ui = r.phase === 'active' && sig.signal !== 'none' && !isRush ? SIGNAL_UI[sig.signal] : null;
   /** Stages without Stage 01's walking finish line (The Hunt, Agawan Base; Christmas Rush has its own progress strip). */
   const noCourse = isHunt || isAgawan || isRush;
+  const tips = STAGE_TIPS[stage.id];
   const recentCaught = room.events.find((e) => e.kind === 'captured' && e.id === room.id && now - e.at < 3000);
   const playing = r.phase === 'briefing' || r.phase === 'countdown' || r.phase === 'active';
   const paused = !!r.paused;
@@ -340,7 +343,7 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
             <button className="tool-btn" onClick={() => setOverlay('settings')} aria-label="Settings" title="Settings" data-testid="open-settings"><IconGear size={30} /></button>
           </div>
           </div>
-          {showPause && <PausePanel room={room} onResume={resume} onRestart={() => setConfirm('restart')} onMenu={() => setConfirm('leave')} />}
+          {showPause && <PausePanel room={room} onResume={resume} onRestart={() => setConfirm('restart')} onMenu={() => setConfirm('leave')} onHowTo={tips ? () => setOverlay('howto') : undefined} />}
         </div>
       </div>
       {paused && !showPause && <div className="glass paused-tag" data-testid="paused">Paused</div>}
@@ -436,15 +439,16 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
       <div className="hud-lower">
         {r.phase === 'lobby' && <div className="glass objective">{isRush ? 'Practice: drive the course. Fall off and you rewind five seconds' : isAgawan ? `Practice: explore the street and find the ${room.teams?.count === 2 ? 'two bases (base C is closed with 2 teams)' : 'three bases'}` : isHunt ? 'Practice: explore the facility and its hiding places' : hud.status === 'finished' ? `Practice: finished in ${hud.finishTime.toFixed(2)} s` : 'Practice: walk to the finish line'}</div>}
       </div>
-      <div className="glass hud-bottom">
+      <div className={`glass hud-bottom${isHunt ? "" : " full-keys"}`}>
         <span className="hb-cell hb-dist num">{isAgawan && r.phase !== 'lobby' ? <>{room.agawan ? (room.teams?.teams.find((t) => t.slot === room.agawan!.team)?.name ?? `Team ${room.agawan.team}`) : 'Agawan Base'}</> : isHunt && r.phase !== 'lobby' ? <>{room.hunt?.role === 'hunter' ? 'Hunter' : room.hunt?.role === 'hider' ? 'Hider' : 'The Hunt'}</> : noCourse ? <>{stage.name}</> : <><IconPin size={24} /><span><b>{hud.distance.toFixed(0)}</b> m to go</span></>}</span>
         <i className="sep" />
-        <span className="hb-cell hb-keys">{isRush
-          ? <><kbd>W</kbd><em>Gas</em><kbd>S</kbd><em>Brake</em><kbd>A</kbd><kbd>D</kbd><em>Steer</em><span className="dot" aria-hidden="true">•</span><kbd>Space</kbd><em>Boost</em><kbd>F</kbd><em>Power-up</em></>
-          : <><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><em>Move</em><span className="dot" aria-hidden="true">•</span><IconMouse size={26} /><em>Look</em>{isAgawan && <><span className="dot" aria-hidden="true">•</span><kbd>Space</kbd><em>Boost</em></>}</>}
-          {isAgawan && r.phase === 'active' && <em className="extra"><kbd>E</kbd> Hit (tap) / Free (hold) · <kbd>Tab</kbd> Team status</em>}
-          {isHunt && r.phase === 'active' && <em className="extra">{room.hunt?.role === 'hunter' ? 'Q pulse · hold E capture · Shift sprint' : 'E hide · Shift sprint · C crouch'}</em>}
-          {me?.status === 'spotted' && <em className="extra">Tab switch</em>}{r.phase === 'lobby' && !isRush && <em className="extra">R respawn</em>}<em className="extra">{isRush ? 'Esc / P pause' : 'P pause'}</em></span>
+        <span className="hb-cell hb-keys" data-testid="key-bar">
+          {isHunt ? <><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><em>Move</em><span className="dot" aria-hidden="true">•</span><IconMouse size={26} /><em>Look</em>
+            {r.phase === 'active' && <em className="extra">{room.hunt?.role === 'hunter' ? 'Q pulse · hold E capture · Shift sprint' : 'E hide · Shift sprint · C crouch'}</em>}<em className="extra">P pause</em></>
+          : barKeys(stage.id, { lobby: r.phase === 'lobby', briefing: r.phase === 'briefing', spectating: me?.status === 'spotted' }).map((k, i) => (
+            <span key={k.label} className={`hb-key${k.minor ? ' minor' : ''}`}>{i > 0 && !k.minor && <span className="dot" aria-hidden="true">•</span>}
+              {k.keys.map((c) => c === 'mouse' ? <IconMouse key={c} size={26} /> : <kbd key={c}>{c}</kbd>)}<em>{k.label}</em></span>))}
+        </span>
         <i className="sep" />
         {isAgawan && <><AgawanBoost /><i className="sep" /></>}
         {!noCourse && <><span className="hb-cell hb-finish"><IconFlag size={28} /><b>Finish</b></span><i className="sep" /></>}
@@ -462,6 +466,11 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
           onNo={() => setConfirm('none')} onYes={() => { setConfirm('none'); resume(); onLeave(); }} />
       )}
       {overlay === 'settings' && <SettingsPanel onClose={() => setOverlay('none')} />}
+      {overlay === 'howto' && tips && (
+        <Modal title={`How to play · ${stage.name}`} onClose={() => setOverlay('none')} testid="howto" wide>
+          <div className="howto-panel"><HowToBody tip={tips} /></div>
+        </Modal>
+      )}
     </div>
   );
 }
