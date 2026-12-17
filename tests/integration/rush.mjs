@@ -166,7 +166,9 @@ try {
     }
     return safe(host, s);
   }, { useItems: true });
+  let secondS = 0; // where Second last was (a fall before the planned one, e.g. a bump over the open edge, counts too)
   const dSecond = driver(second, (s) => {
+    if (!second.rushFeed.some((e) => e.kind === 'fall' && e.id === second.id)) secondS = s;
     if (!offDone && s >= jumpOffAt && s < jumpOffAt + 25) { fellAtS ??= s; return { lat: 30 }; } // head for the left edge
     if (fellAtS !== null) offDone = true;
     return safe(second, s);
@@ -194,17 +196,18 @@ try {
 
   // ---------------------------------------------------------------- C: fall and rewind
   const fallEv = await waitFor(() => second.rushFeed.find((e) => e.kind === 'fall' && e.id === second.id), 70_000, 'Second falls off the bridge');
+  fellAtS ??= secondS;
   // the rewind that ends this fall (an earlier flip may have rewound this kart already: bump flips, decision 067)
   const rewindEv = await waitFor(() => second.rushFeed.find((e) => e.kind === 'rewind' && e.id === second.id && e.n > fallEv.n), 5000, 'rewind after the fall');
   const lag = rewindEv.roundT - fallEv.roundT;
   check(Math.abs(lag - RUSH.rewind.fallS) < 0.2, `rewind ${lag.toFixed(2)} s after the fall (expected ${RUSH.rewind.fallS})`);
-  check(rewindEv.fallback === false, 'rewind used the checkpoint fallback although the kart had 5 s of history');
+  check(rewindEv.fallback === false, 'rewind used the checkpoint fallback although the kart had 3 s of history');
   await sleep(250);
   const after = second.players.get(second.id);
   const ap = projectOnTrack(track, after.x, after.z);
   check(Math.abs(ap.lat) < ap.half - RUSH.rewind.safeMargin + 0.05, `rewind spot is not a safe spot (lat ${ap.lat.toFixed(1)} of ${ap.half.toFixed(1)})`);
   check(ap.s < fellAtS, `rewind spot s ${ap.s.toFixed(0)} is not behind the fall point ${fellAtS?.toFixed(0)}`);
-  check(fellAtS - ap.s > 30 && fellAtS - ap.s < 130, `rewound ${(fellAtS - ap.s).toFixed(0)} m (about 5 s of driving expected)`);
+  check(fellAtS - ap.s > 20 && fellAtS - ap.s < 130, `rewound ${(fellAtS - ap.s).toFixed(0)} m (about 3 s of driving expected, decision 089)`);
   check(dSecond.log.length >= 2, 'the browser did not get a new teleport epoch for the rewind');
   check(host.round.rush.ghost.includes(second.id), 'no recovery protection after the rewind');
   const othersRewound = hostFeed.filter((e) => e.kind === 'rewind' && e.id !== second.id).map((e) => e.id);
