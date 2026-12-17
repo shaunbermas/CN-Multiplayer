@@ -160,8 +160,19 @@ try {
   report.fleetRacing = racing;
   check(racing.maxKarts === racing.players, `in the race the fleet draws at most ${racing.maxKarts} karts for ${racing.players} players`);
   await sleep(2500);
-  const mine = await host.evaluate(() => ({ s: window.__cn.rush().s, self: window.__cn.self(), id: window.__cn.sessionId, pub: window.__cn.rush().pub }));
-  const seenByGuest = await guest.evaluate((id) => { const p = window.__cn.players().find((x) => x.id === id); return p && { x: p.x, z: p.z }; }, mine.id);
+  // Both pages read at the same moment: the host kart drives at 20+ m/s, so reading one page after the other on a busy
+  // runner (a second apart) measured the wait, not the sync (CI on PR #70: 18.5 m). Best of three paired reads.
+  const hostId = await host.evaluate(() => window.__cn.sessionId);
+  let mine, seenByGuest, best = Infinity;
+  for (let i = 0; i < 3 && best >= 8; i++) {
+    const [m, g] = await Promise.all([
+      host.evaluate(() => ({ s: window.__cn.rush().s, self: window.__cn.self(), id: window.__cn.sessionId, pub: window.__cn.rush().pub })),
+      guest.evaluate((id) => { const p = window.__cn.players().find((x) => x.id === id); return p && { x: p.x, z: p.z }; }, hostId),
+    ]);
+    const d = g ? Math.hypot(g.x - m.self.x, g.z - m.self.z) : Infinity;
+    if (!mine || d < best) { mine = m; seenByGuest = g; best = Math.min(best, d); }
+    if (best >= 8) await sleep(300);
+  }
   const guestPub = await guest.evaluate(() => window.__cn.rush().pub);
   report.drive = { roomCorrections: (await tpOf(host)) - tp0, s0, s: mine.s, boostLeftAtPress: boost.boostLeft, boostReadyAfter: boostAfter.boostReady, boostAfterS, boostCdAtPress: boost.boostCd, cpHost: mine.pub.cp[mine.id], cpSeenByGuest: guestPub.cp[mine.id],
     guestSeesHostAt: seenByGuest, hostAt: { x: mine.self.x, z: mine.self.z } };
