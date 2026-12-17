@@ -12,7 +12,7 @@ import { signalView } from '../game/roundClock.ts';
 import { freezeView } from '../game/freeze.ts';
 import { activeStage } from '../game/stage.ts';
 import { STAGE_SCENES } from '../stages/registry.ts';
-import { Brand, HowToPlay, SettingsPanel } from './Menu.tsx';
+import { Brand, SettingsPanel } from './Menu.tsx';
 import { useSettings } from './settings.ts';
 import { settings, updateSettings } from './settings.ts';
 import { IconBars, IconFlag, IconGear, IconHome, IconMouse, IconPause, IconPin, IconPlay, IconRestart, IconRestartCcw, IconVolume, IconVolumeOff } from './icons.tsx';
@@ -238,7 +238,7 @@ function firstFinisherId(room: TrialRoom): string | null {
 export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageError: string; onLeave: () => void }) {
   useTick(100);
   const s = useSettings();
-  const [overlay, setOverlay] = useState<'none' | 'settings' | 'howto'>('none');
+  const [overlay, setOverlay] = useState<'none' | 'settings'>('none');
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirm, setConfirm] = useState<'none' | 'restart' | 'leave'>('none');
   const stage = activeStage(room).def;
@@ -461,7 +461,6 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
           onNo={() => setConfirm('none')} onYes={() => { setConfirm('none'); resume(); onLeave(); }} />
       )}
       {overlay === 'settings' && <SettingsPanel onClose={() => setOverlay('none')} />}
-      {overlay === 'howto' && <HowToPlay onClose={() => setOverlay('none')} />}
     </div>
   );
 }
