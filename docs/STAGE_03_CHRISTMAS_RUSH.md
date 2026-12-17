@@ -460,3 +460,9 @@ gingerbread man, swinging sock, cookie wheel, falling cupcake. All in the one ca
 - **Background**: RS04 (striped woods) removed; RS01-RS03 take more fog.
 - **Pines**: every plain pine is a Stage 01 conifer cutout (`pineCutouts`); decorated Christmas trees stay painted sprites. Counts: midground Low 220 / Medium 420 / High 600, roadside about 60 % of the layout's tree props, roadside sprites about two thirds.
 - **Whiteout** (`RUSH_WHITEOUT` in `RushArt.tsx`): s 1065-1160, 35 m ramps; fog density x3.4 and lighter, sky and matte layers fade out, blizzard wind x5.5 with bigger flakes. Visual only. Review hook `window.__cnWhiteout = 0..1`.
+
+## Realism pass (decision 080)
+
+- **Suspension** (`stepSusp`, `KartFleet.tsx`): roll target = sideways acceleration x 0.0065 (max 0.11 rad), pitch target = -forward acceleration x 0.0045 (max 0.06 rad); springs k 110, damping 11; road chatter by section (`ROUGH`: plaza 0.25, market 1, bridge 0.8, coaster 0.35, lake 0.15, pursuit 0.55, factory 0.25). Visual only.
+- **Contact shadows**: `RUSH_KART_SHADOWS`, 2.9 x 3.8 m soft oval at the road height under each kart (`KartPose.gy`), smaller when the kart is in the air, hidden while falling or sunk. Fleet = 6 draw calls.
+- **Snow glitter**: `snowGlitter()` in `RushScene.tsx` on the snow ground material.
