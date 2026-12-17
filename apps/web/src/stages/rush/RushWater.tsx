@@ -20,8 +20,8 @@ export const rushWaterStatus = { zones: 0, verts: 0 };
 /** Extra margin (m) round each zone for the soft shore (the physics zone is the inner part). */
 const MARGIN = 1.6;
 
-function zoneGeometry(z: (typeof track.water)[number], step: number, seed: number): THREE.BufferGeometry {
-  const s0 = z.s0 - MARGIN, s1 = z.s1 + MARGIN, l0 = z.lat0 - MARGIN, l1 = z.lat1 + MARGIN;
+function zoneGeometry(z: (typeof track.water)[number], step: number): THREE.BufferGeometry {
+  const s0 = z.s0 - MARGIN, s1 = z.s1 + MARGIN, l0 = z.lat0 - MARGIN, l1 = z.lat1 + MARGIN; // the box round the blob
   const ns = Math.max(2, Math.ceil((s1 - s0) / step)), nl = Math.max(2, Math.ceil((l1 - l0) / step));
   const pos: number[] = [], uv: number[] = [], idx: number[] = [];
   for (let i = 0; i <= ns; i++) {
@@ -41,10 +41,9 @@ function zoneGeometry(z: (typeof track.water)[number], step: number, seed: numbe
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  // per-zone: padded size in metres (for a round shore) and a seed for its shape
-  const size = [s1 - s0, l1 - l0];
+  // per-blob (decision 089): its radii across and along (m) and the seed of its shape (the same as the physics)
   const n = pos.length / 3;
-  g.setAttribute('aZone', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [size[1], size[0], seed]).flat(), 3));
+  g.setAttribute('aZone', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [z.rl, z.ra, z.seed]).flat(), 3));
   g.setIndex(idx);
   g.computeBoundingSphere();
   return g;
@@ -73,15 +72,18 @@ const COMMON = /* glsl */ `
     return mix(mix(h21(i), h21(i + vec2(1, 0)), u.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), u.x), u.y);
   }
   float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = p * 2.03 + 7.1; a *= 0.5; } return s; }
-  // the shore: a rounded rectangle in metres, wobbled by noise, faded softly (never a hard polygon edge)
+  // the shore (decision 089): the same wobbly round blob as the physics (blobEdge in track.ts), a little noise on
+  // the edge, faded softly (never a square, never a hard polygon edge)
   float shore(out float rim) {
-    vec2 m = (vUv - 0.5) * vZone.xy;                       // metres from the middle
-    vec2 hs = vZone.xy * 0.5 - ${MARGIN.toFixed(1)};      // the physics zone's half size
-    vec2 q = abs(m) - (hs - 1.2);
-    float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 1.2; // signed distance (m), < 0 inside
-    d += (fbm(vW.xz * 0.35 + vZone.z) - 0.5) * 2.2 + (vnoise(vW.xz * 1.7 + vZone.z) - 0.5) * 0.5;
-    rim = 1.0 - smoothstep(-0.2, 1.4, d);                   // the wet, darker ground round the water
-    return 1.0 - smoothstep(-0.9, 0.25, d);
+    vec2 r = vZone.xy;                                      // radii across, along (m)
+    vec2 m = (vUv - 0.5) * 2.0 * (r * 1.25 + ${MARGIN.toFixed(1)}); // metres from the middle
+    vec2 q = m / r;
+    float a = atan(q.y, q.x), sd = vZone.z;
+    float edge = 1.0 + 0.13 * sin(3.0 * a + sd) + 0.07 * sin(5.0 * a + 1.7 * sd) + 0.05 * sin(2.0 * a + 0.6 * sd);
+    float d = (length(q) - edge) * min(r.x, r.y);           // signed distance (m), < 0 inside
+    d += (fbm(vW.xz * 0.9 + sd) - 0.5) * 0.6 + (vnoise(vW.xz * 2.6 + sd) - 0.5) * 0.25;
+    rim = 1.0 - smoothstep(-0.1, 0.9, d);                   // the wet, darker ground round the water
+    return 1.0 - smoothstep(-0.5, 0.15, d);
   }
   vec3 sky(vec3 r) { return mix(uSkyLow, uSkyTop, smoothstep(0.0, 0.6, r.y)); }
 `;
@@ -154,7 +156,7 @@ const SKY = { dTop: new THREE.Color('#5d7fb0'), dLow: new THREE.Color('#c9d8e8')
 export function RushWater() {
   const tier = useQuality();
   const o = useMemo(() => {
-    const step = tier === 'low' ? 1.4 : 0.9;
+    const step = tier === 'low' ? 1.0 : 0.6;
     const uniforms = () => ({
       ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
       uTime: { value: 0 }, uNight: { value: 0 }, uSlush: { value: 0 },
@@ -166,7 +168,7 @@ export function RushWater() {
     group.name = 'RUSH_WATER';
     let verts = 0;
     for (const isDeep of [true, false]) {
-      const parts = track.water.map((z, i) => (z.deep === isDeep ? zoneGeometry(z, step, i * 3.7 + 1.3) : null)).filter((g): g is THREE.BufferGeometry => !!g);
+      const parts = track.water.map((z) => (z.deep === isDeep ? zoneGeometry(z, step) : null)).filter((g): g is THREE.BufferGeometry => !!g);
       if (!parts.length) continue;
       const g = mergeGeometries(parts)!; // one draw call per kind
       for (const p of parts) p.dispose();

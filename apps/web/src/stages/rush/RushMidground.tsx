@@ -116,12 +116,14 @@ export function RushMidground() {
     // actual pine tree, the ones at the back ... as it looks too fake. maybe lessen it": the layered cone pines are gone)
     const place: PinePlacement[] = [];
     for (let tries = 0; place.length < cfg.cutouts && tries < cfg.cutouts * 4; tries++) {
-      const c = spot(22, 200);
+      // decision 089 (owner, 18 Dec 2026: "remove the tree in the middle. There should not be any normal tree in the
+      // field"): no plain pines in the field between the roads; they stand back in the woods, 45 m or more from any road
+      const c = spot(50, 200);
       if (!c) break;
       const k = 2 + Math.floor(r() * 5);
       for (let i = 0; i < k && place.length < cfg.cutouts; i++) {
         const x = c[0] + (r() - 0.5) * 26, z = c[1] + (r() - 0.5) * 26;
-        if (clear(x, z) < 18) continue;
+        if (clear(x, z) < 45) continue;
         place.push({ x, y: -0.3, z, h: 9 + r() * 14, yaw: r() * 6.28, cell: Math.floor(r() * 4) });
       }
     }
