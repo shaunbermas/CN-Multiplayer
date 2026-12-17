@@ -151,8 +151,6 @@ label.check { display: flex !important; align-items: center; gap: 8px; font: 500
 .menu .brand-word { transform: skewX(-12deg); letter-spacing: 0.005em; filter: drop-shadow(0 4px 0 rgba(0, 0, 0, 0.6));
   background: linear-gradient(180deg, #f3eee6 0%, #d9d3c8 55%, #a9a39a 100%); -webkit-background-clip: text; background-clip: text; }
 .menu .brand-slash { color: #d8231a; transform: skewX(-12deg); letter-spacing: -0.2em; text-shadow: none; }
-.menu-tagline { margin: 0; font: 700 clamp(15px, 1.25vw, 21px)/1 var(--display); letter-spacing: 0.36em; text-transform: uppercase; color: #ece7df; }
-.menu-rule { display: block; height: 3px; width: 100%; margin-top: 4px; background: linear-gradient(90deg, #d8231a 0%, #a51a14 22%, rgba(80, 80, 84, 0.6) 40%, rgba(60, 60, 64, 0.35) 100%); }
 .menu-label { display: block; margin-bottom: 14px; padding: 0; font: 700 clamp(14px, 1.1vw, 18px)/1 var(--display); letter-spacing: 0.34em; text-transform: uppercase; color: #ece7df; }
 .name-field { display: grid; width: 100%; margin-top: 14px; }
 .field-box { display: flex; align-items: center; gap: 22px; height: 58px; padding: 0 22px 0 30px; background: #0c0d0f; border: 1.5px solid #46474c; color: #9c9da3; }
@@ -164,7 +162,8 @@ label.check { display: flex !important; align-items: center; gap: 8px; font: 500
 .notice.invite .ico { color: #d9a75e; flex: none; }
 .notice.invite b { font-weight: 700; }
 .menu-actions { display: grid; gap: 18px; width: 100%; }
-.menu-row { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; }
+/* Join with a code: full width (owner, 17 Dec 2026), the same length as the red button above it */
+.btn.outline.wide { width: 100%; justify-content: center; }
 .btn.red { position: relative; background: linear-gradient(180deg, #a91f18 0%, #8c1812 55%, #74130e 100%); border: 1.5px solid #cf2b21; color: #f3eee6;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 22px rgba(216, 35, 26, 0.18); }
 .btn.red:hover:not(:disabled) { background: linear-gradient(180deg, #bd241c 0%, #9c1b14 55%, #82160f 100%); border-color: #e53a2f; }
@@ -177,9 +176,12 @@ label.check { display: flex !important; align-items: center; gap: 8px; font: 500
 .btn.settings-link { justify-self: start; gap: 22px; min-height: 0; padding: 4px 16px; border: 0; background: none; font: 600 clamp(15px, 1.15vw, 19px)/1 var(--display); letter-spacing: 0.26em; color: #ece7df; }
 .btn.settings-link .ico { color: #9c9da3; }
 .btn.settings-link:hover { background: none; color: #fff; }
-.join-row { display: flex; gap: 12px; }
-.join-row input { flex: 1; height: 52px; text-transform: uppercase; letter-spacing: 0.24em; background: #0c0d0f; border: 1.5px solid #46474c; }
-.join-row .btn { height: 52px; padding: 0 28px; }
+.join-row { display: flex; gap: 14px; width: 100%; }
+.join-row .field-box { flex: 1; min-width: 0; padding-left: 24px; gap: 18px; }
+.join-row .field-box input { text-transform: uppercase; letter-spacing: 0.24em; }
+.join-row .field-box input::placeholder { text-transform: none; letter-spacing: 0.02em; }
+.join-row .btn.red { height: 58px; gap: 18px; padding: 0 34px; font: 700 clamp(18px, 1.5vw, 24px)/1 var(--display); letter-spacing: 0.14em; text-transform: uppercase; }
+.join-row .btn.red:disabled { filter: saturate(0.55) brightness(0.8); cursor: not-allowed; }
 .state-card { width: 100%; }
 .state-card h2 { margin: 0 0 6px; font: 800 24px/1.1 var(--display); letter-spacing: 0.06em; text-transform: uppercase; color: #ffb0a6; }
 /* stage cards */
@@ -195,7 +197,26 @@ label.check { display: flex !important; align-items: center; gap: 8px; font: 500
 .stage-opt[aria-checked="true"] { border: 2px solid #e1291f; background: rgba(28, 12, 12, 0.85); box-shadow: 0 0 18px rgba(225, 41, 31, 0.35), inset 0 0 22px rgba(225, 41, 31, 0.12); }
 .stage-opt[aria-checked="true"] b { color: #ec3a2e; }
 .stage-opt.soon { cursor: not-allowed; }
-@media (max-width: 720px) { .stage-picker, .menu-row { grid-template-columns: 1fr; gap: 10px; } .stage-opt { min-height: 84px; } }
+.stage-card { position: relative; display: grid; }
+.stage-card .stage-opt { width: 100%; }
+/* How-to-play tooltip (owner, 17 Dec 2026): an (i) in each card's top-right corner; frosted panel on hover or focus */
+.stage-tip { position: absolute; top: 10px; right: 10px; z-index: 5; }
+.stage-tip-btn { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 1.5px solid #4a4b50; border-radius: 50%; background: rgba(12, 12, 13, 0.7); color: #b9babf; cursor: help; }
+.stage-tip-btn:hover, .stage-tip:focus-within .stage-tip-btn { border-color: #e1291f; color: #fff; background: rgba(120, 22, 16, 0.75); }
+.stage-tip-pop { position: absolute; top: calc(100% + 10px); left: -16px; width: min(480px, 86vw); max-height: calc(100vh - 24px); overflow-y: auto; display: grid; gap: 8px; padding: 18px 22px 16px; text-align: left;
+  background: linear-gradient(180deg, rgba(46, 49, 53, 0.82), rgba(24, 26, 29, 0.86)); border: 1px solid rgba(255, 255, 255, 0.12); border-top: 2px solid #d8231a; border-radius: 6px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 14px 36px rgba(0, 0, 0, 0.55); backdrop-filter: blur(14px) saturate(1.1); -webkit-backdrop-filter: blur(14px) saturate(1.1);
+  font: 400 15px/1.38 var(--body); color: #ece7df; opacity: 0; visibility: hidden; transform: translateY(-4px); transition: opacity 0.15s, transform 0.15s, visibility 0s 0.15s; pointer-events: none; }
+.stage-tip:hover .stage-tip-pop, .stage-tip:focus-within .stage-tip-pop { opacity: 1; visibility: visible; transform: none; transition: opacity 0.15s, transform 0.15s; pointer-events: auto; }
+.stage-card:last-child .stage-tip-pop { left: auto; right: -10px; }
+.stage-card:nth-child(2) .stage-tip-pop { left: auto; right: -10px; }
+.stage-tip-title { margin-bottom: 2px; font: 700 17px/1.1 var(--display); letter-spacing: 0.14em; text-transform: uppercase; color: #ec3a2e; }
+.stage-tip-line { display: block; }
+.stage-tip-keys { display: grid; gap: 4px; margin-top: 4px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.14); }
+.stage-tip-row { display: grid; grid-template-columns: 172px 1fr; gap: 12px; align-items: center; font-size: 15px; }
+.stage-tip-row .k { color: #c9cace; font-size: 14px; }
+.stage-tip-row kbd { font-size: 12px; color: #f3eee6; }
+@media (max-width: 720px) { .stage-picker { grid-template-columns: 1fr; gap: 10px; } .stage-opt { min-height: 84px; } .stage-tip-pop { left: auto; right: -10px; } }
 
 /* ---------- HUD: owner's "Minimalist Frosted Glass" design (25 Nov 2026) ----------
    Frosted dark glass panels with slanted ends; the panel shape is drawn by ::before (skewed), so text stays upright. */
