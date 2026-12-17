@@ -17,6 +17,7 @@ import { pineCutouts } from './RushMidground.tsx';
 import { RushLive } from './RushLive.tsx';
 import { RushAtmosphere, rushAtmosphereStatus } from './RushAtmosphere.tsx';
 import { RushMidground, rushMidground } from './RushMidground.tsx';
+import { RushWater } from './RushWater.tsx';
 import { RushArt, RushMatte, RushSky, rushArtStatus, rushNormal, rushTexture } from './RushArt.tsx';
 import asphaltUrl from '../../../../../blender/exports/stage03/T03_Asphalt.webp?url';
 import cobbleUrl from '../../../../../blender/exports/stage03/T03_Cobble.webp?url';
@@ -409,6 +410,7 @@ export function RushScene({ room }: { room: TrialRoom }) {
       <DrawCount />
       <Ground />
       <Road />
+      <RushWater />
       <Barriers />
       <Pillars />
       <Props />

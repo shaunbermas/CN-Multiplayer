@@ -5,7 +5,6 @@
 //   energyShell  a soap-bubble / snow-globe shell: bright fresnel rim, a thin-film rainbow sheen that drifts, faint
 //                hexagon cells (shield) or drifting snow specks (globe) inside, nearly clear in the middle
 //   flameCone    a boost flame: white-hot at the nozzle, gold to peppermint pink at the tip, flickering per instance
-//   shockwave    the Jingle Bell Pulse: a ring of air that grows and fades, brightest at its leading edge
 import * as THREE from 'three';
 
 const INST = /* glsl */ `
@@ -107,44 +106,6 @@ export function flameCone(): THREE.ShaderMaterial {
   });
 }
 
-/** An open cylinder from y = 0 to y = 1, radius 1: scaled per instance into the Pulse shockwave. */
-export function shockGeometry(): THREE.BufferGeometry {
-  const g = new THREE.CylinderGeometry(1, 1, 1, 48, 1, true);
-  g.translate(0, 0.5, 0);
-  return g;
-}
-
-export function shockwave(color: string): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    name: 'RUSH_FX_PULSE',
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false,
-    uniforms: { uColor: { value: new THREE.Color(color) } },
-    vertexShader: /* glsl */ `
-      varying float vH; varying float vLife; varying vec3 vN; varying vec3 vV;
-      void main() {
-        ${INST}
-        vH = position.y; vLife = 0.0;
-        #ifdef USE_INSTANCING
-          vLife = clamp(instanceMatrix[1][1] / 2.6, 0.0, 1.0); // the ring is tall when young (height 2.6 at birth)
-        #endif
-        vec4 wp = im * vec4(position, 1.0);
-        vN = normalize(mat3(im) * normal);
-        vV = cameraPosition - wp.xyz;
-        gl_Position = projectionMatrix * viewMatrix * wp;
-      }`,
-    fragmentShader: /* glsl */ `
-      uniform vec3 uColor; varying float vH; varying float vLife; varying vec3 vN; varying vec3 vV;
-      void main() {
-        float ndv = abs(dot(normalize(vN), normalize(vV)));
-        float rim = pow(1.0 - ndv, 1.5);
-        float up = (1.0 - vH) * (1.0 - vH);
-        vec3 col = mix(uColor, vec3(1.0), up * 0.25) * (0.2 + rim) * up * (0.3 + vLife);
-        gl_FragColor = vec4(col * 0.8, 1.0);
-        #include <colorspace_fragment>
-      }`,
-  });
-}
-
 /** Full-screen speed lines (clip-space quad, no camera parenting): streaks rushing out from the centre while you boost. */
 export function speedLines(): THREE.Mesh {
   const g = new THREE.PlaneGeometry(2, 2);
@@ -166,11 +127,13 @@ export function speedLines(): THREE.Mesh {
         float head = fract(uTime * (1.4 + rnd * 1.8) + rnd2);
         float rr = 0.25 + head * 1.1;
         float streak = smoothstep(0.0, 0.03, r - (rr - 0.28 - rnd * 0.2)) * smoothstep(0.02, 0.0, r - rr);
-        float thin = 1.0 - smoothstep(0.08, 0.5, abs(fract((a / 6.2832 + 0.5) * lanes) - 0.5) * 2.0);
-        float show = step(0.45, rnd) * smoothstep(0.3, 0.75, r);
+        float thin = 1.0 - smoothstep(0.0, 0.3, abs(fract((a / 6.2832 + 0.5) * lanes) - 0.5) * 2.0);
+        // decision 086 (owner: "avoid having lines ... that can be seen on effects"): only a few faint streaks, at
+        // the edges of the screen, like air rushing past, not a comic-book burst over the road
+        float show = step(0.72, rnd) * smoothstep(0.5, 0.95, r);
         // a soft cold rush of air round the edges of the screen
         float edge = smoothstep(0.55, 1.05, r) * 0.18;
-        vec3 col = vec3(0.92, 0.97, 1.0) * (streak * thin * show * 0.55 + edge);
+        vec3 col = vec3(0.92, 0.97, 1.0) * (streak * thin * show * 0.22 + edge);
         gl_FragColor = vec4(col * uAmount, 1.0);
       }`,
   });
