@@ -154,8 +154,15 @@ try {
   const boostAfterS = (Date.now() - boostAt) / 1000;
   // Every kart is drawn, except protected or ghosted karts, which blink (half their frames hidden).
   // Sampled over about 1.5 s: the most karts drawn in one frame is the whole field (blinks all show at once).
+  // One sample per drawn frame (a slow runner can draw fewer frames than the samples taken, and a blinking kart
+  // hidden in the one frame read 15 times looked like a missing kart): up to 15 distinct frames within 20 s.
   const samples = [];
-  for (let i = 0; i < 15; i++) { samples.push(await host.evaluate(() => window.__cn.rush().fleet.karts)); await sleep(100); }
+  const seenFrames = new Set();
+  for (const t0 = Date.now(); samples.length < 15 && Date.now() - t0 < 20_000;) {
+    const f = await host.evaluate(() => ({ frame: window.__cn.rush().fleet.frame, karts: window.__cn.rush().fleet.karts }));
+    if (!seenFrames.has(f.frame)) { seenFrames.add(f.frame); samples.push(f.karts); }
+    await sleep(100);
+  }
   const racing = { maxKarts: Math.max(...samples), minKarts: Math.min(...samples), players: await host.evaluate(() => window.__cn.players().length) };
   report.fleetRacing = racing;
   check(racing.maxKarts === racing.players, `in the race the fleet draws at most ${racing.maxKarts} karts for ${racing.players} players`);
