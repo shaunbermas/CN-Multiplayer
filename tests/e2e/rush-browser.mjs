@@ -69,11 +69,11 @@ try {
   const q = `autojoin=1&quality=medium&room=${room}&startStage=STAGE_03_CHRISTMAS_RUSH&testSeed=11&testRound=180&testBriefing=1`;
   const host = await open('host');
   await host.goto(`http://127.0.0.1:${PORT}/?name=Host&${q}`);
-  await until(host, () => window.__cn?.round().stage === 'STAGE_03_CHRISTMAS_RUSH' && window.__cn.assets().environment === 'ready' && window.__cn.contestants()?.ready, 90_000, 'host ready');
+  await until(host, () => window.__cn?.round().stage === 'STAGE_03_CHRISTMAS_RUSH' && window.__cn.assets().environment === 'ready' && window.__cn.contestants()?.ready && !document.querySelector('[data-testid=loading]'), 180_000, 'host ready (stage shown, decision 088)');
   const guest = await open('guest');
   await guest.goto(`http://127.0.0.1:${PORT}/?name=Guest&${q}`);
   await until(guest, () => window.__cn?.round().stage === 'STAGE_03_CHRISTMAS_RUSH' && window.__cn.assets().environment === 'ready', 90_000, 'guest ready');
-  await host.click('[data-testid=fill-bots]');
+  await host.click('[data-testid=fill-bots]', { timeout: 90_000 });
   await until(host, () => window.__cn.players().length === 30, 15_000, '30 players');
   // every driver's contestant and kart drawn (a slow software-rendered runner takes a while to mount 28 more)
   await until(host, () => window.__cn.rush()?.fleet.karts === 30, 90_000, '30 karts drawn');
@@ -155,7 +155,9 @@ try {
   // Every kart is drawn, except protected or ghosted karts, which blink (half their frames hidden).
   // Sampled over about 1.5 s: the most karts drawn in one frame is the whole field (blinks all show at once).
   const samples = [];
-  for (let i = 0; i < 15; i++) { samples.push(await host.evaluate(() => window.__cn.rush().fleet.karts)); await sleep(100); }
+  // A slow runner draws a frame every few hundred ms, so a sample can catch several blinking karts in their off half at
+  // once (CI on PR #72: 22 of 30): count those as accounted for; any other missing kart is a real drop.
+  for (let i = 0; i < 15; i++) { samples.push(await host.evaluate(() => { const f = window.__cn.rush().fleet; return f.karts + f.blinkedOff; })); await sleep(100); }
   const racing = { maxKarts: Math.max(...samples), minKarts: Math.min(...samples), players: await host.evaluate(() => window.__cn.players().length) };
   report.fleetRacing = racing;
   check(racing.maxKarts === racing.players, `in the race the fleet draws at most ${racing.maxKarts} karts for ${racing.players} players`);

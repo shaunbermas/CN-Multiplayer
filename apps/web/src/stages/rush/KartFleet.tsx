@@ -181,7 +181,7 @@ export function kartColours(colorway: string): { body: string; accent: string; d
 }
 
 /** Test hook data: what the fleet drew last frame. */
-export const fleetStatus = { karts: 0, shadows: 0, drawCalls: 6, colours: {} as Record<string, string> };
+export const fleetStatus = { karts: 0, blinkedOff: 0, shadows: 0, drawCalls: 6, colours: {} as Record<string, string> };
 
 let frameNo = 0;
 /** The pose counter the contestants stamp their pose with this frame. */
@@ -224,8 +224,9 @@ export function KartFleet({ room }: { room: TrialRoom }) {
   const colours = useRef(new Map<string, ReturnType<typeof kartColours>>());
   useFrame(() => {
     const { body, accent, detail, neutral, wheels, shadows } = meshes;
-    let i = 0, w = 0, sh = 0;
+    let i = 0, w = 0, sh = 0, off = 0;
     for (const [id, pose] of kartPoses) {
+      if (pose.frame === frameNo && !pose.visible && pose.blinks && room.players.has(id)) off++;
       if (pose.frame !== frameNo || !pose.visible || i >= MAX) continue;
       if (!room.players.has(id)) continue;
       tmp.q.setFromEuler(tmp.e.set(pose.pitch, pose.yaw, pose.roll, 'YXZ'));
@@ -262,7 +263,7 @@ export function KartFleet({ room }: { room: TrialRoom }) {
     wheels.instanceMatrix.needsUpdate = true;
     shadows.count = sh;
     shadows.instanceMatrix.needsUpdate = true;
-    fleetStatus.karts = i;
+    fleetStatus.karts = i; fleetStatus.blinkedOff = off;
     fleetStatus.shadows = sh;
     frameNo++;
   });
@@ -401,7 +402,7 @@ export function driveKartContestant(args: {
   g.rotation.set(pitch, yaw, roll, 'YXZ');
   g.visible = !blink && p.status !== 'waiting' && !(window as unknown as { __cnHidePlayers?: boolean }).__cnHidePlayers;
   const pose: KartPose = kartPoses.get(id) ?? { x, y: 0, z, yaw, pitch: 0, roll: 0, speed: 0, steer: 0, spin: 0, visible: true, colorway: args.colorway, ghost, frame: 0 };
-  Object.assign(pose, { x, y: ground.y - drop + hop + flipY + sinkY + (knocked ? 0.4 : 0), z, gy: falling || sunk ? -1e9 : ground.y, yaw, pitch, roll, speed, steer, spin: st.spin, visible: g.visible, colorway: args.colorway, ghost, frame: fleetFrame() });
+  Object.assign(pose, { x, y: ground.y - drop + hop + flipY + sinkY + (knocked ? 0.4 : 0), z, gy: falling || sunk ? -1e9 : ground.y, yaw, pitch, roll, speed, steer, spin: st.spin, visible: g.visible, blinks: ghost || respawning, colorway: args.colorway, ghost, frame: fleetFrame() });
   kartPoses.set(id, pose);
   if (inst) {
     inst.root.position.set(0, SEAT.y, SEAT.z);

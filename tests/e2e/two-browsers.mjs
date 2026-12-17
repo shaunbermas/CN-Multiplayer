@@ -73,6 +73,9 @@ try {
   const roomA = await pageA.evaluate(() => window.__cn.roomId);
   const roomB = await pageB.evaluate(() => window.__cn.roomId);
   if (roomA !== roomB) errors.push(`Different rooms: ${roomA} vs ${roomB}`);
+  // Decision 088: the stage shows once its shaders are compiled behind the loading screen (a 6x-throttled software
+  // page on the CI runner takes a while); the first screenshot waits for that, as a player does.
+  await waitFor(async () => !(await pageA.evaluate(() => !!document.querySelector('[data-testid=loading]'))), 'Stage 01 shown on Alpha', 180_000);
   await sleep(1500); // let the stage render and the camera settle
   await pageA.screenshot({ path: `${shots}/s1-3_start_view.png`, timeout: 120_000 });
 
@@ -151,6 +154,16 @@ try {
     .catch(() => errors.push('Frozen player does not see the Frozen banner'));
   const iceShown = await pageB.evaluate((id) => !!window.__cnThree?.scene.getObjectByName(`PLAYER_${id}`)?.getObjectByName('ICE_SHELL')?.visible, idB);
   if (!iceShown) errors.push('The ice effect is not shown on the frozen contestant');
+  // Held where caught (owner, 17 Dec 2026: "When I froze in stage 1 it lags or delay"): Beta's own contestant must
+  // not slide back to the room's older copy of Beta's position while in the ice.
+  const heldAt = async () => pageB.evaluate((id) => { const g = window.__cnThree?.scene.getObjectByName(`PLAYER_${id}`); const s = window.__cn.self(); const me = window.__cn.players().find((p) => p.id === id); const held = !!document.querySelector('[data-testid=frozen]') && !(me?.frozen > 0 && document.querySelector('[data-testid=frozen]')?.dataset.thawing === '1'); return g && s ? { gx: g.position.x, gz: g.position.z, sx: s.x, sz: s.z, held } : null; }, idB);
+  const h1 = await heldAt(); await sleep(400); const h2 = await heldAt();
+  globalThis.__heldCheck = { h1, h2 };
+  // Judged only while still held in the ice at both reads (the thaw can start in between on a slow runner, and W is held).
+  if (h1?.held && h2?.held) {
+    const drift = Math.hypot(h2.gx - h1.gx, h2.gz - h1.gz), off = Math.hypot(h2.gx - h2.sx, h2.gz - h2.sz);
+    if (drift > 0.05 || off > 0.05) errors.push(`A frozen contestant should hold still where caught (moved ${drift.toFixed(3)} m, ${off.toFixed(3)} m from the caught spot)`);
+  }
   step('frozen checked');
   await pageB.screenshot({ path: `${shots}/s1-4_frozen_view.png`, timeout: 120_000 });
   // The server stamps each spotting with its round time; the seeded schedule says which signal that was.
@@ -216,6 +229,7 @@ try {
     same_room: roomA === roomB,
     both_see_players: 2,
     walk_4s: { moved_m_seen_by_other_browser: +moved.toFixed(2), held_w_s: +heldS.toFixed(1), seen_gap_m: +seenGap.toFixed(3), prediction_error_m: +predictionError.toFixed(3) },
+    frozen_hold: globalThis.__heldCheck ?? null,
     round: { results: 'Beta walked into red: frozen, thawed, still in the race', watcher_clips: { green: greenClip, red: redClip }, beta_spotted_during: sigAtSpot },
     assets: { watcher_height_m: assetA.watcherHeight, clips: assetA.watcherClips.length, quality: assetA.quality, problems: assetA.problems },
     screenshots: ['s1-3_start_view.png', 's1-3_after_walk.png', 's1-3_other_player_view.png', 's1-4_green_view.png', 's1-4_red_view.png', 's1-4_frozen_view.png', 's1-4_results_view.png'].map((f) => `tests/reports/screenshots/${f}`),
