@@ -491,11 +491,10 @@ describe('Phase 01.5: reference alignment', () => {
     expect(slide(onIce)).toBeGreaterThan(slide(offIce) * 3);
   });
 
-  it('a bridge gap is a fall; a Snowglobe Float crosses it; the ramp gap is cleared only at speed', () => {
-    const drive = (s0: number, lat: number, speed: number, float = false) => {
+  it('a bridge gap is a fall; the ramp gap is cleared only at speed', () => {
+    const drive = (s0: number, lat: number, speed: number) => {
       const k = kartAt(s0, lat);
       k.vx = -Math.sin(k.h) * speed; k.vz = -Math.cos(k.h) * speed;
-      if (float) k.floatLeft = RUSH.items.floatS;
       for (let i = 0; i < 45; i++) {
         const p = track.samples[Math.max(0, k.hint)];
         k.h = p.yaw;
@@ -506,7 +505,6 @@ describe('Phase 01.5: reference alignment', () => {
     const [g1, , ramp] = track.gaps;
     expect(drive(g1.s0 - 6, (g1.lat0 + Math.min(g1.lat1, 3.5)) / 2, 12)).toBe(true);
     expect(drive(g1.s0 - 6, -2, 12)).toBe(false); // the solid half beside it
-    expect(drive(g1.s0 - 6, (g1.lat0 + Math.min(g1.lat1, 3.5)) / 2, 12, true)).toBe(false);
     expect(ramp.ramp).toBe(true);
     expect(drive(ramp.s0 - 8, 0, 17)).toBe(false);
     expect(drive(ramp.s0 - 3, 0, 6)).toBe(true);
@@ -652,26 +650,11 @@ describe('Phase 02: Santa', () => {
     expect(santa).toBe(0); // the shield never ran out, so Santa never got through
     expect(ev.some((x) => x.kind === 'rewind')).toBe(false);
   });
-
-  it('a Gingerbread Decoy draws the charge to its lane', () => {
-    const { ps, r } = setup(1);
-    const st = r.e.state.get('k0')!;
-    st.item = 'decoy';
-    const s0 = zone.s0 - 10;
-    // decoy dropped just behind a kart in the right lane, then the kart drives on
-    const lane = track.santaLanes[2];
-    park(r.e, ps[0], s0, lane);
-    r.e.useItem(ps[0], st);
-    const d = r.e.decoys[0];
-    expect(d).toBeTruthy();
-    hold(r, ps, () => [zone.s0 - 30, -lane], (e) => e.santa.st === 'warn');
-    expect(r.e.santa.lane).toBe(lane);
-  });
 });
 
 describe('Phase 02: power-ups', () => {
-  it('six power-ups; at most 8 gift boxes out; one item held; no pickup while holding; F with nothing held does nothing', () => {
-    expect(RUSH_ITEMS).toEqual(['turbo', 'float', 'shield', 'decoy', 'frost', 'pulse']);
+  it('three power-ups (decision 086); at most 8 gift boxes out; one item held; no pickup while holding; F with nothing held does nothing', () => {
+    expect(RUSH_ITEMS).toEqual(['turbo', 'shield', 'frost']);
     expect(RUSH_BOX_ITEMS).toEqual(['turbo', 'shield', 'frost']); // decision 086
     const p = body('a', 0, true), q = body('b', 1, true);
     const r = race([p, q]);
@@ -699,10 +682,10 @@ describe('Phase 02: power-ups', () => {
     expect(r.e.boxes.size).toBe(RUSH.items.maxBoxes);
   });
 
-  it('Turbo: about +30 % for 3 s, within the speed cap; Frost Trail slows rivals, never its owner; Pulse stuns within 5 m, no rewind', () => {
+  it('Turbo: about +30 % for 3 s, within the speed cap; the Icicle Path slows and spins rivals, never its owner', () => {
     const a = body('a', 0, true), b = body('b', 1, true), c = body('c', 2, true);
     const r = race([a, b, c]);
-    const sa = r.e.state.get('a')!, sb = r.e.state.get('b')!, sc = r.e.state.get('c')!;
+    const sa = r.e.state.get('a')!;
     const s0 = track.sections[5].from + 5;
     park(r.e, a, s0, 0); park(r.e, b, s0 + 3, 3); park(r.e, c, s0 + 30, 0);
     sa.item = 'turbo'; r.e.useItem(a, sa);
@@ -730,15 +713,6 @@ describe('Phase 02: power-ups', () => {
     shielded.hint = own.hint;
     stepKart(shielded, { throttle: 0, steer: 0, boost: false }, DT, track, { self: 'c', shield: true, frost: r.e.frost });
     expect(shielded.spinLeft).toBe(0);
-    // Pulse from b: a is within 5 m, c is not
-    park(r.e, a, s0, 0); park(r.e, b, s0 + 3, 1); park(r.e, c, s0 + 30, 0);
-    r.e.drainEvents();
-    sb.item = 'pulse'; r.e.useItem(b, sb);
-    const ev = r.e.drainEvents();
-    const stunned = ev.filter((x) => x.kind === 'hit' && x.fx === 'stun').map((x) => (x as { id: string }).id);
-    expect(stunned).toEqual(['a']);
-    expect(sa.fallEndsAt).toBe(0);
-    expect(sc.stunUntil).toBe(0);
   });
 
   it('a single incident never triggers overlapping rewinds (a Santa hit while falling changes nothing)', () => {

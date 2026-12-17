@@ -50,7 +50,7 @@ export const rushSound = {
     noise(0, 0.12, { type: 'bandpass', freq: 900, q: 1.5, gain: 0.14 * g });
     tone(392, 0.01, 0.12, { type: 'square', gain: 0.03 * g, filter: 1500 });
   },
-  /** A pop-up snowman or a Pulse: a soft wobble boing. */
+  /** A pop-up snowman: a soft wobble boing. */
   wobble(): void { if (gate('wob', 200)) tone(300, 0, 0.45, { type: 'sine', gain: 0.09, vibrato: 40, vibratoHz: 11, to: 180 }); },
   /** A flip: a crunch, then the kart tumbling (quieter for someone else's). */
   flip(mine: boolean): void {
@@ -94,11 +94,8 @@ export const rushSound = {
     const g = mine ? 1 : 0.35;
     switch (item) {
       case 'turbo': noise(0, 0.8, { type: 'bandpass', freq: 400, to: 4200, q: 1, gain: 0.18 * g, attack: 0.03 }); tone(330, 0, 0.6, { type: 'sawtooth', to: 880, gain: 0.05 * g, filter: 1800 }); break;
-      case 'float': [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, i * 0.07, 0.8, { type: 'sine', gain: 0.05 * g, vibrato: 6, vibratoHz: 5 })); break;
       case 'shield': tone(240, 0, 0.35, { type: 'sine', to: 720, gain: 0.12 * g }); tone(480, 0.05, 0.4, { type: 'sine', to: 960, gain: 0.05 * g }); break;
-      case 'decoy': tone(660, 0, 0.12, { type: 'square', gain: 0.05 * g, filter: 2200 }); tone(880, 0.1, 0.14, { type: 'square', gain: 0.05 * g, filter: 2200 }); noise(0, 0.08, { type: 'bandpass', freq: 1800, q: 3, gain: 0.08 * g }); break;
       case 'frost': for (let i = 0; i < 6; i++) noise(i * 0.05, 0.08, { type: 'highpass', freq: 5000 + i * 400, gain: 0.05 * g, q: 3 }); tone(1568, 0, 0.6, { type: 'sine', gain: 0.04 * g, to: 2093 }); break;
-      case 'pulse': bell(523.25, 0, 0.12 * g); bell(659.25, 0.02, 0.08 * g); tone(110, 0, 0.5, { type: 'sine', gain: 0.18 * g, to: 55 }); break;
     }
   },
   /** A Bubble Shield took a hit and popped. */

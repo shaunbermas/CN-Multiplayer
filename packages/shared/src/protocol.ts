@@ -31,8 +31,8 @@ export interface TeamBoard { standings: TeamStanding[]; stage: TeamStageResult |
  *  v16 (decision 060, Christmas Rush): kart races. `pos` reports carry the kart's heading as yaw and the boost flag
  *      (k & 2); bots and input-only clients send mx = steer, mz = throttle; public `rush` race state; `rush` events
  *      (bump, fall, rewind, checkpoint to its own player, finish). Phase 02 (still v16, never released before it):
- *      k & 4 uses the power-up held; public `rush` adds Santa, gift boxes, items held, effects, Frost Trail patches
- *      and decoys; events add item (own player only), use, hit, shield, santa, santaWarn. */
+ *      k & 4 uses the power-up held; public `rush` adds Santa, gift boxes, items held, effects and Icicle Path
+ *      patches (decision 086: no decoys); events add item (own player only), use, hit, shield, santa, santaWarn. */
 export const PROTOCOL_VERSION = 16;
 
 export interface StartRequestOptions {

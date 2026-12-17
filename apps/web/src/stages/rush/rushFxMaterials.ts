@@ -5,7 +5,6 @@
 //   energyShell  a soap-bubble / snow-globe shell: bright fresnel rim, a thin-film rainbow sheen that drifts, faint
 //                hexagon cells (shield) or drifting snow specks (globe) inside, nearly clear in the middle
 //   flameCone    a boost flame: white-hot at the nozzle, gold to peppermint pink at the tip, flickering per instance
-//   shockwave    the Jingle Bell Pulse: a ring of air that grows and fades, brightest at its leading edge
 import * as THREE from 'three';
 
 const INST = /* glsl */ `
@@ -102,44 +101,6 @@ export function flameCone(): THREE.ShaderMaterial {
         col = mix(col, pink, smoothstep(0.35, 0.9, vU));
         // additive light washes out on bright snow: keep the colour deep and let the core carry the brightness
         gl_FragColor = vec4(col * body * lick * fade * mix(1.3, 0.9, vU), 1.0);
-        #include <colorspace_fragment>
-      }`,
-  });
-}
-
-/** An open cylinder from y = 0 to y = 1, radius 1: scaled per instance into the Pulse shockwave. */
-export function shockGeometry(): THREE.BufferGeometry {
-  const g = new THREE.CylinderGeometry(1, 1, 1, 48, 1, true);
-  g.translate(0, 0.5, 0);
-  return g;
-}
-
-export function shockwave(color: string): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    name: 'RUSH_FX_PULSE',
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false,
-    uniforms: { uColor: { value: new THREE.Color(color) } },
-    vertexShader: /* glsl */ `
-      varying float vH; varying float vLife; varying vec3 vN; varying vec3 vV;
-      void main() {
-        ${INST}
-        vH = position.y; vLife = 0.0;
-        #ifdef USE_INSTANCING
-          vLife = clamp(instanceMatrix[1][1] / 2.6, 0.0, 1.0); // the ring is tall when young (height 2.6 at birth)
-        #endif
-        vec4 wp = im * vec4(position, 1.0);
-        vN = normalize(mat3(im) * normal);
-        vV = cameraPosition - wp.xyz;
-        gl_Position = projectionMatrix * viewMatrix * wp;
-      }`,
-    fragmentShader: /* glsl */ `
-      uniform vec3 uColor; varying float vH; varying float vLife; varying vec3 vN; varying vec3 vV;
-      void main() {
-        float ndv = abs(dot(normalize(vN), normalize(vV)));
-        float rim = pow(1.0 - ndv, 1.5);
-        float up = (1.0 - vH) * (1.0 - vH);
-        vec3 col = mix(uColor, vec3(1.0), up * 0.25) * (0.2 + rim) * up * (0.3 + vLife);
-        gl_FragColor = vec4(col * 0.8, 1.0);
         #include <colorspace_fragment>
       }`,
   });

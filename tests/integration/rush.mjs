@@ -315,7 +315,7 @@ try {
   const ride = tIn && tOut ? (tOut - tIn) / 1000 : -1;
   check(ride > 4.8 && ride < 8, `coaster ride took ${ride.toFixed(2)} s`);
   report.scenarios.G = { santaWarns: warns.length, santaHits: santaHits.length, maxBoxes, hostPickups: hostPicks, hostUses, uses: uses.length,
-    usesByItem: Object.fromEntries(['turbo', 'float', 'shield', 'decoy', 'frost', 'pulse'].map((k) => [k, uses.filter((u) => u.item === k).length])),
+    usesByItem: Object.fromEntries(['turbo', 'shield', 'frost'].map((k) => [k, uses.filter((u) => u.item === k).length])),
     hazardHits: hits.length, shieldBlocks: feed.filter((e) => e.kind === 'shield').length, coasterRideS: +ride.toFixed(2) };
   report.scenarios.F = { rows: res.length, finished: finished.length, raceWallS: +raceWall.toFixed(1),
     top3: res.slice(0, 3).map((r) => [r.name, r.finishTime, r.points]), second: res.find((r) => r.id === second.id) };

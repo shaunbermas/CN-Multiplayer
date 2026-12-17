@@ -51,7 +51,7 @@ export function resetLocalKart(x: number, z: number, h: number): void {
   // room's own kart.
   const o = localKart.k;
   localKart.k = newKart(x, z, h);
-  if (o) Object.assign(localKart.k, { boostCd: o.boostCd, turboLeft: o.turboLeft, floatLeft: o.floatLeft });
+  if (o) Object.assign(localKart.k, { boostCd: o.boostCd, turboLeft: o.turboLeft });
   localKart.prev = { x, z, h };
   localKart.render = { x, z, h };
   localKart.fallT = -1;

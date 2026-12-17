@@ -6,7 +6,7 @@
 // Keys (reference pack controls): W / Up accelerate, S / Down brake then reverse, A D / Left Right steer, Space quick
 // boost (Left Shift too), F use the power-up held, Escape or P pause.
 // Phase 02: the kart meets the same moving obstacles and rivals' Frost Trail as the room's karts (stepKart env); a
-// hazard hit, a Pulse stun or a Turbo / Float the room confirms arrives as an event and is applied here.
+// hazard hit or a Turbo the room confirms arrives as an event and is applied here.
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
@@ -142,8 +142,7 @@ export function RushController({ room }: { room: TrialRoom }) {
       if (e.kind === 'hit' && e.id === room.id) {
         const k = lk.k, H = RUSH.hazards;
         if (e.fx === 'bump') { k.bumpLeft = H.slowS; k.vx += e.nx * H.nudge; k.vz += e.nz * H.nudge; lk.wobble = 0.8; rushSound.bump(true); }
-        else if (e.fx === 'wobble') { k.wobbleLeft = H.wobbleS; lk.wobble = H.wobbleS; rushSound.wobble(); }
-        else { k.stunLeft = RUSH.items.pulse.stunS; lk.wobble = RUSH.items.pulse.stunS; rushSound.wobble(); }
+        else { k.wobbleLeft = H.wobbleS; lk.wobble = H.wobbleS; rushSound.wobble(); }
       }
       // the room's answer to our own F: already applied here when it was pressed (predicted), so only a use this
       // browser did not predict (e.g. a test or a lost frame) is applied now
@@ -151,7 +150,6 @@ export function RushController({ room }: { room: TrialRoom }) {
       if (echo) predicted.current = null;
       if (e.kind === 'use' && e.id === room.id && !echo) {
         if (e.item === 'turbo') { lk.k.turboLeft = RUSH.items.turbo.durationS; lk.boostFx = RUSH.items.turbo.durationS; }
-        if (e.item === 'float') lk.k.floatLeft = RUSH.items.floatS;
       }
       if (e.kind === 'use' && !echo) rushSound.use(e.item, e.id === room.id);
       if (e.kind === 'item' && e.id === room.id) rushSound.gift();
@@ -197,7 +195,7 @@ export function RushController({ room }: { room: TrialRoom }) {
       lk.prev = { x: k.x, z: k.z, h: k.h };
       const go = kartCanMove(room);
       const inp = go ? { throttle: input.forward, steer: input.right, boost: input.sprint || boostTap.current } : { throttle: 0, steer: 0, boost: false };
-      // a tap made while the kart cannot move (spun by a Pulse, countdown) waits for the next step that can use it
+      // a tap made while the kart cannot move (spun out, countdown) waits for the next step that can use it
       if (go) boostTap.current = false;
       // F: ask the room to use the power-up held (it checks there is one; one report carries it)
       const held = room.round.rush?.inv?.[room.id] ?? null;
@@ -207,7 +205,6 @@ export function RushController({ room }: { room: TrialRoom }) {
       // round trip later. The room still checks it (one item held, not falling) and owns what it does to others.
       if (useItem && held && phase === 'active' && lk.fallT < 0 && lk.flipT < 0 && lk.sinkT < 0) {
         if (held === 'turbo') { k.turboLeft = RUSH.items.turbo.durationS; lk.boostFx = RUSH.items.turbo.durationS; }
-        if (held === 'float') k.floatLeft = RUSH.items.floatS;
         rushSound.use(held, true);
         predicted.current = { item: held, at: performance.now() };
       }

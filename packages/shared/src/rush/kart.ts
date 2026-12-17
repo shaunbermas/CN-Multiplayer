@@ -30,9 +30,9 @@ export interface KartState {
   boostLeft: number; boostCd: number;
   /** Seconds of bump slow-down left (owner: about 0.8 s; hazard side bumps use it too). */
   bumpLeft: number;
-  /** Power-up and hazard timers (s): Peppermint Turbo, Snowglobe Float, Jingle Bell Pulse stun, steering wobble,
-   *  boost ramp, and a rival's Frost Trail under the kart. */
-  turboLeft: number; floatLeft: number; stunLeft: number; wobbleLeft: number; padLeft: number; frostLeft: number;
+  /** Power-up and hazard timers (s): Peppermint Turbo, steering wobble, boost ramp, and a rival's Icicle Path under
+   *  the kart. */
+  turboLeft: number; wobbleLeft: number; padLeft: number; frostLeft: number;
   /** Decision 086: spinning out on a rival's Icicle Path (s left, and the wait before another spin can start), deep
    *  water's drag (s left) and slush's slipperiness (s left). Optional so older saved states still step. */
   spinLeft?: number; spinCd?: number; wetLeft?: number; slipLeft?: number;
@@ -81,7 +81,7 @@ export interface KartEnv {
 }
 
 export function newKart(x: number, z: number, h: number): KartState {
-  return { x, z, vx: 0, vz: 0, h, steer: 0, boostLeft: 0, boostCd: 0, bumpLeft: 0, turboLeft: 0, floatLeft: 0, stunLeft: 0, wobbleLeft: 0, padLeft: 0, frostLeft: 0, spinLeft: 0, spinCd: 0, wetLeft: 0, slipLeft: 0, rideLat: 0, hint: -1 };
+  return { x, z, vx: 0, vz: 0, h, steer: 0, boostLeft: 0, boostCd: 0, bumpLeft: 0, turboLeft: 0, wobbleLeft: 0, padLeft: 0, frostLeft: 0, spinLeft: 0, spinCd: 0, wetLeft: 0, slipLeft: 0, rideLat: 0, hint: -1 };
 }
 
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
@@ -89,13 +89,13 @@ const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 /** Forward speed (m/s) along the heading. */
 export function forwardSpeed(k: KartState): number { return k.vx * -Math.sin(k.h) + k.vz * -Math.cos(k.h); }
 
-type Limits = Pick<KartState, 'boostLeft' | 'bumpLeft'> & Partial<Pick<KartState, 'turboLeft' | 'padLeft' | 'stunLeft' | 'wobbleLeft' | 'frostLeft' | 'spinLeft' | 'wetLeft'>>;
+type Limits = Pick<KartState, 'boostLeft' | 'bumpLeft'> & Partial<Pick<KartState, 'turboLeft' | 'padLeft' | 'wobbleLeft' | 'frostLeft' | 'spinLeft' | 'wetLeft'>>;
 
 /** The kart's speed limit right now (m/s): boosts, bumps and power-ups change it, never the colour. Boost, Turbo and
  *  the boost ramp together never pass RUSH.speedCap. */
 export function speedLimit(k: Limits): number {
   const up = Math.min(RUSH.speedCap, (k.boostLeft > 0 ? RUSH.boost.speed : 1) * ((k.turboLeft ?? 0) > 0 ? RUSH.items.turbo.speed : 1) * ((k.padLeft ?? 0) > 0 ? RUSH.surface.padSpeed : 1));
-  const down = (k.bumpLeft > 0 ? RUSH.bump.slowFactor : 1) * ((k.stunLeft ?? 0) > 0 ? RUSH.items.pulse.slow : 1)
+  const down = (k.bumpLeft > 0 ? RUSH.bump.slowFactor : 1)
     * ((k.wobbleLeft ?? 0) > 0 ? RUSH.hazards.wobbleSlow : 1) * ((k.frostLeft ?? 0) > 0 ? RUSH.surface.frostSpeed : 1)
     * ((k.spinLeft ?? 0) > 0 ? RUSH.items.spin.spinSlow : 1) * ((k.wetLeft ?? 0) > 0 ? RUSH.water.deepSpeed : 1);
   return RUSH.kart.maxSpeed * up * down;
@@ -136,8 +136,6 @@ export function stepKart(k: KartState, inp: KartInput, dt: number, track: Track,
   k.boostCd = Math.max(0, k.boostCd - dt);
   k.bumpLeft = Math.max(0, k.bumpLeft - dt);
   k.turboLeft = Math.max(0, k.turboLeft - dt);
-  k.floatLeft = Math.max(0, k.floatLeft - dt);
-  k.stunLeft = Math.max(0, k.stunLeft - dt);
   k.wobbleLeft = Math.max(0, k.wobbleLeft - dt);
   k.padLeft = Math.max(0, k.padLeft - dt);
   k.frostLeft = Math.max(0, k.frostLeft - dt);
@@ -162,7 +160,7 @@ export function stepKart(k: KartState, inp: KartInput, dt: number, track: Track,
   }
   if (zoneAt(track.pads, pre.s, pre.lat)) k.padLeft = RUSH.surface.padS;
   // water on the road (decision 086): deep water drags, slush leaves the kart slippery for a while
-  const wz = k.floatLeft > 0 ? undefined : zoneAt(track.water, pre.s, pre.lat);
+  const wz = zoneAt(track.water, pre.s, pre.lat);
   const water: 'deep' | 'slush' | undefined = wz ? (wz.deep ? 'deep' : 'slush') : undefined;
   if (wz?.deep) k.wetLeft = RUSH.water.deepAfterS;
   else if (wz) k.slipLeft = RUSH.water.slushS;
@@ -192,8 +190,8 @@ export function stepKart(k: KartState, inp: KartInput, dt: number, track: Track,
   if (vf > limit) vf = Math.max(limit, vf - K.overspeedDecay * dt);
 
   // 2 · steering (smoothed wheel, speed-scaled, reversed when reversing)
-  // a wobble (pop-up snowman, Jingle Bell Pulse) shakes the wheel; control stays with the driver
-  const shake = k.wobbleLeft > 0 || k.stunLeft > 0 ? Math.sin((k.wobbleLeft + k.stunLeft) * 23) * 0.55 : 0;
+  // a wobble (pop-up snowman) shakes the wheel; control stays with the driver
+  const shake = k.wobbleLeft > 0 ? Math.sin(k.wobbleLeft * 23) * 0.55 : 0;
   const want = spinning ? 0 : clamp(inp.steer + shake, -1, 1);
   const slip = k.slipLeft > 0;
   const ds = K.steerRate * dt * (slip ? RUSH.water.slushSteer : 1); // on slush the wheel answers late
@@ -228,13 +226,13 @@ export function stepKart(k: KartState, inp: KartInput, dt: number, track: Track,
   const belt = zoneAt(track.conveyors, pos.s, pos.lat);
   if (belt) { const p = track.samples[pos.i]; k.x += p.tx * belt.dir * RUSH.surface.conveyor * dt; k.z += p.tz * belt.dir * RUSH.surface.conveyor * dt; }
 
-  // 4 · the road edges (a floating kart treats an open edge as a wall: the float crosses gaps, it never leaves the road)
+  // 4 · the road edges
   pos = projectOnTrack(track, k.x, k.z, pos.i);
   k.hint = pos.i;
   let fell = false;
   let flip = false;
   const room = pos.half - K.radius;
-  if (pos.edge === 'open' && k.floatLeft <= 0) {
+  if (pos.edge === 'open') {
     if (Math.abs(pos.lat) > pos.half + RUSH.rewind.edgeOver) fell = true;
   } else if (Math.abs(pos.lat) > room) {
     const p = track.samples[pos.i];
@@ -262,10 +260,10 @@ export function stepKart(k: KartState, inp: KartInput, dt: number, track: Track,
     }
   }
 
-  // gaps in the bridge deck: a fall, unless floating, or clearing the ramp gap at speed
+  // gaps in the bridge deck: a fall, unless clearing the ramp gap at speed
   const wasAir = !!k.air;
   k.air = false;
-  if (!fell && k.floatLeft <= 0) {
+  if (!fell) {
     const g = zoneAt(track.gaps, pos.s, pos.lat);
     if (g && !(g.ramp && forwardSpeed(k) >= gapSpeed(g))) fell = true;
     else if (g?.ramp) k.air = true;
@@ -331,10 +329,10 @@ function rideCoaster(k: KartState, inp: KartInput, dt: number, track: Track, pre
 }
 
 /** Where the kart may stand: on the road and off the props. Returns the corrected point (room checks on reports). */
-export function constrainToRoad(track: Track, x: number, z: number, hint: number, win = 14, float = false): { x: number; z: number; i: number; fell: boolean; s: number; lat: number } {
+export function constrainToRoad(track: Track, x: number, z: number, hint: number, win = 14): { x: number; z: number; i: number; fell: boolean; s: number; lat: number } {
   const pos = projectOnTrack(track, x, z, hint, win);
   const room = pos.half - RUSH.kart.radius;
-  if (pos.edge === 'open' && !float) return { x, z, i: pos.i, fell: Math.abs(pos.lat) > pos.half + RUSH.rewind.edgeOver, s: pos.s, lat: pos.lat };
+  if (pos.edge === 'open') return { x, z, i: pos.i, fell: Math.abs(pos.lat) > pos.half + RUSH.rewind.edgeOver, s: pos.s, lat: pos.lat };
   if (Math.abs(pos.lat) > room + 0.05) {
     const p = track.samples[pos.i];
     const over = Math.abs(pos.lat) - room;

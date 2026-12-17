@@ -115,7 +115,7 @@ shuffled by the round's seed. Players who join during a race wait beside the pla
 | What | Rule | Value |
 |------|------|-------|
 | Ice patches (Frozen Lake only) | Sideways grip x0.3 while on a patch | `track.ice`, `RUSH.surface.iceGrip` |
-| Bridge gaps | Over a gap = a fall (five-second rewind), unless floating (Snowglobe Float) | two 6 m half-width gaps |
+| Bridge gaps | Over a gap = a fall (five-second rewind) | two 6 m half-width gaps |
 | Ramp gap | Cleared at a forward speed of 11 m/s or more, else a fall | `RUSH.surface.gapJumpSpeed` |
 | Conveyors | Carry the kart 3.5 m/s along or against the course | `track.conveyors` |
 | Boost ramp | Speed limit x1.25 for 1 s (within the cap) | `track.pads` |
@@ -160,11 +160,10 @@ One original Santa (red coat, white beard, black belt, red hat) on a red and gol
 1. Santa hovers over the zone ahead of the most karts (karts already hit in the last 12 s do not count).
 2. **Warning, 1.2 s**: the lane flashes red on the road, sleigh bells for karts near the zone, the HUD toast
    "SANTA IS CHARGING! MOVE TO A SAFE LANE"; the sleigh swoops down, the reindeer lower their heads. The lane is the
-   one most karts in and before the zone are driving in (ties: seeded pick), or the lane of a Gingerbread Decoy near
-   the zone.
+   one most karts in and before the zone are driving in (ties: seeded pick).
 3. **Charge**: along that lane against the race at 27 m/s (2.6 s for the zone). A kart in the lane (2.3 m either
    side) is hit: a 0.7 s knock (the kart spins), then the five-second rewind. The same kart cannot be hit again for
-   12 s. A Bubble Shield blocks the hit and pops. A decoy in the lane is knocked away instead.
+   12 s. A Bubble Shield blocks the hit (decision 086: and stays up).
 4. Return (1.6 s) and rest (1.4 s), then the next charge. About one charge every 6.8 s while karts are in the Pursuit.
 
 Measured: 4 to 6 charges and 0 to 2 hits per 30-kart race (bots move out of the warned lane; people who ignore the
@@ -180,14 +179,13 @@ room decides everything (pickup, item, use); a second F with nothing held does n
 | Power-up | Effect | Values (`RUSH.items`) |
 |----------|--------|-----------------------|
 | Peppermint Turbo | Speed limit x1.3 and boost acceleration, within the speed cap | 3 s |
-| Snowglobe Float | Hover over the bridge gaps (open edges hold you on the deck); cannot skip a section | 2.5 s |
-| Bubble Shield | Blocks one Santa hit, then pops; hazards and Pulses bounce off while it is up | 5 s |
-| Gingerbread Decoy | A gingerbread kart left on the road; Santa charges its lane if it is near his zone | 4 s |
-| Frost Trail | Icy patches behind you every 0.25 s: rivals on them slide (grip x0.35) and slow (x0.8); never you | 3 s, patches last 4 s |
-| Jingle Bell Pulse | Karts within 5 m are stunned (speed x0.55, a wobble); never a rewind | 0.7 s |
+| Bubble Shield | Blocks every hit while it is up (Santa, hazards, bumps, icicles, crash flips) | 5 s |
+| Icicle Path | Icicle patches behind you every 0.25 s: a rival on one spins out (1.3 s) and slows; never you | 3 s, patches last 4 s |
 
-Bots use their item at a sensible moment (Float before a gap, Shield when Santa warns, Decoy before a zone, Pulse
-when a kart is close) or after a few seconds.
+Decision 086 (owner, 17 Dec 2026): these three are the only power-ups. The Snowglobe Float, Gingerbread Decoy and
+Jingle Bell Pulse were removed from the game and the code.
+
+Bots use their item at a sensible moment (Shield when Santa warns) or after a few seconds.
 
 ## Hazards and moving obstacles (Phase 02)
 
@@ -222,8 +220,8 @@ checkpoints, falls, rewinds, bumps, Santa, gift boxes, power-ups, hazard hits, f
 moves a kart (rewind, checkpoint pull-back). Bots drive the same controller in the room. Race events go out as
 `{ t: 'rush' }` messages: bump, fall, rewind and finish to everyone (effects and the feed), checkpoints to their own
 player only. Protocol v16 adds `round.rush` (`cp`, `prog`, `fin`, `falls`, `ghost`, `gates`; Phase 02: `spin`,
-`boxes`, `inv`, `fx`, `frost`, `decoys`, `santa`). Phase 02 events: `item` (to its own player), `use`, `hit`, `shield`,
-`santa`, `santaWarn`. A position report's flag 4 asks to use the power-up held. A hazard hit or a Pulse stun on a
+`boxes`, `inv`, `fx`, `frost`, `santa`; `decoys` removed in decision 086). Phase 02 events: `item` (to its own player), `use`, `hit`, `shield`,
+`santa`, `santaWarn`. A position report's flag 4 asks to use the power-up held. A hazard hit on a
 browser's kart arrives as an event and the browser applies it (as with bumps).
 
 ## HUD
@@ -476,7 +474,7 @@ gingerbread man, swinging sock, cookie wheel, falling cupcake. All in the one ca
 ## Water, three power-ups, firmer bumps (decision 086)
 - Water zones (`track.water`): Gingerbread Market (2 slush), Frozen Lake (1 deep, 1 slush), Santa's Pursuit (1 slush, 1 deep). Each covers part of the road; there is always a dry line beside it.
 - Deep water: speed limit x0.5 while in it and 0.35 s after. Slush: 2.5 s of grip x0.16, steering at x0.35 speed, and a slow sway of the tail. No HUD or timer.
-- Gift boxes: Peppermint Turbo, Bubble Shield, Icicle Path. Icicle Path: a 1.3 s spin-out for rivals (no steering or throttle, speed x0.55), then 1.6 s before another spin. The shield blocks every hit while it is up.
+- Power-ups: Peppermint Turbo, Bubble Shield, Icicle Path only. The Snowglobe Float, Gingerbread Decoy and Jingle Bell Pulse are removed everywhere (item list, gift boxes, HUD icons, sounds, effects, engine, protocol `decoys`). Icicle Path: a 1.3 s spin-out for rivals (no steering or throttle, speed x0.55), then 1.6 s before another spin. The shield blocks every hit while it is up.
 - No show-only jumps: only the Canyon Cliff Jump.
 - Bumps: shove = 0.55 x closing speed (at most 7 m/s) along the line between the karts, the hitter loses 35 % of it, a turn of up to 0.35 rad. Props and obstacles: 30 % bounce on a firm hit and a turn of up to 0.45 rad.
 
