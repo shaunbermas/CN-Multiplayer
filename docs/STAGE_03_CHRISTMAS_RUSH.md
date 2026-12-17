@@ -466,3 +466,9 @@ gingerbread man, swinging sock, cookie wheel, falling cupcake. All in the one ca
 - **Suspension** (`stepSusp`, `KartFleet.tsx`): roll target = sideways acceleration x 0.0065 (max 0.11 rad), pitch target = -forward acceleration x 0.0045 (max 0.06 rad); springs k 110, damping 11; road chatter by section (`ROUGH`: plaza 0.25, market 1, bridge 0.8, coaster 0.35, lake 0.15, pursuit 0.55, factory 0.25). Visual only.
 - **Contact shadows**: `RUSH_KART_SHADOWS`, 2.9 x 3.8 m soft oval at the road height under each kart (`KartPose.gy`), smaller when the kart is in the air, hidden while falling or sunk. Fleet = 6 draw calls.
 - **Snow glitter**: `snowGlitter()` in `RushScene.tsx` on the snow ground material.
+
+## Lamps and night light (decision 081)
+- No lamps, lamp glows or light pools by day (plaza to the coaster). The bridge deck posts end in a candy knob.
+- At night (`nightAt(s) >= 0.5`, `rushLamps.ts`): candy-cane umbrella lamps every 30 m (46 m on Low), alternating sides, a striped post, a bead hook over the road edge and a red or green candy umbrella over the bulb.
+- Light comes only from real sources: a glow round each bulb, a soft warm pool on the road under it, and a few real point lights that follow the lamps nearest the view (High 4, Medium 2, Low none: `LAMP_LIGHTS`). No visible light cones; no pools under the thin bulb strings.
+- Night is a little darker (hemisphere 0.75, moon 0.5, exposure 0.8, darker night fog and sky); glows and pools are not dimmed, so the lamps lead.
