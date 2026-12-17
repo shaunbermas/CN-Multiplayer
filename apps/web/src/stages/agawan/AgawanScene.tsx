@@ -21,6 +21,7 @@ import roadUrl from '../../../../../blender/exports/stage02/T02_ConcreteRoad.web
 import yardUrl from '../../../../../blender/exports/stage02/T02_CementYard.webp?url';
 import mosaicUrl from '../../../../../blender/exports/stage02/T02_PlazaMosaic.webp?url';
 import wetUrl from '../../../../../blender/exports/stage02/T02_WetMask.webp?url';
+import detailUrl from '../../../../../blender/exports/stage02/T02_SurfaceDetail.webp?url';
 import { clearWet, setWetArea } from '../../game/groundFx.ts';
 import { FOG as STAGE01_FOG } from '../stage01/fog.ts';
 import { withStreetDirt } from './streetDirt.ts';
@@ -126,6 +127,49 @@ function withWet(m: THREE.MeshStandardMaterial, base: number, gloss = 1): THREE.
   };
   const key = m.customProgramCacheKey?.() ?? '';
   m.customProgramCacheKey = () => `${key}-wet-${base}-${gloss}`;
+  return m;
+}
+
+// ---- Surface detail (decision 079, owner 17 Dec 2026: the textures on the houses "and every part of the map ... looks
+// low quality, stretched"). One seamless 512 px tile (tools/stage02/generate_surface_detail.py: normal in RGB, albedo
+// detail in A) is box-mapped in world space onto every surface that uses this, 1.6 m per tile (320 px per metre),
+// with a second, 3.3x larger sample of the albedo to break up the repeat. Nothing is stretched, the walls get
+// cement-render grain, trowel marks, cracks and chips that catch the lamp light, and it costs two texture reads.
+const DETAIL_TILE = 1.6;
+let detailTex: THREE.Texture | null = null;
+function detailMap(): THREE.Texture {
+  if (detailTex) return detailTex;
+  const t = loader.load(detailUrl, undefined, undefined, () => agawanAssets.problems.push('surface detail failed to load'));
+  t.colorSpace = THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+  detailTex = t;
+  return t;
+}
+function withSurfaceDetail(m: THREE.MeshStandardMaterial, albedo = 1, bump = 1, tile = DETAIL_TILE): THREE.MeshStandardMaterial {
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => {
+    prev?.call(m, sh, r);
+    sh.uniforms.uSd = { value: detailMap() };
+    sh.vertexShader = 'varying vec3 vSdP; varying vec3 vSdN;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n  vSdP = (modelMatrix * vec4(transformed, 1.0)).xyz; vSdN = normalize(mat3(modelMatrix) * objectNormal);');
+    sh.fragmentShader = 'uniform sampler2D uSd; varying vec3 vSdP; varying vec3 vSdN;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      vec3 sdN = normalize(vSdN), sdA = abs(sdN), sdT, sdB;
+      vec2 sdUV;
+      if (sdA.y > sdA.x && sdA.y > sdA.z) { sdUV = vec2(vSdP.x, -vSdP.z); sdT = vec3(1.0, 0.0, 0.0); sdB = vec3(0.0, 0.0, -1.0); }
+      else if (sdA.x > sdA.z) { float sg = sign(sdN.x); sdUV = vec2(-vSdP.z * sg, vSdP.y); sdT = vec3(0.0, 0.0, -sg); sdB = vec3(0.0, 1.0, 0.0); }
+      else { float sg = sign(sdN.z); sdUV = vec2(vSdP.x * sg, vSdP.y); sdT = vec3(sg, 0.0, 0.0); sdB = vec3(0.0, 1.0, 0.0); }
+      vec4 sdS = texture2D(uSd, sdUV * ${(1 / tile).toFixed(4)});
+      float sdBig = texture2D(uSd, sdUV * ${(1 / (tile * 3.3)).toFixed(4)} + vec2(0.37, 0.61)).a;
+      diffuseColor.rgb *= clamp(1.0 + ((sdS.a - 0.5) * 1.3 + (sdBig - 0.5) * 0.7) * ${albedo.toFixed(3)}, 0.4, 1.6);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      {
+        vec3 tn = sdS.xyz * 2.0 - 1.0; tn.xy *= ${bump.toFixed(3)};
+        vec3 nW = normalize(sdT * tn.x + sdB * tn.y + sdN * tn.z);
+        vec3 nV = normalize((viewMatrix * vec4(nW, 0.0)).xyz);
+        normal = faceDirection * nV;
+      }`);
+  };
+  const key = m.customProgramCacheKey?.() ?? '';
+  m.customProgramCacheKey = () => `${key}-sd-${albedo}-${bump}-${tile}`;
   return m;
 }
 
@@ -252,11 +296,11 @@ function Street({ colors }: { colors: TeamColors }) {
   const objs = useMemo(() => {
     // Atlas details (decision 050): one texture for every capiz window, grille, door, tin roof, sign and gift wrap.
     const atlas = texture(atlasUrl, 'street atlas');
-    const decals = new THREE.Mesh(k.decals.build(), withWeathering(withBakedLight(new THREE.MeshStandardMaterial({ map: atlas, vertexColors: true, roughness: 0.85, metalness: 0.04, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }), 1.45), { desat: 0.42, dim: 0.8, grime: 0.85, damp: 0.9 }));
+    const decals = new THREE.Mesh(k.decals.build(), withWeathering(withSurfaceDetail(withBakedLight(new THREE.MeshStandardMaterial({ map: atlas, vertexColors: true, roughness: 0.85, metalness: 0.04, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }), 1.45), 0.6, 0.7), { desat: 0.42, dim: 0.8, grime: 0.85, damp: 0.9 }));
     decals.name = 'S02A_STREET_DETAILS';
     const lit = new THREE.Mesh(k.lit.build(), new THREE.MeshBasicMaterial({ map: atlas, vertexColors: true, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }));
     lit.name = 'S02A_STREET_LIT_DETAILS';
-    const solid = new THREE.Mesh(k.solid.build(), withWeathering(withGrime(withBakedLight(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.04 }), 1.45)), { desat: 0.38, dim: 0.84, grime: 0.9, damp: 0.9 }) /* decision 059 */);
+    const solid = new THREE.Mesh(k.solid.build(), withWeathering(withGrime(withSurfaceDetail(withBakedLight(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.04 }), 1.45))), { desat: 0.38, dim: 0.84, grime: 0.9, damp: 0.9 }) /* decision 059 */);
     solid.name = 'S02A_STREET_SOLID';
     const wet = new THREE.Mesh(k.wet.build(), withWet(withBakedLight(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.1 }), 1.2), 0.85));
     wet.name = 'S02A_GUTTERS';
@@ -452,7 +496,7 @@ function Ground({ room, colors }: { room: TrialRoom; colors: TeamColors }) {
     // Decision 055: the round plaza's own mosaic (a parol star around the tree), one texture over the whole disc.
     const plaza = texture(mosaicUrl, 'plaza mosaic');
     plaza.anisotropy = 8;
-    const yardMat = withWet(withStreetDirt(new THREE.MeshStandardMaterial({ map: yard, color: '#857f77', roughness: 0.9 })), 0.12); // decision 058: dirty PH street
+    const yardMat = withWet(withSurfaceDetail(withStreetDirt(new THREE.MeshStandardMaterial({ map: yard, color: '#857f77', roughness: 0.9 })), 0.5, 0.8), 0.12); // decision 058: dirty PH street
     const plazaMat = withWet(withStreetDirt(new THREE.MeshStandardMaterial({ map: plaza, color: '#b3aa9c', roughness: 0.6, depthTest: false, depthWrite: false }), 0.55), 0.1, 0.8); // decision 059: worn and grimy like the street
     const roadTex = texture(roadUrl, 'concrete road', [1, 1]);
     // Concrete road slabs along the three main streets (owner, 27 Nov 2026: Philippine streets are concrete slabs
@@ -479,7 +523,7 @@ function Ground({ room, colors }: { room: TrialRoom; colors: TeamColors }) {
     rg.setIndex(idx);
     rg.computeBoundingSphere();
     roadTex.anisotropy = 8;
-    const road = new THREE.Mesh(rg, withWet(withStreetDirt(new THREE.MeshStandardMaterial({ map: roadTex, color: '#968f87', roughness: 0.9, side: THREE.DoubleSide, depthTest: false, depthWrite: false })), 0.18));
+    const road = new THREE.Mesh(rg, withWet(withSurfaceDetail(withStreetDirt(new THREE.MeshStandardMaterial({ map: roadTex, color: '#968f87', roughness: 0.9, side: THREE.DoubleSide, depthTest: false, depthWrite: false })), 0.5, 0.8), 0.18));
     road.name = 'S02A_ROADS';
     road.renderOrder = -5;
     return { yard, plaza, roadTex, road, yardMat, plazaMat };
@@ -776,8 +820,19 @@ const MIST_POCKETS: { x: number; z: number }[] = [
   { x: -38, z: -3 }, { x: 38, z: -3 },     // the dead-end lanes, toward the railings
   { x: -21, z: 9 }, { x: 21, z: 9 },       // between the stores and the plaza houses
 ];
+/**
+ * Mist inside the narrow alleys (owner, 17 Dec 2026: "On some alley ways, add some mist/fog to make it more
+ * challenging for users, thrilling, intense"). Each is three curtains ACROSS the alley, 1.2 m apart, a little wider
+ * than the alley so they meet the walls (no free edge to show a cut). `axis` is the alley's direction.
+ */
+const ALLEY_MIST: { x: number; z: number; axis: 'x' | 'z'; w: number }[] = [
+  { x: -24, z: -24.5, axis: 'x', w: 1.6 }, { x: 24, z: -24.5, axis: 'x', w: 1.6 },   // the L alleys, east-west legs
+  { x: -30.5, z: -20, axis: 'z', w: 1.6 }, { x: 30.5, z: -20, axis: 'z', w: 1.6 },   //   and their north-south legs
+  { x: -11.5, z: 17, axis: 'x', w: 1.6 }, { x: 11.5, z: 17, axis: 'x', w: 1.6 },     // the gaps through the inner rows
+  { x: 0, z: 20, axis: 'z', w: 2 },                                                   // the centre alley, south houses
+];
 const streetMistFragment = /* glsl */ `
-uniform float uTime; uniform vec3 uColor; uniform float uOpacity; uniform float uVertical;
+uniform float uTime; uniform vec3 uColor; uniform float uOpacity; uniform float uVertical; uniform float uEdge; uniform float uNear;
 varying vec2 vUv; varying vec3 vWorld; varying vec3 vNormalW;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -787,13 +842,13 @@ void main() {
   vec2 p = vert ? vec2(dot(vWorld.xz, vec2(0.035)) + uTime * 0.045, vWorld.y * 0.2 - uTime * 0.01) : vWorld.xz * 0.045 + vec2(uTime * 0.035, uTime * 0.016);
   float n = noise(p) * 0.55 + noise(p * 2.3 + 5.0) * 0.3 + noise(p * 5.1 + 1.7) * 0.15;
   // wide soft margins: no straight edge is ever visible
-  float ex = smoothstep(0.0, 0.35, vUv.x) * (1.0 - smoothstep(0.65, 1.0, vUv.x));
+  float ex = smoothstep(0.0, uEdge, vUv.x) * (1.0 - smoothstep(1.0 - uEdge, 1.0, vUv.x));
   float ey = vert ? smoothstep(0.0, 0.3, vUv.y) * (1.0 - smoothstep(0.35, 1.0, vUv.y)) : smoothstep(0.0, 0.2, vUv.y) * (1.0 - smoothstep(0.8, 1.0, vUv.y));
   float a = smoothstep(0.2, 0.78, n) * ex * ey;
   vec3 view = normalize(cameraPosition - vWorld);
   float facing = abs(dot(normalize(vNormalW), view));
   a *= vert ? smoothstep(0.15, 0.6, facing) : smoothstep(0.02, 0.25, facing);
-  a *= smoothstep(2.0, 10.0, distance(cameraPosition, vWorld));
+  a *= smoothstep(uNear * 0.2, uNear, distance(cameraPosition, vWorld));
   gl_FragColor = vec4(uColor, a * uOpacity);
   #include <colorspace_fragment>
 }`;
@@ -813,9 +868,9 @@ function StreetMist() {
     g.name = 'S02A_STREET_MIST';
     const b = layout.bounds, w = b.maxX - b.minX + 24, d = b.maxZ - b.minZ + 24;
     const colour = new THREE.Color(FOG.color).multiplyScalar(1.45);
-    const make = (vertical: boolean, opacity: number) => new THREE.ShaderMaterial({
+    const make = (vertical: boolean, opacity: number, edge = 0.35, near = 10) => new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide,
-      uniforms: { uTime: { value: 0 }, uColor: { value: colour }, uOpacity: { value: opacity }, uVertical: { value: vertical ? 1 : 0 } },
+      uniforms: { uTime: { value: 0 }, uColor: { value: colour }, uOpacity: { value: opacity }, uVertical: { value: vertical ? 1 : 0 }, uEdge: { value: edge }, uNear: { value: near } },
       vertexShader: 'varying vec2 vUv; varying vec3 vWorld; varying vec3 vNormalW; void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; vNormalW = mat3(modelMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * w; }',
       fragmentShader: streetMistFragment,
     });
@@ -862,6 +917,21 @@ function StreetMist() {
       pg.translate(p.x + dx * mid, 2.75, p.z + dz * mid);
       parts.push(pg);
     }
+    // Alley curtains: their own mesh, because they meet the walls with almost no side fade (one more draw call).
+    const alley: THREE.BufferGeometry[] = [];
+    for (const a of ALLEY_MIST) for (const o of [-1.2, 0, 1.2]) {
+      const pg = new THREE.PlaneGeometry(a.w + 1.0, 4.4);
+      if (a.axis === 'x') pg.rotateY(Math.PI / 2); // across the alley
+      pg.translate(a.x + (a.axis === 'x' ? o : 0), 2.2, a.z + (a.axis === 'z' ? o : 0));
+      alley.push(pg);
+    }
+    {
+      const m = new THREE.Mesh(mergeGeometries(alley, false)!, make(true, 1.0, 0.1, 4.5));
+      for (const pg of alley) pg.dispose();
+      m.name = 'S02A_MIST_ALLEYS';
+      m.frustumCulled = false;
+      g.add(m);
+    }
     if (parts.length) {
       const m = new THREE.Mesh(mergeGeometries(parts, false)!, make(true, 0.62));
       for (const pg of parts) pg.dispose();
@@ -869,7 +939,7 @@ function StreetMist() {
       m.frustumCulled = false;
       g.add(m);
     }
-    agawanMist.pieces = 1 + Math.min(n.banks, spots.length) + (parts.length ? 1 : 0);
+    agawanMist.pieces = 2 + Math.min(n.banks, spots.length) + (parts.length ? 1 : 0);
     agawanMist.pockets = pockets.length;
     return g;
   }, [tier]);

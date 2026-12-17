@@ -131,6 +131,26 @@ export class Decals {
     return this.add(this.m.compose(this.v.set(x, y, z), this.q.setFromEuler(this.e), this.s.set(w, h, 1)).clone(), cell, color);
   }
 
+  /** Decision 079: a face covered by tiles of about tw x th, so a cell keeps its real scale instead of being stretched. */
+  tiledFace(x: number, y: number, z: number, w: number, h: number, ry: number, cell: AtlasCell, tw: number, th: number, color: THREE.ColorRepresentation = '#ffffff'): this {
+    const nx = Math.max(1, Math.round(w / tw)), ny = Math.max(1, Math.round(h / th)), cw = w / nx, ch = h / ny;
+    const ux = Math.cos(ry), uz = -Math.sin(ry);
+    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
+      const t = -w / 2 + cw * (i + 0.5);
+      this.face(x + ux * t, y - h / 2 + ch * (j + 0.5), z + uz * t, cw, ch, ry, cell, color);
+    }
+    return this;
+  }
+
+  /** The four sides of an upright box (like skin), tiled like tiledFace. */
+  tiledSkin(x: number, y: number, z: number, sx: number, sy: number, sz: number, ry: number, cell: AtlasCell, tw: number, th: number, color: THREE.ColorRepresentation = '#ffffff'): this {
+    const c = Math.cos(ry), s = Math.sin(ry), o = 0.012;
+    for (const [lx, lz, w, a] of [[0, sz / 2 + o, sx, 0], [0, -sz / 2 - o, sx, Math.PI], [sx / 2 + o, 0, sz, Math.PI / 2], [-sx / 2 - o, 0, sz, -Math.PI / 2]] as const) {
+      this.tiledFace(x + lx * c + lz * s, y, z - lx * s + lz * c, w, sy, ry + a, cell, tw, th, color);
+    }
+    return this;
+  }
+
   /** Flat quad on the ground (w along X, d along Z before the turn ry); the cell's top points north (-Z). */
   ground(x: number, z: number, w: number, d: number, ry: number, cell: AtlasCell, y = 0.016, color: THREE.ColorRepresentation = '#ffffff'): this {
     this.e.set(-Math.PI / 2, ry, 0, 'YXZ');
@@ -302,8 +322,10 @@ function house(k: StreetBuild, u: Unit, rand: () => number): void {
     const nx = F.f === 'w' ? -1 : F.f === 'e' ? 1 : 0, nz = F.f === 'n' ? -1 : F.f === 's' ? 1 : 0;
     const at = (t: number, y: number, out: number) => [F.ox + F.tx * t + nx * out, y, F.oz + F.tz * t + nz * out] as const;
     // Plaster (or bare hollow blocks) over the low-poly walls: stains, cracks and rain streaks from the atlas.
-    { const [x, , z] = at(0, 0, 0.012); k.decals.face(x, g1 / 2, z, F.len, g1, F.ry, rand() < 0.25 ? 'blocks' : 'plaster', u.wall); }
-    { const [x, , z] = at(0, 0, 0.002); k.decals.face(x, g1 + (h - g1) / 2, z, F.len - 0.02, h - g1, F.ry, 'plaster', upper); }
+    // Decision 079: no more one plaster cell stretched over the whole facade (the owner saw it as low quality and
+    // stretched). The painted render now comes from the world-space surface detail on the walls themselves; bare
+    // hollow-block ground floors keep their blocks, tiled at their real size (a cell is 3 blocks wide, 8 high).
+    if (rand() < 0.25) { const [x, , z] = at(0, 0, 0.012); k.decals.tiledFace(x, g1 / 2, z, F.len, g1, F.ry, 'blocks', 1.2, 1.5, u.wall); }
     const n = Math.max(1, Math.floor((F.len - 1) / 2.3));
     // A few ground floors hang a big parol in front of a window, or are a closed shop.
     const shop = F.len > 5 ? rand() : 1;
@@ -702,6 +724,12 @@ function gutters(k: StreetBuild): void {
     ];
     for (const g of sides) {
       if (isShellEdge(w, g.f)) continue;
+      // Decision 079 (owner, 17 Dec 2026, on a dead-end lane: "just use a normal ground texture. Do not add anything in
+      // the middle"): no gutters in alleys and lanes (another house within 5 m across), only plain ground there.
+      { const ox = g.f === 'w' ? -1 : g.f === 'e' ? 1 : 0, oz = g.f === 'n' ? -1 : g.f === 's' ? 1 : 0;
+        const fx = g.f === 'w' ? w.minX : g.f === 'e' ? w.maxX : cx, fz = g.f === 'n' ? w.minZ : g.f === 's' ? w.maxZ : cz;
+        const hit = rayToHouse(fx + ox * 0.1, fz + oz * 0.1, ox, oz, 5);
+        if (hit) continue; }
       k.wet.box(g.x, 0.006, g.z, g.lx, 0.012, g.lz, '#3b3a37');
       // drain grates every 6 m
       const L = g.along ? g.lx : g.lz;
@@ -817,6 +845,7 @@ function props(k: StreetBuild, rand: () => number): void {
       case 'sarisari': sariSari(k, cx, cz, sx, sz, rand); break;
       case 'banchetto': banchetto(k, cx, cz, sx, sz, rand); break;
       case 'railing': railing(k, w); break;
+      case 'trash': trash(k, cx, cz, sx, sz, rand); break;
       default: break;
     }
   }
@@ -844,11 +873,11 @@ function sariSari(k: StreetBuild, cx: number, cz: number, sx: number, sz: number
   // walls: a hollow-block base, painted plank upper
   k.solid.box(cx, 0.45, cz, sx, 0.9, sz, '#9a958a');
   k.solid.box(cx, 1.6, cz, sx, 1.4, sz, wall);
-  k.decals.skin(cx, 0.45, cz, sx, 0.9, sz, 0, 'blocks');
+  k.decals.tiledSkin(cx, 0.45, cz, sx, 0.9, sz, 0, 'blocks', 0.68, 0.9);
   // back and sides get planks (the front is the window)
   for (const [nx, nz] of [[-fx, -fz], [fz, fx], [-fz, -fx]] as const) {
     const ww = nx ? sz : sx;
-    k.decals.face(cx + nx * (sx / 2 + 0.013), 1.6, cz + nz * (sz / 2 + 0.013), ww, 1.4, Math.atan2(nx, nz), 'planks', wall);
+    k.decals.tiledFace(cx + nx * (sx / 2 + 0.013), 1.6, cz + nz * (sz / 2 + 0.013), ww, 1.4, Math.atan2(nx, nz), 'planks', 1.4, 1.4, wall);
   }
   // the serving window: a lit shelf of goods behind a wire grille, a counter ledge below
   const fxp = cx + fx * (sx / 2), fzp = cz + fz * (sz / 2);
@@ -940,6 +969,75 @@ function railing(k: StreetBuild, w: { minX: number; maxX: number; minZ: number; 
   }
   for (const y of [0.55, 1.02]) k.solid.box(cx, y, cz, along ? 0.06 : L, 0.06, along ? L : 0.06, '#5d4a3a'); // rusty pipe
   k.solid.box(cx, 0.06, cz, along ? 0.3 : L, 0.12, along ? L : 0.3, '#8f8a80'); // kerb
+}
+
+const trs = (x: number, y: number, z: number, sx: number, sy: number, sz: number, ry = 0, rx = 0, rz = 0) =>
+  new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));
+const SACK = ['#1d1f22', '#24282b', '#2c3a2e', '#3a3530'];
+const BIN = ['#2f6b4a', '#2c5a8a', '#6b6f73', '#8a4b2a'];
+
+/**
+ * A pile of rubbish against an alley wall (owner, 17 Dec 2026: "Add assets like trashcans, trashes, as alley way in
+ * the philippines are mostly dirty"): a lidded plastic bin, a blue drum, knotted garbage sacks, a soggy carton and
+ * loose litter. Fills its collision box (about 1 m high).
+ */
+function trash(k: StreetBuild, cx: number, cz: number, sx: number, sz: number, rand: () => number): void {
+  const along = sx >= sz, L = Math.max(sx, sz), D = Math.min(sx, sz);
+  const P = (t: number, d: number) => (along ? [cx + t * L, cz + d * D] : [cx + d * D, cz + t * L]) as [number, number];
+  // the bin (with a lid that does not quite close)
+  { const [x, z] = P(-0.3, (rand() - 0.5) * 0.2), c = BIN[Math.floor(rand() * BIN.length)];
+    k.solid.add(CYL, trs(x, 0.42, z, 0.3, 0.84, 0.3), c);
+    k.solid.add(CYL, trs(x + 0.04, 0.88, z, 0.33, 0.06, 0.33, 0, 0.18, 0.1), c);
+    k.solid.box(x, 0.8, z, 0.62, 0.04, 0.05, '#20231f'); }
+  // a blue plastic drum
+  { const [x, z] = P(0.12, 0.22); k.solid.add(CYL, trs(x, 0.45, z, 0.28, 0.9, 0.28), '#2a5d9a'); k.solid.add(CYL, trs(x, 0.91, z, 0.24, 0.03, 0.24), '#24518a'); }
+  // knotted sacks slumped around them
+  for (let i = 0; i < 5; i++) {
+    const [x, z] = P(-0.42 + rand() * 0.84, (rand() - 0.5) * 0.7), r = 0.22 + rand() * 0.12;
+    k.solid.add(SPHERE, trs(x, r * 0.75, z, r, r * 0.8, r * 1.1, rand() * 3), SACK[Math.floor(rand() * SACK.length)]);
+    k.solid.add(SPHERE, trs(x, r * 1.4, z, r * 0.25, r * 0.35, r * 0.25), SACK[0]);
+  }
+  // a soggy carton leaning on the pile
+  { const [x, z] = P(0.38, -0.25); k.solid.box(x, 0.28, z, 0.5, 0.56, 0.38, '#8a6a46', rand() * 0.6, 0, 0.2); }
+  litter(k, cx - sx / 2 - 0.6, cz - sz / 2 - 0.6, cx + sx / 2 + 0.6, cz + sz / 2 + 0.6, 10, rand);
+}
+
+/**
+ * Loose, flat litter (no collision, nothing taller than a few centimetres): crumpled paper, flattened cartons, sachet
+ * wrappers, plastic bags, cans and bottles, scattered in a rectangle and thickest near its edges (along the walls).
+ */
+function litter(k: StreetBuild, x0: number, z0: number, x1: number, z1: number, n: number, rand: () => number): void {
+  const W = x1 - x0, D = z1 - z0;
+  for (let i = 0; i < n; i++) {
+    const edge = rand() < 0.75;
+    let x = x0 + rand() * W, z = z0 + rand() * D;
+    if (edge) { if (W < D) x = rand() < 0.5 ? x0 + rand() * 0.35 : x1 - rand() * 0.35; else z = rand() < 0.5 ? z0 + rand() * 0.35 : z1 - rand() * 0.35; }
+    if (insideSolid(x, z, 0.02)) continue;
+    const ry = rand() * Math.PI, t = rand();
+    if (t < 0.3) k.solid.add(SPHERE, trs(x, 0.04, z, 0.06, 0.05, 0.07, ry), rand() < 0.5 ? '#d8d2c4' : '#c9c0a8'); // crumpled paper
+    else if (t < 0.5) k.solid.box(x, 0.01, z, 0.34, 0.015, 0.24, rand() < 0.5 ? '#8a6a46' : '#7a5e40', ry); // flattened carton
+    else if (t < 0.68) k.solid.box(x, 0.008, z, 0.1, 0.01, 0.16, ['#d94a3a', '#e8c040', '#3a8ad0', '#e0e0e0'][Math.floor(rand() * 4)], ry); // sachet wrapper
+    else if (t < 0.82) k.solid.add(SPHERE, trs(x, 0.05, z, 0.16, 0.05, 0.12, ry), ['#e6e3da', '#d0d8e0', '#2e2e30'][Math.floor(rand() * 3)]); // plastic bag
+    else if (t < 0.92) k.solid.add(CYL, trs(x, 0.035, z, 0.035, 0.12, 0.035, ry, 0, Math.PI / 2), rand() < 0.5 ? '#b0b4b8' : '#c0302a'); // can on its side
+    else k.solid.add(CYL, trs(x, 0.04, z, 0.04, 0.24, 0.04, ry, 0, Math.PI / 2), '#4f7a5a'); // bottle on its side
+  }
+}
+
+/** Litter along the narrow alleys and dead ends (decision 079); the trash piles add their own. */
+function alleyLitter(k: StreetBuild, rand: () => number): void {
+  const AL = 0.8;
+  const zones: [number, number, number, number, number][] = [
+    [-30.5 - AL, -24.5 - AL, -18, -24.5 + AL, 14],  // the L alley behind Team B's side, east-west leg
+    [-30.5 - AL, -24.5, -30.5 + AL, -16, 10],       //   and its north-south leg
+    [-14, 17 - AL, -9, 17 + AL, 8],                 // the gap through the inner west row
+    [-1, 16, 1, 24, 7],                             // the centre alley through the south houses
+    [-47.5, -4.5, -32, -1.5, 14],                   // the west dead-end lane
+    [-6, 36, 6, 39.8, 10],                          // the south dead end
+  ];
+  for (const [x0, z0, x1, z1, n] of zones) {
+    litter(k, x0, z0, x1, z1, n, rand);
+    if (x0 < -0.5 || x1 < 0.5) { if (!(x0 === -1 && x1 === 1) && !(x0 === -6 && x1 === 6)) litter(k, -x1, z0, -x0, z1, n, rand); }
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1106,11 +1204,11 @@ function banners(k: StreetBuild): void {
 function groundArt(k: StreetBuild): void {
   // Chalk piko (hopscotch). Decision 079 (owner, 17 Dec 2026: "make it larger on the actual ground area of the map and
   // remove it to the center part where the christmas tree is ... each number box should have a size of a persons 2
-  // feets"): none in the plaza any more; three big ones in the quiet dead ends, each box 0.84 m square (the cell's box
+  // feets"): none in the plaza any more; a big one in the quiet south dead end, each box 0.84 m square (the cell's box
   // is 0.3 of its width and 0.15 of its length), the round "home" end toward the railing.
+  // Owner, 17 Dec 2026, on the west lane: "just use a normal ground texture. Do not add anything in the middle", so
+  // only the south dead end keeps one.
   const PW = 2.8, PL = 5.6;
-  k.decals.ground(-40, -3, PW, PL, Math.PI / 2, 'piko');
-  k.decals.ground(40, -3, PW, PL, -Math.PI / 2, 'piko');
   k.decals.ground(0, 37.9, PW, PL, Math.PI / 2, 'piko');
   // drain grates along the kerbs of the main streets
   for (const [x, z] of [[-18.5, -24], [18.5, -24], [-24, 30.6], [24, 30.6], [0, 35.4], [-22.4, 2], [22.4, 2]] as const) {
@@ -1268,11 +1366,22 @@ function roadPaint(k: StreetBuild): void {
     const e = 0.9;
     const cx = (w.minX + w.maxX) / 2, cz = (w.minZ + w.maxZ) / 2, sx = w.maxX - w.minX, sz = w.maxZ - w.minZ;
     k.solid.box(cx, 0.02, cz, sx + e * 2, 0.04, sz + e * 2, '#9c968a'); // concrete sidewalk
-    // kerb edge line
-    k.solid.box(cx, 0.03, w.minZ - e, sx + e * 2, 0.06, 0.12, '#c2bcaf');
-    k.solid.box(cx, 0.03, w.maxZ + e, sx + e * 2, 0.06, 0.12, '#c2bcaf');
-    k.solid.box(w.minX - e, 0.03, cz, 0.12, 0.06, sz + e * 2, '#c2bcaf');
-    k.solid.box(w.maxX + e, 0.03, cz, 0.12, 0.06, sz + e * 2, '#c2bcaf');
+    // kerb edge line. Decision 079 (owner, 17 Dec 2026, on a dead-end lane: "just use a normal ground texture. Do not
+    // add anything in the middle"): where another house stands within 3.6 m (an alley or lane), there is no kerb and
+    // the pavement runs from wall to wall instead of leaving kerb lines and a strip of road down the middle.
+    const sides = [
+      { x: cx, z: w.minZ - e, lx: sx + e * 2, lz: 0.12, fx: cx, fz: w.minZ, ox: 0, oz: -1 },
+      { x: cx, z: w.maxZ + e, lx: sx + e * 2, lz: 0.12, fx: cx, fz: w.maxZ, ox: 0, oz: 1 },
+      { x: w.minX - e, z: cz, lx: 0.12, lz: sz + e * 2, fx: w.minX, fz: cz, ox: -1, oz: 0 },
+      { x: w.maxX + e, z: cz, lx: 0.12, lz: sz + e * 2, fx: w.maxX, fz: cz, ox: 1, oz: 0 },
+    ];
+    for (const S of sides) {
+      const hit = rayToHouse(S.fx + S.ox * 0.1, S.fz + S.oz * 0.1, S.ox, S.oz, 3.6);
+      if (!hit) { k.solid.box(S.x, 0.03, S.z, S.lx, 0.06, S.lz, '#c2bcaf'); continue; }
+      const d = hit.d + 0.1;
+      if (S.ox) k.solid.box(S.fx + S.ox * d / 2, 0.02, cz, d, 0.04, sz, '#9c968a');
+      else k.solid.box(cx, 0.02, S.fz + S.oz * d / 2, sx, 0.04, d, '#9c968a');
+    }
   }
 }
 
@@ -1290,6 +1399,7 @@ export function buildStreet(opts: { colors?: Record<TeamSlot, string> } = {}): S
   overhead(k, rand);
   banners(k);
   groundArt(k);
+  alleyLitter(k, rand);
   debris(k);
   bakeLight(k);
   return k;

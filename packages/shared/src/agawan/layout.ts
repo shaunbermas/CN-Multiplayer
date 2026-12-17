@@ -23,7 +23,7 @@ export type AgawanWallKind = 'shell' | 'house' | 'fence' | 'barrier' | 'crate' |
   | 'pole'
   // Decision 079 (owner, 17 Dec 2026): sari-sari stores and banchetto food stalls that turn the open street into a
   // maze, and the railings that close the dead ends where a house used to stand (the misty mountains show beyond).
-  | 'sarisari' | 'banchetto' | 'railing';
+  | 'sarisari' | 'banchetto' | 'railing' | 'trash';
 
 export interface AgawanWall extends Rect {
   kind: AgawanWallKind;
@@ -80,7 +80,7 @@ export interface AgawanLayout {
 const HEIGHT: Record<AgawanWallKind, number> = {
   shell: 6, house: 5, fence: 1.2, barrier: 0.9, crate: 1.4, jeepney: 2.4, tricycle: 1.6, kiosk: 2.4, cart: 1.2, planter: 0.7, bench: 0.5, stall: 2.2, tree: 6,
   gifts: 1.2, garden: 1.0, swing: 2.2, slide: 2.0, seesaw: 0.6, hoop: 3.0, pole: 9.1,
-  sarisari: 2.7, banchetto: 2.3, railing: 1.1,
+  sarisari: 2.7, banchetto: 2.3, railing: 1.1, trash: 1.0,
 };
 
 /** Gutter centre line, measured out from a house face (matches the client's gutter strip: 0.9 m kerb + 0.21 m). */
@@ -216,7 +216,7 @@ export function buildAgawanLayout(): AgawanLayout {
   const market: AgawanWall[] = [
     // west field (between the W1 block and the A-B street): a store and stalls that break the long views
     prop('sarisari', -27.5, -10.5, 3, 2.4, 'S02A_SARI_W1'),
-    prop('banchetto', -23.5, -7.5, 2, 1, 'S02A_BAN_W1'),
+    prop('banchetto', -22.5, -12.5, 2, 1, 'S02A_BAN_W1'), // moved off the A-B street barrier (owner, 17 Dec 2026: two assets stacked)
     prop('banchetto', -29.5, -6.8, 1, 2, 'S02A_BAN_W2'),
     prop('sarisari', -28.5, 4, 2.4, 3, 'S02A_SARI_W2'),
     prop('banchetto', -25, 0.5, 1, 2, 'S02A_BAN_W3'),
@@ -231,6 +231,13 @@ export function buildAgawanLayout(): AgawanLayout {
     prop('sarisari', -11, 4.5, 2.4, 2, 'S02A_SARI_W4'),
     prop('banchetto', -7, -13.5, 1, 2, 'S02A_BAN_W7'),
     prop('banchetto', -9.5, 26.5, 2, 1, 'S02A_BAN_W8'),
+    // Owner, 17 Dec 2026: "On the side, add a blocking asset to make it more narrow. Add assets like trashcans, trashes,
+    // as alley way in the philippines are mostly dirty". Trash piles (bins, sacks, a drum) take turns on each side of
+    // the dead-end lanes so a player has to weave through, and one sits in each corner of the south dead end.
+    prop('trash', -35.2, -3.85, 1.6, 1.3, 'S02A_TRASH_W1'),
+    prop('trash', -40.4, -2.15, 1.6, 1.3, 'S02A_TRASH_W2'),
+    prop('trash', -45.4, -3.85, 1.6, 1.3, 'S02A_TRASH_W3'),
+    prop('trash', -5.25, 37.4, 1.5, 1.6, 'S02A_TRASH_W4'),
   ];
   for (const m of market) W(m, mirror(m, m.id.replace('_W', '_E')));
 
