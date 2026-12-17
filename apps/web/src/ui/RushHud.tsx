@@ -47,17 +47,14 @@ export function RushClock({ room }: { room: TrialRoom }) {
   );
 }
 
-/** The six power-up icons (one gift-box shape, six symbols; reference pack asset bible). */
+/** The three power-up icons (decision 086: Peppermint Turbo, Bubble Shield, Icicle Path). */
 export function ItemIcon({ item, size = 34 }: { item: RushItem; size?: number }) {
-  const c = { turbo: '#e8364a', float: '#74c0fc', shield: '#63e6be', decoy: '#c98c58', frost: '#a5d8ff', pulse: '#ffd43b' }[item];
+  const c = { turbo: '#e8364a', shield: '#63e6be', frost: '#a5d8ff' }[item];
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" className={`rush-icon ${item}`}>
       {item === 'turbo' && <><circle cx="16" cy="16" r="12" fill="#fff" stroke={c} strokeWidth="2" /><path d="M16 4a12 12 0 0 1 0 24M16 4a12 12 0 0 0-8 21M16 4a12 12 0 0 1 9 20" stroke={c} strokeWidth="3.4" fill="none" /></>}
-      {item === 'float' && <><circle cx="16" cy="14" r="10" fill={c} fillOpacity="0.35" stroke={c} strokeWidth="2" /><rect x="9" y="24" width="14" height="5" rx="1.5" fill="#8d5a3b" /><circle cx="13" cy="11" r="1.4" fill="#fff" /><circle cx="19" cy="15" r="1.1" fill="#fff" /></>}
       {item === 'shield' && <><circle cx="16" cy="16" r="12" fill={c} fillOpacity="0.25" stroke={c} strokeWidth="2.4" /><path d="M10 12a7 7 0 0 1 6-4" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round" /></>}
-      {item === 'decoy' && <><circle cx="16" cy="9" r="5" fill={c} /><path d="M8 28l3-12h10l3 12z" fill={c} /><path d="M9 18h14" stroke="#fff" strokeWidth="1.6" strokeDasharray="2 2" /><circle cx="14.3" cy="8.5" r="0.9" fill="#3b2314" /><circle cx="17.7" cy="8.5" r="0.9" fill="#3b2314" /></>}
       {item === 'frost' && <g stroke={c} strokeWidth="2.4" strokeLinecap="round"><path d="M16 3v26M4.7 9.5l22.6 13M4.7 22.5l22.6-13" /><path d="M13 6l3 3 3-3M13 26l3-3 3 3" fill="none" /></g>}
-      {item === 'pulse' && <><path d="M16 5c-5 0-8 4-8 10v5l-2 3h20l-2-3v-5c0-6-3-10-8-10z" fill={c} /><circle cx="16" cy="26" r="2.4" fill={c} /><path d="M3 12a14 14 0 0 1 3-6M29 12a14 14 0 0 0-3-6" stroke={c} strokeWidth="2" fill="none" strokeLinecap="round" /></>}
     </svg>
   );
 }

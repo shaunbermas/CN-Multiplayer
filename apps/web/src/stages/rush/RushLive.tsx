@@ -1,15 +1,15 @@
 // Christmas Rush (Stage 03, Phase 02): everything on the course that moves or comes and goes. Positions come from the
-// same shared functions the room uses (obstacles: a function of race time; Santa, gift boxes, decoys, Frost Trail
+// same shared functions the room uses (obstacles: a function of race time; Santa, gift boxes, Icicle Path
 // and shields: the room's public race state), so what you see is what the room decides. Low-poly kit meshes, one
 // draw call per obstacle or per instanced set; no particles, no physics.
 //   obstacles  peppermint barrier, gift cart, jack-in-the-box elves, pop-up snowmen, toy soldiers, swinging candy
 //              canes, a spinning gear, falling gift boxes (with a shadow warning), the factory conveyors' chevrons
 //   Santa      one original Santa on a sleigh with two reindeer (brown noses), lane warning ribbon, bells
-//   power-ups  gift boxes (one mesh, bobbing), Gingerbread Decoys, Frost Trail patches, Bubble Shields, Pulse rings
+//   power-ups  gift boxes (one mesh, bobbing), Icicle Path patches, Bubble Shields, boost flames
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { energyShell, flameCone, flameGeometry, shockGeometry, shockwave, speedLines } from './rushFxMaterials.ts';
+import { energyShell, flameCone, flameGeometry, speedLines } from './rushFxMaterials.ts';
 import { RUSH, obstacleAt, rng, sampleAt, type Obstacle } from '@cn-trials/shared';
 import { CANDY, cupcake, gingerbread, lollipop, reindeer } from './RushArt.tsx';
 import type { TrialRoom } from '../../net.ts';
@@ -26,12 +26,14 @@ import { kartPoses, localKart, rushObstacles, rushRaceT, rushTrack as track } fr
 function iceShards(r: number): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   const rand = rng(7301);
-  for (let i = 0; i < 6; i++) {
-    const g = new THREE.OctahedronGeometry(1, 0);
-    const a = rand() * Math.PI * 2, d = r * (0.15 + rand() * 0.55), h = 0.25 + rand() * 0.35;
-    g.scale(0.09 + rand() * 0.07, h, 0.09 + rand() * 0.07);
+  // decision 086: the Icicle Path, a cluster of sharp icicles jutting out of the ice (spins rivals out)
+  for (let i = 0; i < 9; i++) {
+    const g = new THREE.ConeGeometry(1, 1, 5, 1);
+    const a = rand() * Math.PI * 2, d = r * (0.1 + rand() * 0.6), h = 0.35 + rand() * 0.55;
+    g.translate(0, 0.5, 0);
+    g.scale(0.07 + rand() * 0.07, h, 0.07 + rand() * 0.07);
     g.rotateZ((rand() - 0.5) * 0.7); g.rotateX((rand() - 0.5) * 0.7);
-    g.translate(Math.cos(a) * d, h * 0.55, Math.sin(a) * d);
+    g.translate(Math.cos(a) * d, -0.05, Math.sin(a) * d);
     parts.push(g.toNonIndexed());
   }
   const pos: number[] = [];
@@ -42,7 +44,7 @@ function iceShards(r: number): THREE.BufferGeometry {
   return out;
 }
 
-export const rushLive = { boxes: 0, santa: 'idle', santaVisible: false, warnLane: '', decoys: 0, frost: 0, shields: 0, trails: 0, globes: 0, obstacles: 0, obstaclesOut: 0, flames: 0, speedLines: 0 };
+export const rushLive = { boxes: 0, santa: 'idle', santaVisible: false, warnLane: '', frost: 0, shields: 0, trails: 0, obstacles: 0, obstaclesOut: 0, flames: 0, speedLines: 0 };
 
 
 /** Which obstacles wear a different look (by id). */
@@ -539,27 +541,15 @@ function Santa({ room }: { room: TrialRoom }) {
   </>;
 }
 
-/** Gift boxes, decoys, Frost Trail patches, Bubble Shields, Turbo trails, Float globes and Pulse rings (instanced). */
+/** Gift boxes, Icicle Path patches, Bubble Shields and Turbo flames (instanced). */
 function PowerUps({ room }: { room: TrialRoom }) {
   const sets = useMemo(() => {
     const box = new Kit({ soft: true }).add('box', '#ffffff', 0, 0, 0, 1.1, 1.1, 1.1).geometry();
     const ribbon = new Kit({ soft: true }).add('box', '#ffd43b', 0, 0, 0, 0.24, 1.14, 1.14).add('box', '#ffd43b', 0, 0, 0, 1.14, 1.14, 0.24).add('ring', '#ffd43b', -0.15, 0.62, 0, 0.22, 0.22, 0.22, 0.6).add('ring', '#ffd43b', 0.15, 0.62, 0, 0.22, 0.22, 0.22, -0.6).geometry();
-    const decoy = new Kit({ soft: true });
-    // a gingerbread kart with a gingerbread driver (white icing)
-    decoy.add('box', '#b5713b', 0, 0.45, 0, 1.4, 0.5, 2.1); decoy.add('box', '#fff8f0', 0, 0.72, 0, 1.42, 0.06, 2.12);
-    for (const [x, z] of [[-0.75, -0.7], [0.75, -0.7], [-0.75, 0.7], [0.75, 0.7]]) decoy.add('cyl', '#5c3a1e', x, 0.3, z, 0.3, 0.2, 0.3, 0, 0, Math.PI / 2);
-    decoy.add('cyl', '#b5713b', 0, 1.1, 0.2, 0.35, 0.8, 0.25); decoy.add('ball', '#b5713b', 0, 1.75, 0.2, 0.3, 0.3, 0.22);
-    decoy.add('ball', '#fff8f0', -0.1, 1.8, -0.02, 0.05, 0.05, 0.05); decoy.add('ball', '#fff8f0', 0.1, 1.8, -0.02, 0.05, 0.05, 0.05); decoy.add('box', '#e8364a', 0, 1.25, -0.06, 0.1, 0.1, 0.05);
     const mk = (geo: THREE.BufferGeometry, mat: THREE.Material, n: number, name: string) => { const im = new THREE.InstancedMesh(geo, mat, n); im.name = name; im.count = 0; im.frustumCulled = false; return im; };
     return {
       boxes: mk(box, new THREE.MeshStandardMaterial({ roughness: 0.4, emissive: '#331100', emissiveIntensity: 0.4 }), RUSH.items.maxBoxes, 'RUSH_GIFT_BOXES'),
       ribbons: mk(ribbon, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), RUSH.items.maxBoxes, 'RUSH_GIFT_RIBBONS'),
-      // Gingerbread Decoy: a brief, see-through gingerbread double of a kart (owner brief: translucent duplicate)
-      decoys: mk(decoy.geometry(), Object.assign(kitLit(), { transparent: true, opacity: 0.62, depthWrite: false }), 32, 'RUSH_DECOYS'),
-      // Snowglobe Float: a faint glowing globe round the kart and a soft glow on the road under it
-      // decision 077: a snow-globe shell with a glass rim, a soap-film sheen and snow swirling inside
-      globes: mk(new THREE.SphereGeometry(1.9, 28, 18), energyShell({ color: '#a5d8ff', rim: '#dff1ff', kind: 'globe' }), 32, 'RUSH_FLOAT_GLOBES'),
-      glows: mk(new THREE.CircleGeometry(1.6, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#74c0fc', transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }), 32, 'RUSH_FLOAT_GLOWS'),
       // Frost Trail (owner 16 Dec 2026: "make it look like an actual ice instead of just a circle shape with color"):
       // a frozen puddle of faceted crystals with a frosted rim and an uneven edge (T03_Frost), glossy, each patch
       // turned its own way, with a little cluster of standing ice shards in it
@@ -567,15 +557,11 @@ function PowerUps({ room }: { room: TrialRoom }) {
       shards: mk(iceShards(RUSH.items.frost.patchR), litMaterial({ color: '#d8f3ff', roughness: 0.05, metalness: 0.1, envMap: candyEnv(), envMapIntensity: 1.1, transparent: true, opacity: 0.88, emissive: '#3a8cc4', emissiveIntensity: 0.3, flatShading: true }), 320, 'RUSH_FROST_SHARDS'),
       // decision 077: a real bubble: clear in the middle, a bright rim, rainbow film and faint rippling cells
       shields: mk(new THREE.SphereGeometry(1.7, 28, 18), energyShell({ color: '#63e6be', rim: '#c3fae8', kind: 'shield' }), 32, 'RUSH_SHIELDS'),
-      // decision 077: the Pulse is a wall of golden air that rushes out and fades (two a beat apart)
-      rings: mk(shockGeometry(), shockwave('#ffd43b'), 8, 'RUSH_PULSE_RINGS'),
       // decision 077: boost and Turbo flames from both exhausts (the particles in RushFx.tsx ride on top of these)
       flames: mk(flameGeometry(), flameCone(), 64, 'RUSH_BOOST_FLAMES'),
     };
   }, []);
   useEffect(() => () => { for (const im of Object.values(sets)) { im.geometry.dispose(); (im.material as THREE.Material).dispose(); } }, [sets]);
-  const pulses = useRef<{ x: number; y: number; z: number; t: number }[]>([]);
-  const feedSeen = useRef(0);
   const tmp = useMemo(() => ({ m: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(), v: new THREE.Vector3(), s: new THREE.Vector3(), c: new THREE.Color() }), []);
   const lines = useMemo(() => speedLines(), []);
   useEffect(() => () => { lines.geometry.dispose(); (lines.material as THREE.Material).dispose(); }, [lines]);
@@ -586,7 +572,7 @@ function PowerUps({ room }: { room: TrialRoom }) {
     const { m, q, e, v, s, c } = tmp;
     // effects per kart (the room's, plus a review/test hook that can show any effect on any kart)
     const fxMap: Record<string, string> = { ...(r?.fx ?? {}), ...((window as unknown as { __cnFx?: Record<string, string> }).__cnFx ?? {}) };
-    for (const k of ['globes', 'shields', 'flames'] as const) (sets[k].material as THREE.ShaderMaterial).uniforms.uTime.value = t;
+    for (const k of ['shields', 'flames'] as const) (sets[k].material as THREE.ShaderMaterial).uniforms.uTime.value = t;
     // gift boxes: bob and turn
     const ids = r?.boxes ?? [];
     ids.forEach((id, i) => {
@@ -599,10 +585,6 @@ function PowerUps({ room }: { room: TrialRoom }) {
     sets.boxes.count = sets.ribbons.count = ids.length;
     sets.boxes.instanceMatrix.needsUpdate = sets.ribbons.instanceMatrix.needsUpdate = true;
     if (sets.boxes.instanceColor) sets.boxes.instanceColor.needsUpdate = true;
-    // decoys
-    const dec = r?.decoys ?? [];
-    dec.forEach((d, i) => { m.compose(v.set(d.x, groundY(d.x, d.z) + 0.02, d.z), q.setFromEuler(e.set(0, d.yaw + Math.sin(t * 9) * 0.05, 0)), s.set(1, 1, 1)); sets.decoys.setMatrixAt(i, m); });
-    sets.decoys.count = dec.length; sets.decoys.instanceMatrix.needsUpdate = true;
     // Frost Trail patches
     const fr = (r?.frost ?? []).slice(0, 320);
     fr.forEach((f, i) => {
@@ -625,8 +607,8 @@ function PowerUps({ room }: { room: TrialRoom }) {
       sets.shields.setMatrixAt(n++, m);
     }
     sets.shields.count = n; sets.shields.instanceMatrix.needsUpdate = true;
-    // Peppermint Turbo trails (and your own Space boost), Snowglobe Float glow
-    let tn = 0, gn = 0, fn = 0;
+    // Peppermint Turbo trails (and your own Space boost)
+    let tn = 0, fn = 0;
     for (const [id, pose] of kartPoses) {
       if (!pose.visible || !room.players.has(id)) continue;
       const fx = fxMap[id] ?? '';
@@ -648,15 +630,7 @@ function PowerUps({ room }: { room: TrialRoom }) {
           }
         }
       }
-      if (fx.includes('F') && gn < 32) {
-        const k = 1 + Math.sin(t * 4 + gn) * 0.05;
-        m.compose(v.set(pose.x, pose.y + 0.8, pose.z), q.identity(), s.set(k, k, k)); sets.globes.setMatrixAt(gn, m);
-        const gy = groundY(pose.x, pose.z) + 0.06;
-        m.compose(v.set(pose.x, gy, pose.z), q.identity(), s.set(k, 1, k)); sets.glows.setMatrixAt(gn, m);
-        gn++;
-      }
     }
-    sets.globes.count = sets.glows.count = gn; sets.globes.instanceMatrix.needsUpdate = sets.glows.instanceMatrix.needsUpdate = true;
     sets.flames.count = fn; sets.flames.instanceMatrix.needsUpdate = true;
     // your own boost: speed lines rush out from the middle of the screen
     const myFx = fxMap[room.id] ?? '';
@@ -667,32 +641,14 @@ function PowerUps({ room }: { room: TrialRoom }) {
     lu.uAmount.value = boostLook.current; lu.uTime.value = t; lu.uAspect.value = st.size.width / Math.max(1, st.size.height);
     lines.visible = boostLook.current > 0.01;
     rushLive.flames = fn; rushLive.speedLines = boostLook.current;
-    rushLive.trails = tn / 2; rushLive.globes = gn;
-    // Jingle Bell Pulse: a golden ring that grows to the pulse radius
-    for (const ev of room.rushFeed) {
-      if (ev.n <= feedSeen.current) continue;
-      feedSeen.current = ev.n;
-      if (ev.kind === 'use' && ev.item === 'pulse') { const pose = kartPoses.get(ev.id); if (pose) pulses.current.push({ x: pose.x, y: pose.y + 0.5, z: pose.z, t: 0 }); }
-    }
-    const hook = window as unknown as { __cnPulseAt?: (x: number, y: number, z: number) => void };
-    hook.__cnPulseAt ??= (x, y, z) => { pulses.current.push({ x, y, z, t: 0 }); };
-    // two rings a beat apart, like a sound wave from the bell (a frame hitch does not skip the ring)
-    pulses.current = pulses.current.filter((p) => (p.t += Math.min(dt, 0.05)) < 0.75).slice(-4);
-    let rn = 0;
-    for (const p of pulses.current) for (const lag of [0, 0.15]) {
-      const u = (p.t - lag) / 0.6;
-      if (u < 0 || u > 1) continue;
-      const rr = 0.5 + (RUSH.items.pulse.radius - 0.5) * u;
-      m.compose(v.set(p.x, p.y - 0.4, p.z), q.identity(), s.set(rr, 0.15 + (1 - u) * 2.45, rr)); sets.rings.setMatrixAt(rn++, m);
-    }
-    sets.rings.count = rn; sets.rings.instanceMatrix.needsUpdate = true;
-    rushLive.boxes = ids.length; rushLive.decoys = dec.length; rushLive.frost = fr.length; rushLive.shields = n;
+    rushLive.trails = tn / 2;
+    rushLive.boxes = ids.length; rushLive.frost = fr.length; rushLive.shields = n;
   });
   return <>{Object.values(sets).map((im) => <primitive key={im.name} object={im} />)}<primitive object={lines} /></>;
 }
 
 const hintG = { i: -1 };
-/** Road height under a point (decoys and Frost Trail lie on the road): nearest centreline sample, searched locally. */
+/** Road height under a point (the Icicle Path lies on the road): nearest centreline sample, searched locally. */
 function groundY(x: number, z: number): number {
   let best = 0, bd = Infinity;
   const a = track.samples;

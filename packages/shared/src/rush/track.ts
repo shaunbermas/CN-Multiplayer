@@ -60,6 +60,8 @@ export interface Track {
   gaps: Gap[];
   conveyors: (Zone & { dir: 1 | -1 })[];
   pads: Zone[];
+  /** Decision 086: water on the road. `deep` slows the kart; shallow slush makes it slippery for a while. */
+  water: (Zone & { deep: boolean })[];
   /** Fixed gift-box spawn points (the room keeps at most RUSH.items.maxBoxes of them filled). */
   boxSpawns: { id: number; s: number; lat: number; x: number; z: number }[];
   /** Santa's charge zones (in the Reindeer Pursuit) and the three lanes he charges along (lat, m). */
@@ -198,7 +200,7 @@ export function buildTrack(): Track {
   const track: Track = {
     samples, length, sections, checkpoints: [], startS: START_S, finishS, props: [], jumps: [], grid: [],
     bounds: { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity },
-    coaster: { from: 0, to: 0, parts: [] }, ice: [], gaps: [], conveyors: [], pads: [], boxSpawns: [], santaZones: [], santaLanes: [],
+    coaster: { from: 0, to: 0, parts: [] }, ice: [], gaps: [], conveyors: [], pads: [], water: [], boxSpawns: [], santaZones: [], santaLanes: [],
   };
   for (const p of samples) {
     const r = p.half + 30;
@@ -240,7 +242,9 @@ export function buildTrack(): Track {
   at('PURSUIT_PINE_1', 'tree', pu + 96, 0, 1.6); // between two of Santa's zones
   // Small jumps (visual hop; the road under them is solid except the ramp gaps). The Canyon Cliff Jump's arc runs from
   // the kicker's lip over the 18 m chasm to the far cliff.
-  track.jumps.push({ s: b + 112, len: 30, h: 3.4 }, { s: sections[2].to - 10, len: 14, h: 1.0 }, { s: lk + 200, len: 14, h: 1.1 }, { s: f + 150, len: 14, h: 1.3 });
+  // Decision 086 (owner, 17 Dec 2026: "In stage 3, totally remove the jump functionality (Just for show)"): the small
+  // show-only hops are gone; only the Canyon Cliff Jump's real arc stays.
+  track.jumps.push({ s: b + 112, len: 30, h: 3.4 });
   // Phase 02 zones
   const lift = c + 64;
   track.coaster = {
@@ -267,6 +271,16 @@ export function buildTrack(): Track {
     { s0: f + 40, s1: f + 68, lat0: W(2), lat1: W(9), dir: -1 },
   ];
   track.pads = [{ s0: f + 144, s1: f + 152, lat0: W(-6), lat1: W(6) }];
+  // decision 086: snowmelt on the road (never on the plaza or factory roads, decision 069; never on the ice or gaps).
+  // Each covers part of the road only, so there is always a dry line past it.
+  track.water = [
+    { s0: m + 58, s1: m + 74, lat0: W(1), lat1: W(7), deep: false },
+    { s0: m + 150, s1: m + 166, lat0: W(-7), lat1: W(-1), deep: false },
+    { s0: lk + 60, s1: lk + 76, lat0: W(3), lat1: W(12), deep: true },
+    { s0: lk + 196, s1: lk + 210, lat0: W(-12), lat1: W(-3), deep: false },
+    { s0: pu + 200, s1: pu + 222, lat0: W(1.5), lat1: W(8.5), deep: false },
+    { s0: pu + 236, s1: pu + 254, lat0: W(-8.5), lat1: W(-1.5), deep: true },
+  ];
   const spawns: [number, number][] = [
     [pz + 160, 5], [pz + 160, -5], [m + 30, 0], [m + 205, 4], [m + 205, -4], [b + 40, 0], [b + 190, 0], [c + 30, 3], [c + 30, -3],
     [lk + 10, -5], [lk + 95, 6], [lk + 205, 0], [pu + 6, 5], [pu + 6, -5], [pu + 100, 5], [pu + 180, -6], [f + 85, 0], [f + 125, 4],

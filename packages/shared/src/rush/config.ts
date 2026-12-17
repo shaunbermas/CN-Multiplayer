@@ -38,6 +38,9 @@ export const RUSH = {
     steerRate: 9,
     /** Sideways grip (1/s): how fast sideways sliding dies away. High = arcade grip, no excessive drifting. */
     grip: 9,
+    /** Decision 086: a firm hit on a prop or moving obstacle bounces back this share of the speed into it, and turns
+     *  the kart away by up to propYawKick (rad). */
+    propBounce: 0.3, propYawKick: 0.45,
     /** Wall contact: speed kept per scrape step, and the extra loss for a head-on hit (share of the speed into it). */
     scrapeKeep: 0.985,
     wallImpactLoss: 0.6,
@@ -54,6 +57,9 @@ export const RUSH = {
     minImpact: 2.5,
     /** Sideways nudge speed given to the bumped kart (m/s), fading with the grip. */
     nudge: 4.5,
+    /** Decision 086: the shove along the line between the karts is this share of the closing speed (m/s), at most
+     *  maxShove; the hitter loses hitterLoss of it; the kart that was hit turns by up to yawKick (rad). */
+    shoveShare: 0.55, maxShove: 7, hitterLoss: 0.35, yawKick: 0.35,
     /** Speed limit while bumped (share of normal) and for how long (s). */
     slowFactor: 0.7,
     slowS: 0.8,
@@ -160,7 +166,7 @@ export const RUSH = {
    *  fall. So only 1 player will be able to pass this"). The first kart onto a patch cracks it as it crosses and the
    *  ice falls in `trailM` behind it, so nobody can follow it across; once it is across (or after `holdS` on it) the
    *  rest falls in over `collapseS`. Every kart on the fallen part sinks (`sinkS`), floats frozen (`frozenS`) and
-   *  thaws onto the snow beside the hole. The hole stays open water for `openS` (a Snowglobe Float passes over),
+   *  thaws onto the snow beside the hole. The hole stays open water for `openS`,
    *  then freezes over. */
   thinIce: { trailM: 2.5, collapseS: 0.8, holdS: 6, openS: 5, sinkS: 0.7, frozenS: 2.0 },
 
@@ -179,8 +185,6 @@ export const RUSH = {
     triggerAheadM: 55,
     /** Same-player repeated hit protection (s). */
     repeatS: 12,
-    /** A Gingerbread Decoy draws the charge when it is this close (m) to the zone. */
-    decoyRangeM: 30,
     /** After a hit: the knock lasts this long before the rewind (s). */
     knockS: 0.7,
   },
@@ -189,14 +193,24 @@ export const RUSH = {
   items: {
     maxBoxes: 8, respawnS: 4, pickupR: 2.2,
     turbo: { speed: 1.3, durationS: 3 },
-    floatS: 2.5,
+    /** Decision 086: the Bubble Shield blocks every obstacle while it is up (Santa, hazards, bumps, icicles). */
     shieldS: 5,
-    decoyS: 4,
     frost: { durationS: 3, dropEveryS: 0.25, patchR: 1.8, patchLifeS: 4 },
-    pulse: { radius: 5, stunS: 0.7, slow: 0.55 },
+    /** Decision 086 (owner, 17 Dec 2026: "icicle path that let the players who stepped on it will spin their card
+     *  uncontrollably"): a rival who drives on an Icicle Path patch spins out for `spinS` (no steering, no throttle,
+     *  speed limit x `spinSlow`), turning `spinRate` rad/s; then `spinCdS` before the next spin can start. */
+    spin: { spinS: 1.3, spinRate: 8.5, spinSlow: 0.55, spinCdS: 1.6 },
     /** Bots use an item this long after picking it up (s, range). */
     botUseMinS: 1.5, botUseMaxS: 6,
   },
+
+  /** Water on the road (decision 086, owner 17 Dec 2026: "Add a slippery area since its snowing add the physics water
+   *  ... users who stepped on the water part either slow down due to the water depth and some parts wherein the water
+   *  is just somewhat not that deep have slippery wherein players will have a hard time controlling their carts for
+   *  2-3 seconds (Do not show a UI or timer above)"). Deep water: the speed limit drops to `deepSpeed` while in it
+   *  and for `deepAfterS` after. Shallow slush: for `slushS` after touching it the grip is x `slushGrip`, the wheel
+   *  answers at x `slushSteer` and the kart drifts (`slushDrift` rad/s). No HUD for either. */
+  water: { deepSpeed: 0.5, deepAfterS: 0.35, slushS: 2.5, slushGrip: 0.16, slushSteer: 0.35, slushDrift: 0.7 },
 
   /** Scripted hazards and moving obstacles: what a hit does (never a rewind). */
   hazards: {
@@ -216,12 +230,13 @@ export const RUSH = {
 /** The kart's top speed as a multiple of the walking speed (4 m/s), for the room's report checks. */
 export const RUSH_WALK_SCALE = RUSH.kart.maxSpeed / 4;
 
-/** The six power-ups (reference pack). */
-export const RUSH_ITEMS = ['turbo', 'float', 'shield', 'decoy', 'frost', 'pulse'] as const;
+/** The power-ups. Decision 086 (owner, 17 Dec 2026: "remove all the gift power ups and retain only 3. The speed
+ *  booster, the icicle pathway, and the shield. Remove the rest as those are unecessary"): Peppermint Turbo, Bubble
+ *  Shield and Icicle Path only; the Snowglobe Float, Gingerbread Decoy and Jingle Bell Pulse are gone. */
+export const RUSH_ITEMS = ['turbo', 'shield', 'frost'] as const;
 export type RushItem = (typeof RUSH_ITEMS)[number];
-/** Decision 077 (owner: "there's no point in adding a power up or a booster of jump power here if there's nothing to
- *  jump on to"): gift boxes no longer give the Snowglobe Float (its code stays; the bridge gaps are cleared at speed). */
-export const RUSH_BOX_ITEMS: readonly RushItem[] = RUSH_ITEMS.filter((i) => i !== 'float');
+/** What a gift box gives (decision 086: every power-up there is). */
+export const RUSH_BOX_ITEMS: readonly RushItem[] = ['turbo', 'shield', 'frost'];
 export const RUSH_ITEM_NAMES: Record<RushItem, string> = {
-  turbo: 'Peppermint Turbo', float: 'Snowglobe Float', shield: 'Bubble Shield', decoy: 'Gingerbread Decoy', frost: 'Frost Trail', pulse: 'Jingle Bell Pulse',
+  turbo: 'Peppermint Turbo', shield: 'Bubble Shield', frost: 'Icicle Path',
 };
