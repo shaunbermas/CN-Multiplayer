@@ -21,6 +21,18 @@ function describeClose(code: number, reason: string): Lost {
   return { title: 'Connection lost', detail: reason || 'The connection to the room dropped.', canRetry: true };
 }
 
+/**
+ * The nickname a player joined with is kept for this browser tab (owner, 17 Dec 2026): it survives playing, going back
+ * to the menu and reloads, and is forgotten when the tab is closed (sessionStorage, not localStorage).
+ */
+const NICK_KEY = 'cn-trial-nickname';
+function savedNickname(): string {
+  try { return sessionStorage.getItem(NICK_KEY) ?? ''; } catch { return ''; }
+}
+function saveNickname(name: string) {
+  try { sessionStorage.setItem(NICK_KEY, name); } catch { /* storage unavailable: the menu just asks again */ }
+}
+
 export function App() {
   const params = new URLSearchParams(location.search);
   const invite = params.get('room');
@@ -38,6 +50,7 @@ export function App() {
     try {
       const r = await joinTrial(name, code);
       hud.connected = true; hud.name = name;
+      saveNickname(name);
       if (code !== 'default') {
         // Keep the room in the address bar (shareable, survives a reload); keep other parameters too.
         const q = new URLSearchParams(location.search);
@@ -91,7 +104,7 @@ export function App() {
     );
   }
   return (
-    <MainMenu initialName={params.get('name') ?? ''} inviteCode={invite} busy={busy} error={error}
+    <MainMenu initialName={params.get('name') ?? savedNickname()} inviteCode={invite} busy={busy} error={error}
       onJoin={(name, code) => void join(name, code ?? newRoomCode())} />
   );
 }
