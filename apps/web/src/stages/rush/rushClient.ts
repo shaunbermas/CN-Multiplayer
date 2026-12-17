@@ -29,6 +29,8 @@ export const localKart = {
   s: 0, lat: 0,
   /** Seconds of the wobble after a bump (presentation). */
   wobble: 0,
+  /** Decision 086: seconds of an Icicle Path spin-out left (presentation), and the water under the kart now. */
+  spinOutFx: 0, water: '' as '' | 'deep' | 'slush',
   /** Seconds of the speed-line / boost glow left. */
   boostFx: 0,
   /** Seconds of the "rewind" screen effect left. */
@@ -49,7 +51,7 @@ export function resetLocalKart(x: number, z: number, h: number): void {
   // room's own kart.
   const o = localKart.k;
   localKart.k = newKart(x, z, h);
-  if (o) Object.assign(localKart.k, { boostCd: o.boostCd, turboLeft: o.turboLeft, floatLeft: o.floatLeft });
+  if (o) Object.assign(localKart.k, { boostCd: o.boostCd, turboLeft: o.turboLeft });
   localKart.prev = { x, z, h };
   localKart.render = { x, z, h };
   localKart.fallT = -1;
