@@ -69,8 +69,23 @@ export const rushNight = { n: 0, target: 0 };
  * out over `ramp` m. Looks only: the race rules are the same. Review hook: window.__cnWhiteout (0..1).
  */
 export const RUSH_WHITEOUT = { s0: 1065, s1: 1160, ramp: 35, fog: 3.4 };
-/** The current whiteout level (0..1), eased; written by RushSky, read by the matte layers and the blizzard. */
-export const rushWeather = { whiteout: 0 };
+/** The current whiteout level (0..1), eased; written by RushSky, read by the matte layers and the blizzard. `mist` is
+ *  the cliff fog (0..1). */
+export const rushWeather = { whiteout: 0, mist: 0 };
+
+/**
+ * The cliff fog (decision 089, owner 18 Dec 2026: "add a mist/fog on the cliff part so users will be surprised when they
+ * see that they need to cross that cliff"): a still, thick fog bank over the cliff road, the kicker and the chasm (no
+ * wind), so the drop shows only some 20 m ahead. Looks only. Review hook: window.__cnCliffMist (0..1).
+ */
+const CLIFF = track.gaps.find((g) => g.cliff);
+export const RUSH_CLIFF_MIST = { s0: (CLIFF?.s0 ?? 0) - 42, s1: (CLIFF?.s1 ?? 0) + 6, ramp: 28, fog: 4.2 };
+export function cliffMistAt(s: number): number {
+  if (!CLIFF) return 0;
+  const C = RUSH_CLIFF_MIST;
+  const t = Math.max(0, Math.min(1, Math.min(s - (C.s0 - C.ramp), C.s1 + C.ramp - s) / C.ramp));
+  return t * t * (3 - 2 * t);
+}
 export function whiteoutAt(s: number): number {
   const W = RUSH_WHITEOUT;
   const t = Math.max(0, Math.min(1, Math.min(s - (W.s0 - W.ramp), W.s1 + W.ramp - s) / W.ramp));
@@ -186,13 +201,16 @@ export function RushSky() {
     const wantW = (window as unknown as { __cnWhiteout?: number }).__cnWhiteout ?? whiteoutAt(s);
     rushWeather.whiteout += (wantW - rushWeather.whiteout) * (1 - Math.exp(-Math.min(dt, 0.1) * 3));
     const w = rushWeather.whiteout;
+    const wantM = (window as unknown as { __cnCliffMist?: number }).__cnCliffMist ?? cliffMistAt(s);
+    rushWeather.mist += (wantM - rushWeather.mist) * (1 - Math.exp(-Math.min(dt, 0.1) * 2.5));
+    const mi = rushWeather.mist, haze = Math.max(w, mi);
     const fog = scene.fog as THREE.FogExp2 | null;
     if (fog) {
-      fog.color.copy(cD.fogD).lerp(cD.fogN, n).lerp(n > 0.5 ? cD.whiteN : cD.whiteD, w * 0.65);
-      fog.density = RUSH_FOG.density * (1 + (RUSH_WHITEOUT.fog - 1) * w);
+      fog.color.copy(cD.fogD).lerp(cD.fogN, n).lerp(n > 0.5 ? cD.whiteN : cD.whiteD, haze * 0.65);
+      fog.density = RUSH_FOG.density * (1 + (RUSH_WHITEOUT.fog - 1) * w) * (1 + (RUSH_CLIFF_MIST.fog - 1) * mi);
       parts.mat.uniforms.uFog.value.copy(fog.color);
     }
-    parts.mat.uniforms.uWhite.value = w;
+    parts.mat.uniforms.uWhite.value = haze;
     if (scene.background instanceof THREE.Color && fog) scene.background.copy(fog.color);
     // night stays readable: a cool moonlit fill, the warm sunset light goes out; decision 081 dims it a little more
     // so the lamps lead (like Stages 01 and 02: dark, but the course and the karts still read)
@@ -289,7 +307,7 @@ export function RushMatte() {
       const u = ((o as THREE.Mesh).material as THREE.ShaderMaterial).uniforms;
       u.uNight.value = rushNight.n;
       if (fog) { u.uTint.value.copy(fog.color); u.uDensity.value = fog.density; }
-      u.uCap.value = (MATTE_CAP[o.name] ?? 0.6) + (1 - (MATTE_CAP[o.name] ?? 0.6)) * rushWeather.whiteout * 0.95; // the mountains vanish in the whiteout
+      u.uCap.value = (MATTE_CAP[o.name] ?? 0.6) + (1 - (MATTE_CAP[o.name] ?? 0.6)) * Math.max(rushWeather.whiteout, rushWeather.mist) * 0.95; // the mountains vanish in the whiteout and the cliff fog
       const map = u.map.value as THREE.Texture;
       if (map.userData.drift && quality !== 'low') map.offset.x = (map.offset.x + map.userData.drift * Math.min(dt, 0.1)) % 1;
     }
@@ -777,7 +795,11 @@ function build(low: boolean): ArtBuild {
       // the odd giant sweet standing in it
       if (r() < (near ? 0.72 : 0.22)) { mixedProp(k, x, z, p.yaw + (r() - 0.5) * 1.2 + (side > 0 ? Math.PI : 0), r, !near); continue; }
       const h = 6 + r() * 7;
-      const deco = near && (p.sec === 0 || p.sec === 4 || p.sec === 5) && r() < 0.35;
+      // decision 089 (owner, 18 Dec 2026: "There should not be any normal tree in the field"): next to the road a tree
+      // is always a decorated Christmas tree; plain pines only stand well back (18 m or more from the road edge)
+      const far = Math.abs(off) - p.half >= 18;
+      if (!near && !far) { mixedProp(k, x, z, p.yaw + (r() - 0.5) * 1.2 + (side > 0 ? Math.PI : 0), r, true); continue; }
+      const deco = near;
       const pick = Math.floor(r() * 3), yaw = r() * Math.PI, sh = 0.85 + r() * 0.2;
       if (deco) { trees.push(treeGeo(CELLS.decorated, x, -0.1, z, h, yaw, sh)); decorated.push({ x, y: 0, z, h }); }
       else if (pick !== 2) k.pines.push({ x, y: -0.2, z, h: h * 1.3, yaw, cell: pick }); // about two thirds of them: fewer pines

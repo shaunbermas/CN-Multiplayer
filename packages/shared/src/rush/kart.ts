@@ -17,7 +17,7 @@
 // it floats or clears the ramp gap at speed; conveyors carry karts; the boost ramp and the power-ups change the speed
 // limit, never past RUSH.speedCap.
 import { RUSH } from './config.ts';
-import { gapSpeed, projectOnTrack, sampleAt, zoneAt, type Track, type TrackPos } from './track.ts';
+import { gapSpeed, projectOnTrack, sampleAt, waterAt, zoneAt, type Track, type TrackPos } from './track.ts';
 
 export interface KartState {
   x: number; z: number;
@@ -160,7 +160,7 @@ export function stepKart(k: KartState, inp: KartInput, dt: number, track: Track,
   }
   if (zoneAt(track.pads, pre.s, pre.lat)) k.padLeft = RUSH.surface.padS;
   // water on the road (decision 086): deep water drags, slush leaves the kart slippery for a while
-  const wz = zoneAt(track.water, pre.s, pre.lat);
+  const wz = waterAt(track.water, pre.s, pre.lat);
   const water: 'deep' | 'slush' | undefined = wz ? (wz.deep ? 'deep' : 'slush') : undefined;
   if (wz?.deep) k.wetLeft = RUSH.water.deepAfterS;
   else if (wz) k.slipLeft = RUSH.water.slushS;

@@ -478,3 +478,10 @@ gingerbread man, swinging sock, cookie wheel, falling cupcake. All in the one ca
 - No show-only jumps: only the Canyon Cliff Jump.
 - Bumps: shove = 0.55 x closing speed (at most 7 m/s) along the line between the karts, the hitter loses 35 % of it, a turn of up to 0.35 rad. Props and obstacles: 30 % bounce on a firm hit and a turn of up to 0.45 rad.
 
+
+## Small puddles, clear field, cliff fog, quicker safe rewind (decision 089)
+- Water: four puddles about two karts big (market slush, lake deep, lake slush, pursuit deep), each an irregular round blob (`waterAt`, `blobEdge`); the physics and the drawing use the same shape.
+- No plain trees in the field: the pursuit pine is a giant gift, roadside trees are decorated Christmas trees, plain pine cutouts stand 45 m or more from any road.
+- First half of the race: six moving obstacles (lollipop, peppermint, elf, cart, reindeer, glove), one of each, the start straight clear.
+- Cliff fog: fog x4.2 from 42 m before the chasm to just past it (`RUSH_CLIFF_MIST`, eased over 28 m; review hook `window.__cnCliffMist`).
+- Rewind: 3 s back from the fall or flip (`backS` 3, `incidentAt`); a flip still rolls 2 s and blinks 1 s. Put-back spot: 60 m before the cliff ramp (`rampRunup`), the middle of a road with an open edge, never in water, clear of moving obstacles for the next 3 s (`obstacleLookS`).
