@@ -86,7 +86,7 @@ try {
         t.scene.traverse((o) => { if (o.isLight && o.visible) { lights++; if (o.castShadow) shadowLights++; } });
         return {
           ...info,
-          programs: gl.info.programs?.length ?? 0, programs_compiled_during_play: (gl.info.programs?.length ?? 0) - programsBefore, warmup: window.__cn.renderInfo().warmup, warmup_key_before: warmBefore, new_programs: (gl.info.programs ?? []).filter((p) => !idsBefore.has(p.id)).map((p) => p.name), textures: gl.info.memory.textures, geometries: gl.info.memory.geometries,
+          programs: gl.info.programs?.length ?? 0, programs_compiled_during_play: (gl.info.programs?.length ?? 0) - programsBefore, warmup: window.__cn.renderInfo().warmup, warmup_key_before: warmBefore, new_programs: (gl.info.programs ?? []).filter((p) => !idsBefore.has(p.id)).map((p) => p.name || p.cacheKey?.slice(0, 160)), textures: gl.info.memory.textures, geometries: gl.info.memory.geometries,
           lights, shadowLights, dpr: gl.getPixelRatio(),
           main_ms_median: q(0.5), main_ms_p95: q(0.95),
           software_fps: +(ms.length / ((performance.now() - t0) / 1000)).toFixed(1),

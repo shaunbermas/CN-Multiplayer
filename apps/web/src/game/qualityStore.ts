@@ -2,7 +2,8 @@
 // Default is High with every lighting effect on (decision 026). Unless the URL pins a tier
 // (?quality=low|medium|high), an adaptive monitor keeps the frame rate smooth: when the average frame rate
 // stays under MIN_FPS it first lowers the resolution, then steps the tier down (high -> medium -> low).
-// It never steps back up during a session, so the picture does not flicker between tiers.
+// In play it never steps the tier back up, so the picture does not flicker between tiers; each stage load starts on
+// that stage's remembered setting and is checked behind the loading screen (stageWarm, decision 088).
 import { useSyncExternalStore } from 'react';
 import { settings } from '../ui/settings.ts';
 
@@ -28,6 +29,62 @@ const MAX_DPR = 1.25;
  */
 export const warmupEpoch = { n: 0 };
 export function restartWarmup() { warmupEpoch.n++; }
+
+/**
+ * Stage start-up (owner, 17 Dec 2026: "The loading of the game is too long, it's lag when it starts ... Load right
+ * away the setting that matches their device not while playing the game"). Behind the loading screen a stage:
+ *  1. compiles every shader in parallel (KHR_parallel_shader_compile) while the canvas draws nothing. Drawing
+ *     earlier made the browser compile them one by one inside the first frames: the freeze at the start;
+ *  2. draws a few real frames, still hidden, and times them. Too slow for this machine: it lowers the resolution,
+ *     then the tier, and times again, so play starts on the setting this computer can hold;
+ *  3. remembers that setting for this graphics chip and stage, so the next load starts there directly.
+ * HOLD_MAX_MS is a safety net: the loading screen never stays up longer because of this.
+ */
+export const stageWarm = { stage: '', tier: '', since: 0, probing: false };
+export const HOLD_MAX_MS = 12_000;
+function held(): boolean {
+  const now = typeof performance === 'undefined' ? 0 : performance.now();
+  if (!stageWarm.since) stageWarm.since = now;
+  return now - stageWarm.since < HOLD_MAX_MS;
+}
+/** True while the canvas should hold its frame: the stage's shaders for the current tier are not compiled yet. */
+export function stageCompiling(stageId: string): boolean {
+  if (stageWarm.probing) return false;
+  if (stageWarm.stage === stageId && stageWarm.tier === quality.tier) return false;
+  return held();
+}
+/** True while the loading screen should stay up: the stage has not finished compiling and choosing its setting. */
+export function stageLoading(stageId: string): boolean {
+  return stageWarm.stage !== stageId && held();
+}
+
+/** The setting this graphics chip settled on for a stage, last time (start-up probe or the in-play monitor). */
+const PROFILE_KEY = 'cn-trials-perf-v1';
+type Profile = Record<string, { tier: Quality; dpr: number }>;
+function readProfile(): Profile {
+  try { return JSON.parse(localStorage.getItem(PROFILE_KEY) ?? '{}') as Profile; } catch { return {}; }
+}
+export function savedSetting(stageId: string): { tier: Quality; dpr: number } | null {
+  const v = readProfile()[`${quality.gpu}|${stageId}`];
+  return v && QUALITY_ORDER.includes(v.tier) && v.dpr > 0 ? v : null;
+}
+export function saveSetting(stageId: string): void {
+  if (quality.urlPinned) return;
+  try {
+    const p = readProfile();
+    p[`${quality.gpu}|${stageId}`] = { tier: quality.tier, dpr: quality.dpr };
+    localStorage.setItem(PROFILE_KEY, JSON.stringify(p));
+  } catch { /* private mode: nothing remembered */ }
+}
+/** The tier and resolution a stage starts on: the remembered setting, else the device default. */
+export function startSetting(stageId: string): { tier: Quality; dpr: number } {
+  const top = dprSteps()[0];
+  if (quality.urlPinned) return { tier: quality.tier, dpr: quality.dpr };
+  const saved = savedSetting(stageId);
+  const tier = quality.pinned ? quality.tier : saved?.tier ?? (weakGpu ? 'low' : 'high');
+  const dpr = Math.min(top, saved?.dpr ?? (weakGpu ? Math.min(top, 1) : top));
+  return { tier, dpr };
+}
 
 export interface QualityChange { at: number; from: string; to: string; fps: number }
 
