@@ -67,36 +67,60 @@ export function step(s: MoveState, input: MoveInput, dt: number, walls: Rect[], 
   if (dl > rate) { dvx = (dvx / dl) * rate; dvz = (dvz / dl) * rate; }
   let vx = s.vx + dvx;
   let vz = s.vz + dvz;
-  let x = s.x + vx * dt;
-  let z = s.z + vz * dt;
-  // Two passes when anything was hit (Decision 083): in a narrow alley or an inside corner, the push out of one wall can
-  // put the capsule into the next one; the second pass settles it in the same step instead of jittering next frame.
-  for (let pass = 0, any = true; pass < 2 && any; pass++) {
-  any = false;
-  for (const w of walls) {
-    const [nx, nz, hit] = resolveRect(x, z, MOVEMENT.capsuleRadius, w);
-    if (hit) {
-      any = true;
-      // Remove the velocity component pointing into the wall.
-      const px = nx - x, pz = nz - z;
-      const pl = Math.hypot(px, pz);
-      if (pl > 1e-9) {
-        const ux = px / pl, uz = pz / pl;
-        const into = vx * ux + vz * uz;
-        if (into < 0) { vx -= into * ux; vz -= into * uz; }
+  // Decision 084 (owner, 17 Dec 2026: "fix more the physics of all stages, like collision ... bumping on ...
+  // obstacles"): the move is split into sub-steps no longer than a third of the capsule radius, and each sub-step
+  // settles against every wall up to three times. Before, one pass could push a capsule out of one barricade piece
+  // and into the next (the pieces of a scattered row overlap at their ends), which read as jitter and snagging in
+  // corners, and a fast move could skip through the thin edge of a box.
+  const r = MOVEMENT.capsuleRadius;
+  const n = Math.min(8, Math.max(1, Math.ceil((Math.hypot(vx, vz) * dt) / (r / 3))));
+  let x = s.x, z = s.z;
+  for (let k = 0; k < n; k++) {
+    x += (vx * dt) / n;
+    z += (vz * dt) / n;
+    for (let pass = 0; pass < 3; pass++) {
+      let any = false;
+      for (const w of walls) {
+        const [nx, nz, hit] = resolveRect(x, z, r, w);
+        if (!hit) continue;
+        any = true;
+        // Remove the velocity component pointing into the wall (slide along it).
+        const px = nx - x, pz = nz - z;
+        const pl = Math.hypot(px, pz);
+        if (pl > 1e-9) {
+          const ux = px / pl, uz = pz / pl;
+          const into = vx * ux + vz * uz;
+          if (into < 0) { vx -= into * ux; vz -= into * uz; }
+        }
+        x = nx; z = nz;
       }
-      x = nx; z = nz;
+      if (!any) break;
     }
-  }
   }
   return { x, z, vx, vz };
 }
 
 /** Pushes a capsule centre out of every wall (used after a player-to-player separation push). */
 export function pushOutOfWalls(x: number, z: number, walls: Rect[]): [number, number] {
-  for (const w of walls) {
-    const [nx, nz] = resolveRect(x, z, MOVEMENT.capsuleRadius, w);
-    x = nx; z = nz;
+  // Up to three passes (decision 084): leaving one box must not leave the capsule inside its neighbour.
+  for (let pass = 0; pass < 3; pass++) {
+    let any = false;
+    for (const w of walls) {
+      const [nx, nz, hit] = resolveRect(x, z, MOVEMENT.capsuleRadius, w);
+      if (hit) { any = true; x = nx; z = nz; }
+    }
+    if (!any) break;
   }
+  return [x, z];
+}
+
+/**
+ * Moves a capsule by (dx, dz) in short steps, sliding along walls on the way (decision 084). Used for knock-backs:
+ * a straight jump to the end point could land past the middle of a 1.2 m barricade and be pushed out on its far
+ * side, so a hazard could throw a player through a wall.
+ */
+export function sweepThroughWalls(x: number, z: number, dx: number, dz: number, walls: Rect[]): [number, number] {
+  const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / (MOVEMENT.capsuleRadius / 3)));
+  for (let k = 0; k < n; k++) [x, z] = pushOutOfWalls(x + dx / n, z + dz / n, walls);
   return [x, z];
 }

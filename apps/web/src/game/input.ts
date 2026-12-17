@@ -23,9 +23,9 @@ export function attachInput(canvas: HTMLElement): () => void {
     held.add(e.code);
     if (e.code === 'KeyR') input.respawn = true;
     if (e.code === 'Space' || e.code === 'Enter') input.skip = true;
-    if (e.code === 'Space' && !e.repeat) input.emote = 'jump'; // lobby emotes (visual only)
-    if ((e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat) input.boostTap = true;
-    if (e.code === 'KeyE' && !e.repeat) { input.emote = 'dive'; input.interactPressed = true; }
+    // Owner (17 Dec 2026): no "just for fun" jump or dive in any stage, so Space and E no longer send lobby emotes.
+    if (e.code === 'KeyE' && !e.repeat) input.interactPressed = true;
+    if ((e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat) input.boostTap = true; // Agawan Base boost (decision 083)
     if ((e.code === 'KeyQ' || e.code === 'KeyF') && !e.repeat) input.pulse = true;
     if (e.code === 'Tab' || e.code === 'KeyT') { input.cycle = true; e.preventDefault(); }
     update();

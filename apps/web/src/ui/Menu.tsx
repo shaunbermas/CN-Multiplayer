@@ -84,8 +84,7 @@ const TIPS: Record<string, Tip> = {
     keys: [
       [<><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows</>, 'Move'],
       ['Mouse (click the game first)', 'Look around'],
-      [<kbd>Space</kbd>, 'Jump (lobby, just for fun)'],
-      [<kbd>E</kbd>, 'Dive (lobby, just for fun)'],
+      [<kbd>Space</kbd>, 'Skip the briefing'],
       [<kbd>R</kbd>, 'Respawn (lobby)'],
       [<kbd>P</kbd>, 'Pause (host only)'],
       [<kbd>M</kbd>, 'Sound on or off'],

@@ -22,7 +22,7 @@ import { buildSkyEnvironment } from './skyModel.ts';
 import { Atmosphere, atmosphereStatus } from './Atmosphere.tsx';
 import { Obstacles, obstacleStatus } from './Obstacles.tsx';
 import { FOG } from './fog.ts';
-import { setPuddles } from '../../game/groundFx.ts';
+import { buildPuddleMask, disposeWater, puddleSplashGrid, tickWater, waterStatus, withPuddles } from './water.ts';
 import { driveLens, eyeState, upgradeWatcherMaterials, watcherLookStatus, type WatcherLook } from './watcherLook.ts';
 import { WatcherFX, watcherFxStatus } from './WatcherFX.tsx';
 import { CLIP_SECONDS, MISSING_FROM_MANIFEST, WATCHER_CLIPS, chooseWatcherClip, type WatcherChoice } from './watcherAnimation.ts';
@@ -55,6 +55,8 @@ export const stage01Assets = {
   obstacles: obstacleStatus,
   /** Puddle cells (0.5 m) found for the splash effects. */
   wetCells: 0,
+  /** Decision 081: puddles drawn as standing water in the ground's own material (mask, lamps, materials). */
+  water: waterStatus,
   /** Scene fog (decision 031: visible by default on every tier). */
   fog: { type: 'none', density: 0, color: '' } as { type: string; density: number; color: string },
   /** Stage 1.5 Watcher detection presentation (scan beam, searchlight) and lens emissive boost. */
@@ -247,7 +249,9 @@ function Lighting({ quality }: { quality: Quality }) {
     // Owner feedback (decision 031): visible fog by default on every tier (fog.ts). Replaces the approved
     // lighting file's light haze (density 0.0045) and Low's linear 60-260 m fog.
     scene.background = FOG.color.clone();
-    scene.fog = new THREE.FogExp2(FOG.color.clone(), FOG.density);
+    // Decision 081: a negative density turns on the line-free ground mist (game/groundMist.ts); exp2 fog squares it,
+    // so the distance fog is unchanged.
+    scene.fog = new THREE.FogExp2(FOG.color.clone(), -FOG.density);
     stage01Assets.fog = { type: 'exp2', density: FOG.density, color: `#${FOG.color.getHexString()}` };
     return () => { scene.fog = null; scene.background = null; };
   }, [scene, quality, L]);
@@ -301,8 +305,6 @@ const LAMP: Record<string, string> = { green: 'MAT_Signal_Green', warning: 'MAT_
 
 function Environment({ room, quality }: { room: TrialRoom; quality: Quality }) {
   const gltf = useGLTF(ENV_URL, false, true);
-  const scene = useThree((st) => st.scene);
-  const puddles = useMemo(() => new Set<THREE.MeshStandardMaterial>(), []);
   const lamps = useMemo(() => {
     const mats = new Map<string, THREE.MeshStandardMaterial>();
     const puddleMeshes: THREE.Mesh[] = [];
@@ -312,8 +314,9 @@ function Environment({ room, quality }: { room: TrialRoom; quality: Quality }) {
       if (o.name.startsWith('ENM_Shepherd_Placeholder')) o.visible = false;
       const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
       if (m && m.name?.startsWith('MAT_Signal_')) mats.set(m.name, m);
-      // Puddles: a near-black mirror in the approved material; with the sky environment it now reflects.
-      if (m && m.name === 'MAT_Puddle') puddles.add(m);
+      // Decision 081: the yard asphalt and the lane paint draw the standing water themselves (water.ts).
+      if (m && m.name === 'MAT_Asphalt_Wet') withPuddles(m);
+      if (m && m.name === 'MAT_Paint_Line') withPuddles(m, true);
       // Owner feedback (more horror): the warm lamp strips were the brightest thing at the Watcher's end and
       // bloomed into a white bar; tone them down so the doll and its red eye dominate.
       if (m && m.name === 'MAT_Light_Warm' && !m.userData.stage15dim) { m.emissiveIntensity *= 0.35; m.userData.stage15dim = true; }
@@ -324,8 +327,11 @@ function Environment({ room, quality }: { room: TrialRoom; quality: Quality }) {
     });
     for (const n of Object.values(LAMP)) if (!mats.has(n)) stage01Assets.problems.push(`environment: material ${n} missing`);
     stage01Assets.foliageTrianglesRemoved = stripConeTrees(gltf.scene);
-    // Wet ground for the splash effects (decision 031): the puddles' footprint, rasterised once.
-    stage01Assets.wetCells = setPuddles(puddleMeshes);
+    // Decision 081: the approved puddle polygons become a soft mask the ground shades as water; the flat
+    // polygons themselves are hidden. The splash effects (decision 031) follow the same mask.
+    buildPuddleMask(puddleMeshes);
+    for (const p of puddleMeshes) p.visible = false;
+    stage01Assets.wetCells = puddleSplashGrid();
     stage01Assets.environment = 'ready';
     return mats;
   }, [gltf]);
@@ -343,27 +349,9 @@ function Environment({ room, quality }: { room: TrialRoom; quality: Quality }) {
     });
     stage01Assets.effects.haze = haze;
   }, [gltf, quality]);
-  useEffect(() => () => { dispose(gltf.scene); useGLTF.clear(ENV_URL); stage01Assets.environment = 'loading'; }, [gltf]);
-  useFrame(() => {
-    // Puddles (Stage 1.5): give the near-black mirror the sky environment map directly, so its own reflection
-    // strength applies (scene.environment ignores per-material intensity), and spread highlights a little.
-    for (const m of puddles) {
-      if (scene.environment) {
-        if (m.envMap === scene.environment) continue;
-        m.envMap = scene.environment;
-        m.envMapIntensity = 1.4;
-        m.roughness = 0.12;
-        m.color.set(0.01, 0.013, 0.016);
-        m.needsUpdate = true;
-      } else if (m.envMap !== null || m.userData.lowLook !== true) {
-        // Low tier (no reflections): dull, slightly glossy dark water instead of a black mirror.
-        m.envMap = null;
-        m.roughness = 0.3;
-        m.color.set(0.035, 0.05, 0.058);
-        m.userData.lowLook = true;
-        m.needsUpdate = true;
-      }
-    }
+  useEffect(() => () => { dispose(gltf.scene); disposeWater(); useGLTF.clear(ENV_URL); stage01Assets.environment = 'loading'; }, [gltf]);
+  useFrame((state) => {
+    tickWater(state.clock.elapsedTime);
     const sig = signalView(room).signal;
     for (const [name, mat] of lamps) mat.emissiveIntensity = LAMP[sig] === name ? 6 : sig === 'none' ? 0.35 : 0.08;
   });
