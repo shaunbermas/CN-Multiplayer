@@ -24,7 +24,7 @@ import type { StageEngine } from '../engine.ts';
 import { RUSH, RUSH_BOX_ITEMS, RUSH_WALK_SCALE, type RushItem } from './config.ts';
 import { constrainToRoad, newKart, onCoaster, sanitizeKartInput, stepKart, type KartEnv, type KartState } from './kart.ts';
 import { obstacleAt, obstacleClock, obstacleHit, obstaclesOf, solidsNear, type Obstacle } from './obstacles.ts';
-import { gapSpeed, projectOnTrack, sampleAt, zoneAt, type Track } from './track.ts';
+import { gapSpeed, projectOnTrack, sampleAt, waterAt, zoneAt, type Track } from './track.ts';
 
 /** A player as the engine sees it: the room's player carries its heading, velocity and how it moves. */
 export interface RushBody extends RoundPlayer { yaw: number; vx: number; vz: number; bot?: unknown; clientAuth?: boolean }
@@ -41,6 +41,9 @@ export interface RushState {
   lastSampleAt: number;
   /** Room time the current fall ends in a rewind, or 0 when not falling. */
   fallEndsAt: number;
+  /** Room time of the fall, flip or knock that the coming rewind answers (decision 090: the rewind reaches back
+   *  from the incident, not from the end of the roll). */
+  incidentAt: number;
   protectUntil: number;
   ghostUntil: number;
   /** Server-side boost window and cooldown (for the speed check on reports). */
@@ -199,7 +202,7 @@ export class RushEngine implements StageEngine {
     if (!s) {
       const r = rng((this.seed ^ hash(p.id)) >>> 0);
       s = {
-        kart: newKart(p.x, p.z, p.yaw), cp: -1, s: 0, hist: [], lastSampleAt: -Infinity, fallEndsAt: 0, protectUntil: 0, ghostUntil: 0,
+        kart: newKart(p.x, p.z, p.yaw), cp: -1, s: 0, hist: [], lastSampleAt: -Infinity, fallEndsAt: 0, incidentAt: 0, protectUntil: 0, ghostUntil: 0,
         boostUntil: 0, boostReadyAt: 0, bumpedAt: -Infinity, finishTime: -1, falls: 0, rewinds: 0, bumps: 0,
         lane: r() * 2 - 1, skill: RUSH.bots.skillMin + (RUSH.bots.skillMax - RUSH.bots.skillMin) * r(), laneDrift: r() * 6.28, stuckSince: -1, reverseUntil: 0,
         item: null, botUseAt: 0, turboUntil: 0, shieldUntil: 0, frostUntil: 0, nextFrostAt: 0,
@@ -376,6 +379,7 @@ export class RushEngine implements StageEngine {
   flip(b: RushBody, s: RushState, why: 'crash' | 'landing' | 'bump'): void {
     if (s.fallEndsAt > 0 || s.protectUntil > this.now || b.status === 'finished') return;
     s.fallEndsAt = this.now + RUSH.flip.flipS;
+    s.incidentAt = this.now;
     s.knocked = false; s.flipped = true; s.flips++;
     b.vx = 0; b.vz = 0; s.kart.vx = 0; s.kart.vz = 0;
     this.events.push({ kind: 'flip', id: b.id, why });
@@ -385,6 +389,7 @@ export class RushEngine implements StageEngine {
   private fall(b: RushBody, s: RushState, santa = false): void {
     if (s.fallEndsAt > 0) return; // one incident, one rewind: never overlapping rewinds
     s.fallEndsAt = this.now + (santa ? RUSH.santa.knockS : RUSH.rewind.fallS);
+    s.incidentAt = this.now;
     s.knocked = santa; s.flipped = false;
     if (santa) s.santaHits++; else s.falls++;
     b.vx = 0; b.vz = 0;
@@ -397,7 +402,8 @@ export class RushEngine implements StageEngine {
    * about five seconds ago, or to its last checkpoint when there is no such sample. Only this kart is moved.
    */
   rewind(b: RushBody, s: RushState): void {
-    const want = this.now - RUSH.rewind.backS;
+    const want = (s.incidentAt > 0 ? s.incidentAt : this.now) - RUSH.rewind.backS;
+    s.incidentAt = 0;
     let pick: Sample | undefined;
     for (let i = s.hist.length - 1; i >= 0; i--) if (s.hist[i].t <= want) { pick = s.hist[i]; break; }
     let fallback = false;
@@ -447,10 +453,15 @@ export class RushEngine implements StageEngine {
     for (let k = 0; k < 200 && sNow > 0 && (this.unsafeAt(sNow) || this.unsafeAt(sNow + 1.5)); k++) sNow = Math.max(0, sNow - 2);
     const p = sampleAt(this.track, sNow);
     const inner = Math.max(0, p.half - RUSH.rewind.laneMargin);
-    const want = Math.max(-inner, Math.min(inner, p.edge === 'open' ? lat * 0.35 : lat));
-    const solids = [...this.track.props, ...solidsNear(this.hazardList, this.raceT(), sNow, 12)];
+    // decision 090: on a road with an open edge (the cliff road, the bridge) the kart goes back to the middle
+    const want = Math.max(-inner, Math.min(inner, p.edge === 'open' ? 0 : lat));
+    // clear of props, of where the moving obstacles will be over the next few seconds, and of water (decision 090:
+    // "The rewind or respawn area should always be in the safe place ... or in any obstacles")
+    const solids: { x: number; z: number; r: number }[] = [...this.track.props];
+    for (let dt = 0; dt <= RUSH.rewind.obstacleLookS + 1e-6; dt += 0.5) solids.push(...solidsNear(this.hazardList, this.raceT() + dt, sNow, 14));
     const clear = (l: number) => {
       const x = p.x + p.lx * l, z = p.z + p.lz * l;
+      if (waterAt(this.track.water, sNow, l)) return false;
       return solids.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + RUSH.kart.radius + 1);
     };
     const lanes = [want, 0, inner * 0.5, -inner * 0.5, inner, -inner];

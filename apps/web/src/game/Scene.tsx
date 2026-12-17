@@ -848,7 +848,7 @@ function ShaderWarmup({ stageId, ready }: { stageId: string; ready: () => boolea
     const frameMs = med(p.raf), renderMs = med(p.draw);
     startupProbe.frameMs = +frameMs.toFixed(1); startupProbe.renderMs = +renderMs.toFixed(1);
     p.n = 0; p.raf = []; p.draw = []; p.tries++;
-    // Decision 089: a tighter budget (was 20 / 14 ms), so play starts on a setting with headroom for busy moments.
+    // Decision 090: a tighter budget (was 20 / 14 ms), so play starts on a setting with headroom for busy moments.
     const slow = frameMs > 18 || renderMs > 10;
     const timeUp = p.tries >= 6 || performance.now() - stageWarm.since > HOLD_MAX_MS - 1500;
     if (slow && !timeUp) {

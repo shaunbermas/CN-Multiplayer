@@ -12,7 +12,7 @@ export type Quality = 'low' | 'medium' | 'high';
 export const QUALITY_ORDER: Quality[] = ['low', 'medium', 'high'];
 
 /** Average frame rate below which the monitor lowers quality. */
-/** Decision 089: 55 (was 50). A 60 Hz screen below about 55 fps already shows dropped frames as judder. */
+/** Decision 090: 55 (was 50). A 60 Hz screen below about 55 fps already shows dropped frames as judder. */
 export const MIN_FPS = 55;
 /** Seconds ignored after a start or a change (shader compiles, texture uploads). */
 export const WARMUP_S = 2.5;
@@ -122,10 +122,10 @@ function gpuName(): string {
 const gpu = gpuName();
 /** Integrated Intel graphics (HD, Iris, UHD, Xe): the reference low-end machine (roadmap decision D). */
 export const weakGpu = /intel/i.test(gpu) && !/arc/i.test(gpu);
-/** No graphics chip at all: the browser draws in software (decision 089: "lag free ... even without any GPU"). */
+/** No graphics chip at all: the browser draws in software (decision 090: "lag free ... even without any GPU"). */
 export const softwareGpu = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(gpu);
 
-/** The main-menu graphics check's choice for this chip, remembered from an earlier visit (decision 089). */
+/** The main-menu graphics check's choice for this chip, remembered from an earlier visit (decision 090). */
 const bench0 = typeof localStorage === 'undefined' ? null : cachedBench(gpu);
 const deviceDefault = (): { tier: Quality; dpr: number } => {
   const b = cachedBench(gpu);
@@ -205,7 +205,7 @@ export function nextStepUp(dpr: number): number | null {
 
 
 /**
- * Main menu (decision 089): measure this machine once, before any stage, and start on the setting it can hold.
+ * Main menu (decision 090): measure this machine once, before any stage, and start on the setting it can hold.
  * Skipped when the URL pins the quality (tests) or a stage is already running.
  */
 export async function checkDeviceOnMenu(): Promise<void> {

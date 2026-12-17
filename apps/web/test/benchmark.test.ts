@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BUDGET_MS, COST, pickSetting } from '../src/game/benchmark.ts';
 
-// Decision 089: the main-menu graphics check picks the best tier, then the sharpest resolution, that fits the budget.
+// Decision 090: the main-menu graphics check picks the best tier, then the sharpest resolution, that fits the budget.
 describe('main-menu graphics check', () => {
   const view = 1440 * 900;
   const dprs = [1.25, 1, 0.85, 0.75];

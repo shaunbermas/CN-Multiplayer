@@ -48,19 +48,17 @@ export function buildObstacles(track: Track): Obstacle[] {
   };
   // Gingerbread Market (stationary poles and stall are track props)
   add('MARKET_PEPPERMINT', 'peppermint', m + 60, 0, 1, 0, 1.3); // spins at 1.3 rad/s, 4.4 m arms: an edge line stays open
-  add('MARKET_ELF_1', 'elf', m + 95, -4.6, 4, 0, 0);
+  add('MARKET_ELF_1', 'elf', m + 105, -4.6, 4, 0, 0);
   add('MARKET_CART', 'cart', m + 222, 0, 5.5, 0, 4.6); // rolls 4.6 m either side of the centre
-  add('MARKET_ELF_2', 'elf', m + 192, 6.6, 4, 2, 0);
   // Frozen Lake: snowmen pop out of the snowbanks between the ice patches
   [[30, 9, 0], [90, -9, 1.3], [134, 10, 2.6], [186, -6, 3.9]].forEach(([d, lat, o], i) => add(`LAKE_SNOWMAN_${i + 1}`, 'snowman', lk + d, lat, 5.2, o, 0));
   // decision 077: more Christmas candyland obstacles (lat before the 1.5x widening; glove/lollipop reach in metres)
   const [pz, , br, , , pu] = track.sections.map((x) => x.from);
-  add('PLAZA_GLOVE_1', 'glove', pz + 70, 10.2, 3.6, 0, 7);
-  add('PLAZA_REINDEER_1', 'reindeer', pz + 118, 0, 7, 0, 6.5);
-  add('PLAZA_LOLLIPOP_1', 'lollipop', pz + 186, -10.2, 6, 0, 7.5);
-  add('MARKET_LOLLIPOP_1', 'lollipop', m + 140, 9.6, 6, 3, 7);
-  add('MARKET_GLOVE_1', 'glove', m + 165, -9.6, 3.6, 1.8, 7);
-  add('BRIDGE_REINDEER_1', 'reindeer', br + 20, 0, 6, 1.5, 5.5);
+  // Decision 090 (owner, 18 Dec 2026: "reduce the obstacles a bit on the first half of the race ... by 30%-40%. Also
+  // scatter the obstacles more as there's too many in the start of the race. Reduce repeating obstacles"): the first
+  // half keeps one of each kind, spread out, and the start straight is clear (11 moving obstacles -> 6).
+  add('PLAZA_LOLLIPOP_1', 'lollipop', pz + 170, -10.2, 6, 0, 7.5);
+  add('BRIDGE_REINDEER_1', 'reindeer', br + 25, 0, 6, 1.5, 5.5);
   add('BRIDGE_GLOVE_1', 'glove', br + 150, 9.6, 3.6, 0.9, 6.5);
   add('PURSUIT_LOLLIPOP_1', 'lollipop', pu + 98, -10, 6, 1, 7.5);
   add('PURSUIT_REINDEER_1', 'reindeer', pu + 182, 0, 7, 3.5, 6.5);

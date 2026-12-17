@@ -780,7 +780,7 @@ describe('Canyon Cliff Jump and flips (owner, 15 Dec 2026)', () => {
     expect(crash(0.25)).toBe(false);
   });
 
-  it('a flip rolls the kart, then rewinds it to where it was about five seconds before (one incident, one rewind)', () => {
+  it('a flip rolls the kart, then rewinds it to where it was about three seconds before the flip (one incident, one rewind)', () => {
     const p = body('f1', 1);
     const r = race([p, body('f2', 2)]);
     for (let i = 0; i < 8 * 30; i++) r.step((x) => (x.id === 'f1' ? { ...r.e.botInput(x), k: 0 } : null));
@@ -800,7 +800,7 @@ describe('Canyon Cliff Jump and flips (owner, 15 Dec 2026)', () => {
     for (let i = 0; i < 12; i++) r.step(() => null);
     ev = [...ev, ...r.e.drainEvents()];
     expect(ev.filter((x) => x.kind === 'rewind')).toHaveLength(1);
-    expect(Math.hypot(p.x - before.x, p.z - before.z)).toBeGreaterThan(20); // about 5 s of driving back
+    expect(Math.hypot(p.x - before.x, p.z - before.z)).toBeGreaterThan(12); // about 3 s of driving back (decision 090)
     expect(st.flips).toBe(1);
     expect(r.e.results([p]).find((x) => x.id === 'f1')!.flips).toBe(1);
   });

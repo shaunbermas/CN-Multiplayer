@@ -47,7 +47,7 @@ Decision 056 (2 Dec 2026): Stage 02 lost the decorative light poles and most han
 
 Stage 02 re-measured **2 Dec 2026** after decision 055 (utility poles, gutters, wet street, plaza tree). The poles, cables and the bigger tree join the existing merged meshes and line set; the gutters and the wet-ground light reflections add one draw call each. No real-time lights were added: the wet look is a gloss mask on the ground materials plus mirrored glow sprites.
 
-## Main-menu quality check and a lighter Stage 01 (decision 089, 17 Dec 2026)
+## Main-menu quality check and a lighter Stage 01 (decision 090, 17 Dec 2026)
 
 - **Main menu:** `game/benchmark.ts` draws a few hidden screens of a lighting-heavy shader at a quarter of the view's
   pixels and times them (`readPixels` waits for the GPU). `COST` (High 6, Medium 4, Low 2 benchmark screens per

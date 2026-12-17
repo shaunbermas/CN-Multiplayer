@@ -77,7 +77,7 @@ export function App() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { void loadGame(); }, []);
-  // Decision 089: on the main menu, measure this machine once and pick its quality before any stage is joined.
+  // Decision 090: on the main menu, measure this machine once and pick its quality before any stage is joined.
   useEffect(() => { const t = setTimeout(() => { void checkDeviceOnMenu(); }, 300); return () => clearTimeout(t); }, []);
 
   if (room) return (

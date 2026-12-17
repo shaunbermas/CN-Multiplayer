@@ -105,7 +105,7 @@ try {
   }
 
   // ---- default on a machine with a graphics chip: starts on High; the adaptive monitor protects the frame rate
-  // (decision 089: this runner draws in software, which starts on Low, so a GPU name is given; checked below).
+  // (decision 090: this runner draws in software, which starts on Low, so a GPU name is given; checked below).
   {
     const { ctx, page, consoleErrors } = await openPage('Qauto', '&gpu=Apple%20M2');
     const first = await page.evaluate(() => window.__cn.quality());
@@ -127,7 +127,7 @@ try {
   }
 
   // ---- integrated Intel graphics (owner 15 Dec 2026: old Intel Macs without lag): Auto starts on Low at 1x, no MSAA
-  // ---- decision 089: no graphics chip (this runner's software renderer) starts on Low at 0.75x
+  // ---- decision 090: no graphics chip (this runner's software renderer) starts on Low at 0.75x
   {
     const { ctx, page, consoleErrors } = await openPage('Qsoft', '');
     const q0 = await page.evaluate(() => window.__cn.quality());

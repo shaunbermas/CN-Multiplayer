@@ -98,7 +98,7 @@ try {
   // the browser keeps only the last 300 race events: the test keeps all of the host's
   const hostFeed = [];
   let lastN = 0;
-  const feedCopy = setInterval(() => { for (const e of host.rushFeed) if (e.n > lastN) { hostFeed.push(e); lastN = e.n; } }, 50);
+  const feedCopy = setInterval(() => { for (const e of host.rushFeed) if (e.n > lastN) { hostFeed.push({ ...e, wall: Date.now() }); lastN = e.n; } }, 50);
   host.fillBots();
   await waitFor(() => host.players.size === 30, 8000, '30 players');
 
@@ -166,7 +166,9 @@ try {
     }
     return safe(host, s);
   }, { useItems: true });
+  let secondS = 0; // where Second last was (a fall before the planned one, e.g. a bump over the open edge, counts too)
   const dSecond = driver(second, (s) => {
+    if (!second.rushFeed.some((e) => e.kind === 'fall' && e.id === second.id)) secondS = s;
     if (!offDone && s >= jumpOffAt && s < jumpOffAt + 25) { fellAtS ??= s; return { lat: 30 }; } // head for the left edge
     if (fellAtS !== null) offDone = true;
     return safe(second, s);
@@ -194,17 +196,18 @@ try {
 
   // ---------------------------------------------------------------- C: fall and rewind
   const fallEv = await waitFor(() => second.rushFeed.find((e) => e.kind === 'fall' && e.id === second.id), 70_000, 'Second falls off the bridge');
+  fellAtS ??= secondS;
   // the rewind that ends this fall (an earlier flip may have rewound this kart already: bump flips, decision 067)
   const rewindEv = await waitFor(() => second.rushFeed.find((e) => e.kind === 'rewind' && e.id === second.id && e.n > fallEv.n), 5000, 'rewind after the fall');
   const lag = rewindEv.roundT - fallEv.roundT;
   check(Math.abs(lag - RUSH.rewind.fallS) < 0.2, `rewind ${lag.toFixed(2)} s after the fall (expected ${RUSH.rewind.fallS})`);
-  check(rewindEv.fallback === false, 'rewind used the checkpoint fallback although the kart had 5 s of history');
+  check(rewindEv.fallback === false, 'rewind used the checkpoint fallback although the kart had 3 s of history');
   await sleep(250);
   const after = second.players.get(second.id);
   const ap = projectOnTrack(track, after.x, after.z);
   check(Math.abs(ap.lat) < ap.half - RUSH.rewind.safeMargin + 0.05, `rewind spot is not a safe spot (lat ${ap.lat.toFixed(1)} of ${ap.half.toFixed(1)})`);
   check(ap.s < fellAtS, `rewind spot s ${ap.s.toFixed(0)} is not behind the fall point ${fellAtS?.toFixed(0)}`);
-  check(fellAtS - ap.s > 30 && fellAtS - ap.s < 130, `rewound ${(fellAtS - ap.s).toFixed(0)} m (about 5 s of driving expected)`);
+  check(fellAtS - ap.s > 20 && fellAtS - ap.s < 130, `rewound ${(fellAtS - ap.s).toFixed(0)} m (about 3 s of driving expected, decision 089)`);
   check(dSecond.log.length >= 2, 'the browser did not get a new teleport epoch for the rewind');
   check(host.round.rush.ghost.includes(second.id), 'no recovery protection after the rewind');
   const othersRewound = hostFeed.filter((e) => e.kind === 'rewind' && e.id !== second.id).map((e) => e.id);
@@ -233,11 +236,15 @@ try {
     check(hostFinish.time > 60 && hostFinish.time <= RUSH.raceS, `host finish time ${hostFinish.time}`);
     report.scenarios.B = { checkpoints: cps.length, finishTime: hostFinish.time, place: hostFinish.place, reportsSent: dHost.sent };
   } else {
-    const incidents = hostFeed.filter((x) => x.id === host.id && ['flip', 'santa', 'fall', 'sink', 'rewind'].includes(x.kind)).map((x) => `${x.kind}@${x.roundT}`);
+    // where each incident happened (the host's course position at that moment, from the driver's trace)
+    const sAt = (wall) => { let v = 0; for (const [t, ss] of dHost.trace) { if (t > wall) break; v = ss; } return Math.round(v); };
+    const incidents = hostFeed.filter((x) => x.id === host.id && ['flip', 'santa', 'fall', 'sink', 'rewind'].includes(x.kind)).map((x) => `${x.kind}@${x.roundT}${x.wall ? ` s${sAt(x.wall)}` : ''}`);
     const lastS = dHost.trace.slice(-1)[0]?.[1] ?? 0;
     check(incidents.length > 0, `host did not finish in ${RUSH.raceS} s without any incident (at s ${Math.round(lastS)})`);
     check(lastS > track.length * 0.8, `host did not finish and was only at s ${Math.round(lastS)} of ${Math.round(track.length)}`);
-    check(cps.length >= track.checkpoints.length - 4, `host passed only ${cps.length} checkpoints`);
+    // every gate it drove past (a little slack for the one it may be crossing as the race ends)
+    const behind = track.checkpoints.filter((g) => g.index > 0 && g.s < lastS - 5).length;
+    check(cps.length >= behind - 1, `host passed only ${cps.length} checkpoints of the ${behind} behind it at s ${Math.round(lastS)}`);
     report.scenarios.B = { checkpoints: cps.length, unfinished: true, at: Math.round(lastS), incidents, reportsSent: dHost.sent };
   }
 

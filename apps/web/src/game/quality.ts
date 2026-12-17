@@ -26,7 +26,7 @@ export function AdaptiveQuality() {
     a.time += d;
     if (d > HITCH_S) a.hitches += 1;
     if (a.time < WINDOW_S) return;
-    // Decision 089: stutters count too. A window with several long frames feels laggy even at a good average.
+    // Decision 090: stutters count too. A window with several long frames feels laggy even at a good average.
     const hitchy = a.hitches > HITCHES_MAX;
     const fps = hitchy ? Math.min(a.frames / a.time, MIN_FPS - 1) : a.frames / a.time;
     quality.fps = Math.round(a.frames / a.time);

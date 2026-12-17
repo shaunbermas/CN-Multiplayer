@@ -60,13 +60,37 @@ export interface Track {
   gaps: Gap[];
   conveyors: (Zone & { dir: 1 | -1 })[];
   pads: Zone[];
-  /** Decision 086: water on the road. `deep` slows the kart; shallow slush makes it slippery for a while. */
-  water: (Zone & { deep: boolean })[];
+  /** Decision 086: water on the road. `deep` slows the kart; shallow slush makes it slippery for a while.
+   *  Decision 090: each is a small round blob (`waterAt`); s0..s1 / lat0..lat1 is only its bounding box. */
+  water: WaterBlob[];
   /** Fixed gift-box spawn points (the room keeps at most RUSH.items.maxBoxes of them filled). */
   boxSpawns: { id: number; s: number; lat: number; x: number; z: number }[];
   /** Santa's charge zones (in the Reindeer Pursuit) and the three lanes he charges along (lat, m). */
   santaZones: { s0: number; s1: number }[];
   santaLanes: number[];
+}
+
+/** Decision 090: a puddle of water or slush about two karts big, an irregular rounded blob (never a square). */
+export interface WaterBlob extends Zone { deep: boolean; s: number; lat: number; ra: number; rl: number; seed: number }
+
+/** The blob's edge as a share of its radii in direction `a` (rad): a wobbly ellipse. RushWater.tsx draws the same. */
+export function blobEdge(a: number, seed: number): number {
+  return 1 + 0.13 * Math.sin(3 * a + seed) + 0.07 * Math.sin(5 * a + 1.7 * seed) + 0.05 * Math.sin(2 * a + 0.6 * seed);
+}
+
+/** The water blob at (s, lat), if any. */
+export function waterAt(list: WaterBlob[], s: number, lat: number): WaterBlob | undefined {
+  for (const w of list) {
+    if (s < w.s0 || s > w.s1 || lat < w.lat0 || lat > w.lat1) continue;
+    const u = (lat - w.lat) / w.rl, v = (s - w.s) / w.ra;
+    if (Math.hypot(u, v) <= blobEdge(Math.atan2(v, u), w.seed)) return w;
+  }
+  return undefined;
+}
+
+function blob(s: number, lat: number, ra: number, rl: number, deep: boolean, seed: number): WaterBlob {
+  const k = 1.25; // blobEdge never passes 1.25
+  return { s, lat, ra, rl, deep, seed, s0: s - ra * k, s1: s + ra * k, lat0: lat - rl * k, lat1: lat + rl * k };
 }
 
 /** The zone of `list` that contains this point, if any. */
@@ -239,7 +263,8 @@ export function buildTrack(): Track {
   at('LAKE_MOUND_2', 'mound', lk + 105, -9, 2.4);
   at('LAKE_CRYSTAL_2', 'crystal', lk + 140, 4, 1.6);
   at('LAKE_MOUND_3', 'mound', lk + 172, 7, 2.2);
-  at('PURSUIT_PINE_1', 'tree', pu + 96, 0, 1.6); // between two of Santa's zones
+  // decision 090 (owner: "There should not be any normal tree in the field"): a giant gift between two of Santa's zones
+  at('PURSUIT_GIFT_1', 'stall', pu + 96, 0, 1.8);
   // Small jumps (visual hop; the road under them is solid except the ramp gaps). The Canyon Cliff Jump's arc runs from
   // the kicker's lip over the 18 m chasm to the far cliff.
   // Decision 086 (owner, 17 Dec 2026: "In stage 3, totally remove the jump functionality (Just for show)"): the small
@@ -272,14 +297,14 @@ export function buildTrack(): Track {
   ];
   track.pads = [{ s0: f + 144, s1: f + 152, lat0: W(-6), lat1: W(6) }];
   // decision 086: snowmelt on the road (never on the plaza or factory roads, decision 069; never on the ice or gaps).
-  // Each covers part of the road only, so there is always a dry line past it.
+  // Decision 090 (owner, 18 Dec 2026: "make the water area smaller like a size of 2 racing carts, make it like an
+  // abstract blob ... do not make it a square shape ... minimize the newly added water area"): four puddles about
+  // two karts big (radii in metres along / across), each an irregular round blob off to one side of the road.
   track.water = [
-    { s0: m + 58, s1: m + 74, lat0: W(1), lat1: W(7), deep: false },
-    { s0: m + 150, s1: m + 166, lat0: W(-7), lat1: W(-1), deep: false },
-    { s0: lk + 60, s1: lk + 76, lat0: W(3), lat1: W(12), deep: true },
-    { s0: lk + 196, s1: lk + 210, lat0: W(-12), lat1: W(-3), deep: false },
-    { s0: pu + 200, s1: pu + 222, lat0: W(1.5), lat1: W(8.5), deep: false },
-    { s0: pu + 236, s1: pu + 254, lat0: W(-8.5), lat1: W(-1.5), deep: true },
+    blob(m + 165, W(-5), 2.6, 2.2, false, 1.3),
+    blob(lk + 68, W(8), 2.8, 2.3, true, 5.0),
+    blob(lk + 203, W(-8), 2.6, 2.2, false, 8.7),
+    blob(pu + 245, W(-5), 2.8, 2.3, true, 12.4),
   ];
   const spawns: [number, number][] = [
     [pz + 160, 5], [pz + 160, -5], [m + 30, 0], [m + 205, 4], [m + 205, -4], [b + 40, 0], [b + 190, 0], [c + 30, 3], [c + 30, -3],
