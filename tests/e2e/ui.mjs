@@ -141,8 +141,10 @@ try {
   const full = [];
   for (let i = 0; i < 30; i++) full.push(await RoomClient.connect(wsUrl('fullroom'), `Bot${i + 1}`));
   const p2 = await ctx.newPage();
-  await p2.goto(`${base}?room=fullroom&quality=low`);
-  await p2.fill('[data-testid=nickname]', 'Thirty-one');
+  // The first page is still drawing the 3D results in software, so a second page's full "load" (every script and
+  // stage asset) can take over 30 s on the CI runner (run 50238569771). The menu only needs the document and its form.
+  await p2.goto(`${base}?room=fullroom&quality=low`, { waitUntil: 'domcontentloaded', timeout: 120_000 });
+  await p2.fill('[data-testid=nickname]', 'Thirty-one', { timeout: 90_000 });
   await p2.click('[data-testid=join-invite]');
   await step(p2, '16_room_full', async () => { await waitFor(() => visible(p2, '[data-testid=menu-error]'), 'full error'); const t = await p2.textContent('[data-testid=menu-error]'); if (!/full/i.test(t ?? '')) throw new Error(`error text: ${t}`); });
   for (const b of full) b.leave();
