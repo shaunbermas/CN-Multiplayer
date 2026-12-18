@@ -163,7 +163,7 @@ One original Santa (red coat, white beard, black belt, red hat) on a red and gol
    one most karts in and before the zone are driving in (ties: seeded pick).
 3. **Charge**: along that lane against the race at 27 m/s (2.6 s for the zone). A kart in the lane (2.3 m either
    side) is hit: a 0.7 s knock (the kart spins), then the five-second rewind. The same kart cannot be hit again for
-   12 s. A Bubble Shield blocks the hit (decision 086: and stays up).
+   12 s. (Decision 096: the Bubble Shield is gone, so nothing blocks the hit; move out of the lane.)
 4. Return (1.6 s) and rest (1.4 s), then the next charge. About one charge every 6.8 s while karts are in the Pursuit.
 
 Measured: 4 to 6 charges and 0 to 2 hits per 30-kart race (bots move out of the warned lane; people who ignore the
@@ -179,7 +179,7 @@ room decides everything (pickup, item, use); a second F with nothing held does n
 | Power-up | Effect | Values (`RUSH.items`) |
 |----------|--------|-----------------------|
 | Peppermint Turbo | Speed limit x1.3 and boost acceleration, within the speed cap | 3 s |
-| Bubble Shield | Blocks every hit while it is up (Santa, hazards, bumps, icicles, crash flips) | 5 s |
+| Reindeer Roadblock (decision 096) | A reindeer stands across the road 10 m behind you, inside the barriers (never on a gap, ice or the coaster). Solid for everyone; a rival who runs into it is knocked aside (the hazards' bump: nudge and a short slow-down, never a rewind). Your own kart just drives round it | 5 s |
 | Icicle Path | Icicle patches behind you every 0.25 s: a rival on one spins out (1.3 s) and slows; never you | 3 s, patches last 4 s |
 
 Decision 086 (owner, 17 Dec 2026): these three are the only power-ups. The Snowglobe Float, Gingerbread Decoy and
@@ -220,7 +220,7 @@ checkpoints, falls, rewinds, bumps, Santa, gift boxes, power-ups, hazard hits, f
 moves a kart (rewind, checkpoint pull-back). Bots drive the same controller in the room. Race events go out as
 `{ t: 'rush' }` messages: bump, fall, rewind and finish to everyone (effects and the feed), checkpoints to their own
 player only. Protocol v16 adds `round.rush` (`cp`, `prog`, `fin`, `falls`, `ghost`, `gates`; Phase 02: `spin`,
-`boxes`, `inv`, `fx`, `frost`, `santa`; `decoys` removed in decision 086). Phase 02 events: `item` (to its own player), `use`, `hit`, `shield`,
+`boxes`, `inv`, `fx`, `frost`, `santa`; `decoys` removed in decision 086). Phase 02 events: `item` (to its own player), `use`, `hit` (`by: 'REINDEER'` for a roadblock; decision 096 removed `shield`; public `blocks` lists roadblocks),
 `santa`, `santaWarn`. A position report's flag 4 asks to use the power-up held. A hazard hit on a
 browser's kart arrives as an event and the browser applies it (as with bumps).
 
@@ -474,7 +474,7 @@ gingerbread man, swinging sock, cookie wheel, falling cupcake. All in the one ca
 ## Water, three power-ups, firmer bumps (decision 086)
 - Water zones (`track.water`): Gingerbread Market (2 slush), Frozen Lake (1 deep, 1 slush), Santa's Pursuit (1 slush, 1 deep). Each covers part of the road; there is always a dry line beside it.
 - Deep water: speed limit x0.5 while in it and 0.35 s after. Slush: 2.5 s of grip x0.16, steering at x0.35 speed, and a slow sway of the tail. No HUD or timer.
-- Power-ups: Peppermint Turbo, Bubble Shield, Icicle Path only. The Snowglobe Float, Gingerbread Decoy and Jingle Bell Pulse are removed everywhere (item list, gift boxes, HUD icons, sounds, effects, engine, protocol `decoys`). Icicle Path: a 1.3 s spin-out for rivals (no steering or throttle, speed x0.55), then 1.6 s before another spin. The shield blocks every hit while it is up.
+- Power-ups: Peppermint Turbo, Bubble Shield (replaced by the Reindeer Roadblock in decision 096), Icicle Path only. The Snowglobe Float, Gingerbread Decoy and Jingle Bell Pulse are removed everywhere (item list, gift boxes, HUD icons, sounds, effects, engine, protocol `decoys`). Icicle Path: a 1.3 s spin-out for rivals (no steering or throttle, speed x0.55), then 1.6 s before another spin. The shield blocks every hit while it is up.
 - No show-only jumps: only the Canyon Cliff Jump.
 - Bumps: shove = 0.55 x closing speed (at most 7 m/s) along the line between the karts, the hitter loses 35 % of it, a turn of up to 0.35 rad. Props and obstacles: 30 % bounce on a firm hit and a turn of up to 0.45 rad.
 

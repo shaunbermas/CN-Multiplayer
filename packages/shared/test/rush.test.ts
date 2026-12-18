@@ -2,7 +2,7 @@
 // the kart controller and the race engine: no room, no network. tests/integration/rush.mjs covers the room.
 import { describe, expect, it } from 'vitest';
 import {
-  CONTESTANT_COLORWAYS, RUSH, RUSH_BOX_ITEMS, RUSH_ITEMS, RUSH_STAGE_ID, RushEngine, SECTIONS, OFFICIAL_ORDER, STAGES, SIM_DT, constrainToRoad, forwardSpeed, getStage,
+  CONTESTANT_COLORWAYS, RUSH, RUSH_BOX_ITEMS, blockCircles, RUSH_ITEMS, RUSH_STAGE_ID, RushEngine, SECTIONS, OFFICIAL_ORDER, STAGES, SIM_DT, constrainToRoad, forwardSpeed, getStage,
   newKart, newRoundPlayer, obstacleAt, obstaclesOf, projectOnTrack, sampleAt, speedLimit, stageNumber, stepKart, zoneAt, TRACK_WIDEN, type KartState, type RushBody,
 } from '../src/index.ts';
 
@@ -648,25 +648,19 @@ describe('Phase 02: Santa', () => {
     expect(r.e.state.get(hit[0])!.santaSafeUntil).toBeGreaterThan(r.at() + RUSH.santa.repeatS - 5);
   });
 
-  it('never hits the same kart twice within 12 s, and a Bubble Shield blocks every hit while it is up (decision 086)', () => {
+  it('never hits the same kart twice within 12 s', () => {
     const { ps, r } = setup(1);
-    const st = r.e.state.get('k0')!;
-    st.shieldUntil = Infinity; // a shield up for the whole test
-    let santa = 0, shield = 0;
     const ev = hold(r, ps, () => [(zone.s0 + zone.s1) / 2, 0], () => false, 30 * 30);
-    for (const x of ev) { if (x.kind === 'santa') santa++; if (x.kind === 'shield') shield++; }
-    const warns = ev.filter((x) => x.kind === 'santaWarn').length;
-    expect(warns).toBeGreaterThanOrEqual(3);
-    expect(shield).toBeGreaterThanOrEqual(1);
-    expect(santa).toBe(0); // the shield never ran out, so Santa never got through
-    expect(ev.some((x) => x.kind === 'rewind')).toBe(false);
+    const hits = ev.filter((x) => x.kind === 'santa').length;
+    expect(ev.filter((x) => x.kind === 'santaWarn').length).toBeGreaterThanOrEqual(3);
+    expect(hits).toBeLessThanOrEqual(Math.ceil(30 / RUSH.santa.repeatS));
   });
 });
 
 describe('Phase 02: power-ups', () => {
   it('three power-ups (decision 086); at most 8 gift boxes out; one item held; no pickup while holding; F with nothing held does nothing', () => {
-    expect(RUSH_ITEMS).toEqual(['turbo', 'shield', 'frost']);
-    expect(RUSH_BOX_ITEMS).toEqual(['turbo', 'shield', 'frost']); // decision 086
+    expect(RUSH_ITEMS).toEqual(['turbo', 'reindeer', 'frost']);
+    expect(RUSH_BOX_ITEMS).toEqual(['turbo', 'reindeer', 'frost']); // decision 096: the Reindeer Roadblock replaced the Bubble Shield
     const p = body('a', 0, true), q = body('b', 1, true);
     const r = race([p, q]);
     expect(r.e.boxes.size).toBe(RUSH.items.maxBoxes);
@@ -713,17 +707,47 @@ describe('Phase 02: power-ups', () => {
     stepKart(rival, { throttle: 0, steer: 0, boost: false }, DT, track, { self: 'b', frost: r.e.frost });
     expect(own.frostLeft).toBe(0);
     expect(rival.frostLeft).toBeGreaterThan(0);
-    // decision 086: the Icicle Path spins the rival out (no steering, heading whirls); a Bubble Shield blocks it
+    // decision 086: the Icicle Path spins the rival out (no steering, heading whirls)
     expect(rival.spinLeft).toBeGreaterThan(0);
     const h0 = rival.h;
     rival.vx = 0; rival.vz = -8; rival.h = 0;
     for (let i = 0; i < 10; i++) stepKart(rival, { throttle: 1, steer: 0, boost: false }, DT, track, { self: 'b' });
     expect(Math.abs(rival.h - 0)).toBeGreaterThan(1); // turned well round with the wheel straight
     void h0;
-    const shielded = newKart(f.x, f.z, 0);
-    shielded.hint = own.hint;
-    stepKart(shielded, { throttle: 0, steer: 0, boost: false }, DT, track, { self: 'c', shield: true, frost: r.e.frost });
-    expect(shielded.spinLeft).toBe(0);
+  });
+
+  it('Reindeer Roadblock (decision 096): stands across the road behind its owner, inside the barriers, solid; a rival that runs into it is knocked aside; gone after its time', () => {
+    const a = body('a', 0, true), b = body('b', 1, true);
+    const r = race([a, b]);
+    const sa = r.e.state.get('a')!;
+    const m = track.sections[1].from;
+    park(r.e, a, m + 34, 0); park(r.e, b, m + 14, 0);
+    for (const p of [a, b]) r.e.state.get(p.id)!.cp = track.checkpoints.filter((g) => g.s < m + 10).length - 1; // gates behind them passed
+    sa.item = 'reindeer'; r.e.useItem(a, sa);
+    expect(r.e.blocks).toHaveLength(1);
+    const bl = r.e.blocks[0];
+    const q = projectOnTrack(track, bl.x, bl.z);
+    expect(q.s).toBeGreaterThan(m + 34 - RUSH.items.block.behindM - 1);
+    expect(q.s).toBeLessThan(m + 34 - RUSH.items.block.behindM + 1);
+    for (const c of blockCircles(bl)) { const cq = projectOnTrack(track, c.x, c.z); expect(Math.abs(cq.lat) + c.r).toBeLessThan(sampleAt(track, cq.s).half); }
+    expect(r.e.publicState().blocks).toHaveLength(1);
+    // b drives straight at it: knocked aside by the reindeer, never driven through it
+    const ev: { kind: string; id?: string; by?: string }[] = [];
+    let closest = Infinity;
+    for (let i = 0; i < 30 * 3; i++) {
+      const kb = r.e.state.get('b')!.kart, want = Math.atan2(-(bl.x - kb.x), -(bl.z - kb.z)), diff = Math.atan2(Math.sin(want - kb.h), Math.cos(want - kb.h));
+      r.step((p) => (p.id === 'b' ? { mx: Math.max(-1, Math.min(1, -diff * 2.4)), mz: 1, k: 0 } : { mx: 0, mz: 0, k: 0 })); // b aims at the reindeer
+      ev.push(...r.e.drainEvents());
+      for (const c of blockCircles(bl)) closest = Math.min(closest, Math.hypot(b.x - c.x, b.z - c.z) - c.r);
+    }
+    expect(ev.some((x) => x.kind === 'hit' && x.id === 'b' && x.by === 'REINDEER')).toBe(true);
+    expect(ev.some((x) => x.kind === 'hit' && x.id === 'a')).toBe(false);
+    expect(closest).toBeGreaterThan(RUSH.kart.radius - 0.35);
+    expect(sa.blockHits).toBe(1);
+    // gone after durationS
+    for (let i = 0; i < 30 * RUSH.items.block.durationS; i++) r.step(() => ({ mx: 0, mz: 0, k: 0 }));
+    expect(r.e.blocks).toHaveLength(0);
+    expect(r.e.publicState().blocks).toBeUndefined();
   });
 
   it('a single incident never triggers overlapping rewinds (a Santa hit while falling changes nothing)', () => {
@@ -931,3 +955,40 @@ describe('decision 086: water on the road', () => {
   });
 });
 
+
+describe('decision 096: nothing overlaps or pokes through the barriers', () => {
+  // every place a moving obstacle reaches over its cycle, in course terms (s along, lat across)
+  const sweep = (o: ReturnType<typeof obstaclesOf>[number]) => {
+    let s0 = Infinity, s1 = -Infinity, l0 = Infinity, l1 = -Infinity;
+    for (let t = 0; t < 30; t += 0.05) for (const c of obstacleAt(o, t).circles) {
+      const q = projectOnTrack(track, c.x, c.z);
+      s0 = Math.min(s0, q.s - c.r); s1 = Math.max(s1, q.s + c.r); l0 = Math.min(l0, q.lat - c.r); l1 = Math.max(l1, q.lat + c.r);
+    }
+    return { id: o.id, s0, s1, l0, l1 };
+  };
+  it('obstacles that cross the road (reindeer, carts, canes) turn back inside the barriers, their models too', () => {
+    for (const o of obstaclesOf(track)) {
+      if (!['reindeer', 'cart', 'cane', 'peppermint'].includes(o.kind)) continue;
+      const w = sweep(o), half = sampleAt(track, o.s).half;
+      expect(Math.max(-w.l0, w.l1) + (o.kind === 'reindeer' || o.kind === 'cart' ? 0.6 : 0), o.id).toBeLessThan(half);
+    }
+  });
+  it('gift boxes, obstacles, props, ice, water and gaps never sit on top of each other', () => {
+    const box = (id: string, s0: number, s1: number, l0: number, l1: number) => ({ id, s0, s1, l0, l1 });
+    const all = [
+      ...obstaclesOf(track).map(sweep),
+      ...track.props.map((p) => { const q = projectOnTrack(track, p.x, p.z); return box(`prop ${p.id}`, q.s - p.r, q.s + p.r, q.lat - p.r, q.lat + p.r); }),
+      ...track.boxSpawns.map((b) => box(`box ${b.id}`, b.s - 1.5, b.s + 1.5, b.lat - 1.5, b.lat + 1.5)),
+      ...track.water.map((z, i) => box(`water ${i}`, z.s0, z.s1, z.lat0, z.lat1)),
+      ...track.ice.map((z, i) => box(`ice ${i}`, z.s0, z.s1, z.lat0, z.lat1)),
+      ...track.gaps.map((z, i) => box(`gap ${i}`, z.s0, z.s1, z.lat0, z.lat1)),
+    ];
+    const clashes: string[] = [];
+    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+      const a = all[i], b = all[j];
+      if (a.s0 < b.s1 && b.s0 < a.s1 && a.l0 < b.l1 && b.l0 < a.l1) clashes.push(`${a.id} / ${b.id}`);
+    }
+    expect(clashes).toEqual([]);
+    for (const b of track.boxSpawns) expect(Math.abs(b.lat) + 1.2, `box ${b.id}`).toBeLessThan(sampleAt(track, b.s).half);
+  });
+});

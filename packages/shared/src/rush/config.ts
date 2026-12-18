@@ -198,8 +198,11 @@ export const RUSH = {
   items: {
     maxBoxes: 8, respawnS: 4, pickupR: 2.2,
     turbo: { speed: 1.3, durationS: 3 },
-    /** Decision 086: the Bubble Shield blocks every obstacle while it is up (Santa, hazards, bumps, icicles). */
-    shieldS: 5,
+    /** Decision 096 (owner, 18 Dec 2026: "instead of shield which makes no sense. Can you just replace it with a
+     *  blocking reindeer power up"): the Reindeer Roadblock. A reindeer stands across the road `behindM` behind the
+     *  kart that used it, for `durationS`; it is solid for everyone, and a rival that runs into it is knocked aside
+     *  (the hazards' bump). Two body circles of `r` either side of its middle, `spanM` apart, across the road. */
+    block: { durationS: 5, behindM: 10, r: 0.85, spanM: 0.7, edgeM: 1.8, max: 12 },
     frost: { durationS: 3, dropEveryS: 0.25, patchR: 1.8, patchLifeS: 4 },
     /** Decision 086 (owner, 17 Dec 2026: "icicle path that let the players who stepped on it will spin their card
      *  uncontrollably"): a rival who drives on an Icicle Path patch spins out for `spinS` (no steering, no throttle,
@@ -237,11 +240,12 @@ export const RUSH_WALK_SCALE = RUSH.kart.maxSpeed / 4;
 
 /** The power-ups. Decision 086 (owner, 17 Dec 2026: "remove all the gift power ups and retain only 3. The speed
  *  booster, the icicle pathway, and the shield. Remove the rest as those are unecessary"): Peppermint Turbo, Bubble
- *  Shield and Icicle Path only; the Snowglobe Float, Gingerbread Decoy and Jingle Bell Pulse are gone. */
-export const RUSH_ITEMS = ['turbo', 'shield', 'frost'] as const;
+ *  Shield and Icicle Path only; the Snowglobe Float, Gingerbread Decoy and Jingle Bell Pulse are gone.
+ *  Decision 096 (owner, 18 Dec 2026): the Bubble Shield is replaced by the Reindeer Roadblock. */
+export const RUSH_ITEMS = ['turbo', 'reindeer', 'frost'] as const;
 export type RushItem = (typeof RUSH_ITEMS)[number];
 /** What a gift box gives (decision 086: every power-up there is). */
-export const RUSH_BOX_ITEMS: readonly RushItem[] = ['turbo', 'shield', 'frost'];
+export const RUSH_BOX_ITEMS: readonly RushItem[] = ['turbo', 'reindeer', 'frost'];
 export const RUSH_ITEM_NAMES: Record<RushItem, string> = {
-  turbo: 'Peppermint Turbo', shield: 'Bubble Shield', frost: 'Icicle Path',
+  turbo: 'Peppermint Turbo', reindeer: 'Reindeer Roadblock', frost: 'Icicle Path',
 };

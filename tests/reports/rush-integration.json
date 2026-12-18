@@ -12,132 +12,138 @@
       "hostCpBefore": 0,
       "hostAt": [
         18.288,
-        -116.425
+        -116.422
       ]
     },
     "C": {
       "fellAtS": 549,
-      "rewoundToS": 496,
+      "rewoundToS": 500,
       "lagS": 1.13,
       "fallback": false
     },
     "B": {
       "checkpoints": 28,
-      "finishTime": 90.767,
-      "place": 9,
-      "reportsSent": 2739
+      "finishTime": 113.267,
+      "place": 24,
+      "reportsSent": 3424
     },
     "E": {
-      "bumps": 161,
-      "falls": 4,
-      "flips": 6,
+      "bumps": 217,
+      "falls": 3,
+      "flips": 20,
       "flipsBy": {
-        "crash": 4,
+        "crash": 14,
         "landing": 0,
-        "bump": 2
+        "bump": 6
       },
       "hostFlips": [
-        "bump@22.267"
+        "bump@12.867"
       ],
       "hostRewinds": [
-        23.667
+        15.867
       ],
       "hostTrace": [
         57,
         83,
         128,
         172,
-        218,
-        267,
-        303,
-        347,
+        217,
+        264,
+        278,
+        226,
+        231,
+        260,
+        305,
+        352,
+        391,
+        391,
         393,
-        433,
-        411,
-        441,
-        482,
-        518,
-        559,
-        604,
-        649,
-        694,
-        739,
-        782,
-        841,
-        894,
-        940,
-        986,
-        1031,
-        1076,
-        1122,
-        1167,
-        1211,
-        1261,
-        1307,
-        1350,
-        1396,
-        1442,
-        1487,
-        1531,
-        1576
+        425,
+        466,
+        511,
+        555,
+        600,
+        646,
+        691,
+        736,
+        778,
+        840,
+        893,
+        939,
+        974,
+        974,
+        975,
+        983,
+        1015,
+        1047,
+        1083,
+        1117,
+        1160,
+        1203,
+        1251,
+        1280,
+        1325,
+        1369,
+        1413,
+        1457,
+        1502,
+        1530,
+        1570
       ],
-      "rewinds": 10
+      "rewinds": 23
     },
     "G": {
-      "santaWarns": 5,
+      "santaWarns": 12,
       "santaHits": 0,
       "maxBoxes": 8,
-      "hostPickups": 1,
-      "hostUses": 1,
-      "uses": 25,
+      "hostPickups": 5,
+      "hostUses": 5,
+      "uses": 28,
       "usesByItem": {
-        "turbo": 6,
-        "float": 3,
-        "shield": 3,
-        "decoy": 2,
-        "frost": 5,
-        "pulse": 6
+        "turbo": 9,
+        "reindeer": 9,
+        "frost": 10
       },
-      "hazardHits": 82,
-      "shieldBlocks": 0,
-      "coasterRideS": 6.74
+      "hazardHits": 92,
+      "reindeerHits": 30,
+      "coasterRideS": 6.59
     },
     "F": {
       "rows": 30,
-      "finished": 30,
-      "raceWallS": 99.4,
+      "finished": 28,
+      "raceWallS": 120,
       "top3": [
         [
-          "Juniper",
-          88.2,
+          "Biscuit",
+          85.7,
           30
         ],
         [
-          "Comet",
-          88.633,
+          "Bolt",
+          89.267,
           29
         ],
         [
-          "Pebble",
-          89.667,
+          "Mochi",
+          90.367,
           28
         ]
       ],
       "second": {
         "id": "p2",
-        "place": 30,
-        "status": "finished",
-        "finishTime": 99.433,
-        "progress": 1,
+        "place": 29,
+        "status": "active",
+        "finishTime": -1,
+        "progress": 0.949,
         "qualified": false,
-        "checkpoints": 28,
+        "checkpoints": 26,
         "falls": 1,
-        "bumps": 11,
-        "gifts": 1,
+        "bumps": 10,
+        "gifts": 0,
         "rewinds": 1,
         "flips": 0,
         "name": "Second",
-        "points": 1,
+        "points": 2,
         "first": false
       }
     }
@@ -145,143 +151,155 @@
   "boxLog": [
     {
       "id": 0,
-      "lat": 4.5,
-      "want": 5,
+      "lat": 6.6,
+      "want": 7.5,
       "there": false,
-      "inv": "turbo"
+      "inv": "turbo",
+      "busy": false
     },
     {
       "id": 1,
-      "lat": 4.5,
-      "want": -5,
+      "lat": 6.6,
+      "want": -7.5,
       "there": false,
-      "inv": "turbo"
+      "inv": "turbo",
+      "busy": false
     },
     {
       "id": 2,
       "lat": 2.4,
       "want": 0,
       "there": true,
-      "inv": null
+      "inv": null,
+      "busy": false
+    },
+    {
+      "id": 2,
+      "lat": 4.7,
+      "want": 0,
+      "there": false,
+      "inv": null,
+      "busy": false
     },
     {
       "id": 3,
-      "lat": -0.1,
-      "want": 4,
+      "lat": 4.6,
+      "want": 6,
       "there": true,
-      "inv": null
+      "inv": null,
+      "busy": false
     },
     {
       "id": 4,
-      "lat": -0.1,
-      "want": -4,
-      "there": true,
-      "inv": null
-    },
-    {
-      "id": 3,
-      "lat": -0.3,
-      "want": 4,
+      "lat": 4.6,
+      "want": -6,
       "there": false,
-      "inv": null
-    },
-    {
-      "id": 4,
-      "lat": -0.3,
-      "want": -4,
-      "there": false,
-      "inv": null
+      "inv": null,
+      "busy": false
     },
     {
       "id": 5,
-      "lat": -0.1,
+      "lat": 2.4,
       "want": 0,
       "there": false,
-      "inv": null
+      "inv": null,
+      "busy": false
     },
     {
       "id": 6,
       "lat": -0.8,
       "want": 0,
       "there": false,
-      "inv": null
+      "inv": "frost",
+      "busy": false
     },
     {
       "id": 7,
       "lat": 0,
-      "want": 3,
+      "want": 4.5,
       "there": false,
-      "inv": null
+      "inv": null,
+      "busy": false
     },
     {
       "id": 8,
       "lat": 0,
-      "want": -3,
+      "want": -4.5,
       "there": false,
-      "inv": null
+      "inv": null,
+      "busy": false
     },
     {
       "id": 9,
-      "lat": -0.3,
-      "want": -5,
+      "lat": 6.3,
+      "want": -7.5,
       "there": false,
-      "inv": null
+      "inv": null,
+      "busy": false
     },
     {
       "id": 10,
-      "lat": -0.2,
-      "want": 6,
+      "lat": -8.5,
+      "want": -9,
       "there": false,
-      "inv": null
+      "inv": "reindeer",
+      "busy": false
     },
     {
       "id": 11,
-      "lat": -1.2,
+      "lat": -4.9,
       "want": 0,
       "there": false,
-      "inv": null
+      "inv": null,
+      "busy": false
     },
     {
       "id": 12,
-      "lat": -0.5,
-      "want": 5,
-      "there": false,
-      "inv": null
+      "lat": -5.6,
+      "want": 7.5,
+      "there": true,
+      "inv": null,
+      "busy": false
     },
     {
       "id": 13,
-      "lat": -0.5,
-      "want": -5,
-      "there": false,
-      "inv": null
+      "lat": -5.6,
+      "want": -7.5,
+      "there": true,
+      "inv": null,
+      "busy": false
     },
     {
       "id": 14,
-      "lat": -3.1,
-      "want": 5,
-      "there": false,
-      "inv": null
+      "lat": -5.4,
+      "want": 7.5,
+      "there": true,
+      "inv": null,
+      "busy": false
     },
     {
       "id": 15,
-      "lat": -3.6,
-      "want": -6,
-      "there": false,
-      "inv": null
+      "lat": -2.5,
+      "want": -9,
+      "there": true,
+      "inv": null,
+      "busy": false
     },
     {
       "id": 16,
-      "lat": 2.7,
+      "lat": 3.3,
       "want": 0,
       "there": false,
-      "inv": null
+      "inv": null,
+      "busy": false
     },
     {
       "id": 17,
-      "lat": -0.1,
-      "want": 4,
-      "there": false,
-      "inv": null
+      "lat": 1.6,
+      "want": 6,
+      "there": true,
+      "inv": null,
+      "busy": false
     }
   ],
   "health": {
@@ -298,19 +316,19 @@
       "final": true,
       "champion": false
     },
-    "knockdowns": 161,
+    "knockdowns": 217,
     "snapshot": {
-      "count": 2027,
-      "avgBytes": 2935
+      "count": 2431,
+      "avgBytes": 2991
     },
-    "ticks": 3118,
+    "ticks": 3736,
     "tickMs": {
-      "avg": 0.494,
+      "avg": 0.46,
       "p95": 1,
       "max": 4
     },
     "inputs": {
-      "accepted": 5705,
+      "accepted": 7014,
       "dropped": 0
     }
   },

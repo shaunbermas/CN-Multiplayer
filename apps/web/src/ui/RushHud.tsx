@@ -50,13 +50,13 @@ export function RushClock({ room }: { room: TrialRoom }) {
   );
 }
 
-/** The three power-up icons (decision 086: Peppermint Turbo, Bubble Shield, Icicle Path). */
+/** The three power-up icons (Peppermint Turbo, Reindeer Roadblock (decision 096), Icicle Path). */
 export function ItemIcon({ item, size = 34 }: { item: RushItem; size?: number }) {
-  const c = { turbo: '#e8364a', shield: '#63e6be', frost: '#a5d8ff' }[item];
+  const c = { turbo: '#e8364a', reindeer: '#a0693f', frost: '#a5d8ff' }[item];
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" className={`rush-icon ${item}`}>
       {item === 'turbo' && <><circle cx="16" cy="16" r="12" fill="#fff" stroke={c} strokeWidth="2" /><path d="M16 4a12 12 0 0 1 0 24M16 4a12 12 0 0 0-8 21M16 4a12 12 0 0 1 9 20" stroke={c} strokeWidth="3.4" fill="none" /></>}
-      {item === 'shield' && <><circle cx="16" cy="16" r="12" fill={c} fillOpacity="0.25" stroke={c} strokeWidth="2.4" /><path d="M10 12a7 7 0 0 1 6-4" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round" /></>}
+      {item === 'reindeer' && <><path d="M11 12C9 9 7 8 6 5M8.4 8.6L5 9M21 12c2-3 4-4 5-7M23.6 8.6L27 9" stroke="#d9b98c" strokeWidth="2.2" fill="none" strokeLinecap="round" /><ellipse cx="16" cy="18" rx="6.5" ry="7.5" fill={c} /><circle cx="13.3" cy="16.5" r="1.1" fill="#1b1b1f" /><circle cx="18.7" cy="16.5" r="1.1" fill="#1b1b1f" /><circle cx="16" cy="23" r="2.4" fill="#5b3420" /><rect x="11" y="26" width="10" height="2.4" rx="1.2" fill="#e8364a" /></>}
       {item === 'frost' && <g stroke={c} strokeWidth="2.4" strokeLinecap="round"><path d="M16 3v26M4.7 9.5l22.6 13M4.7 22.5l22.6-13" /><path d="M13 6l3 3 3-3M13 26l3-3 3 3" fill="none" /></g>}
     </svg>
   );
@@ -113,7 +113,7 @@ export function RushNotices({ room }: { room: TrialRoom }) {
   // Santa: warn the karts in and just before the zone he is about to charge (reference pack toast)
   const sa = r.rush.santa, zone = sa ? rushTrack.santaZones[sa.z] : undefined;
   const santaNear = !!zone && (sa.st === 'warn' || sa.st === 'charge') && rushHud.s > zone.s0 - RUSH.santa.triggerAheadM && rushHud.s < zone.s1 && room.self?.status === 'active';
-  const used = mine.filter((e) => e.kind === 'use' || e.kind === 'shield' || e.kind === 'item').pop();
+  const used = mine.filter((e) => e.kind === 'use' || e.kind === 'item').pop();
   return (
     <>
       {localKart.rewindFx > 0 && <div className="rush-rewind-fx" aria-hidden="true" />}
@@ -129,7 +129,7 @@ export function RushNotices({ room }: { room: TrialRoom }) {
         : last?.kind === 'rewind' && now - last.at < 1800 ? <div className="banner rush-note rewind" data-testid="rush-rewind"><b>Rewind</b><span>{last.fallback ? 'Back to your last checkpoint' : 'Back three seconds'} · a moment of protection</span></div>
         : last?.kind === 'finish' ? <div className="banner finished" data-testid="rush-finished"><b>Finished {ordinal(last.place)}</b><span>{last.time.toFixed(2)} s</span></div>
         : last?.kind === 'checkpoint' && now - last.at < 1200 ? <div className="rush-cp-flash" data-testid="rush-cp-flash">Checkpoint {last.cp} / {r.rush.gates}</div>
-        : used && now - used.at < 1400 ? <div className="rush-cp-flash item" data-testid="rush-item-flash">{used.kind === 'shield' ? 'Shield blocked it!' : used.kind === 'item' ? `Got ${RUSH_ITEM_NAMES[used.item]}` : RUSH_ITEM_NAMES[used.item]}</div>
+        : used && now - used.at < 1400 ? <div className="rush-cp-flash item" data-testid="rush-item-flash">{used.kind === 'item' ? `Got ${RUSH_ITEM_NAMES[used.item]}` : RUSH_ITEM_NAMES[used.item]}</div>
         : null}
       {r.phase === 'active' && room.self?.status === 'finished' && !(last?.kind === 'finish') && (
         <div className="spectator status-in" data-testid="qualified">Finished {ordinal(order.indexOf(room.id) + 1)} in {room.self.finishTime.toFixed(2)} s · {hud.spectating ? <>watching <b>{hud.spectating}</b> · </> : ''}<kbd>Tab</kbd> watch other players · mouse to look</div>

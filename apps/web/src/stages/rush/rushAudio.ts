@@ -94,11 +94,11 @@ export const rushSound = {
     const g = mine ? 1 : 0.35;
     switch (item) {
       case 'turbo': noise(0, 0.8, { type: 'bandpass', freq: 400, to: 4200, q: 1, gain: 0.18 * g, attack: 0.03 }); tone(330, 0, 0.6, { type: 'sawtooth', to: 880, gain: 0.05 * g, filter: 1800 }); break;
-      case 'shield': tone(240, 0, 0.35, { type: 'sine', to: 720, gain: 0.12 * g }); tone(480, 0.05, 0.4, { type: 'sine', to: 960, gain: 0.05 * g }); break;
+      // decision 096: the Reindeer Roadblock lands with a thump of hooves and a jingle of its collar bell
+      case 'reindeer': tone(150, 0, 0.22, { type: 'sine', to: 70, gain: 0.14 * g }); tone(130, 0.11, 0.2, { type: 'sine', to: 60, gain: 0.1 * g }); jingle(0.05, 4, 0.04 * g); break;
       case 'frost': for (let i = 0; i < 6; i++) noise(i * 0.05, 0.08, { type: 'highpass', freq: 5000 + i * 400, gain: 0.05 * g, q: 3 }); tone(1568, 0, 0.6, { type: 'sine', gain: 0.04 * g, to: 2093 }); break;
     }
   },
-  /** A Bubble Shield took a hit and popped. */
   /** Decision 067: thin ice cracking under three or more karts (a sharp snap, then creaks and tinkles). */
   iceCrack(near: boolean): void {
     if (!gate('ice', 900)) return;
@@ -134,7 +134,6 @@ export const rushSound = {
     for (let i = 0; i < 5; i++) noise(0.03 + i * 0.04, 0.05, { type: 'highpass', freq: 5000 + Math.random() * 2000, gain: 0.06 * g, q: 2 });
     if (mine) { tone(660, 0.05, 0.12, { type: 'triangle', gain: 0.05 }); tone(990, 0.14, 0.18, { type: 'triangle', gain: 0.05 }); }
   },
-  shieldPop(): void { tone(900, 0, 0.12, { type: 'sine', to: 300, gain: 0.1 }); noise(0, 0.06, { type: 'highpass', freq: 3000, gain: 0.08 }); },
   /** A power-up running out on your kart: a soft falling blip. */
   expire(): void { if (gate('exp', 400)) { tone(880, 0, 0.16, { type: 'triangle', gain: 0.045 }); tone(660, 0.12, 0.2, { type: 'triangle', gain: 0.04 }); } },
   /** F with nothing held. */

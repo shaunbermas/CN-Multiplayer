@@ -1,16 +1,16 @@
 // Christmas Rush (Stage 03, Phase 02): everything on the course that moves or comes and goes. Positions come from the
 // same shared functions the room uses (obstacles: a function of race time; Santa, gift boxes, Icicle Path
-// and shields: the room's public race state), so what you see is what the room decides. Low-poly kit meshes, one
+// and Reindeer Roadblocks: the room's public race state), so what you see is what the room decides. Low-poly kit meshes, one
 // draw call per obstacle or per instanced set; no particles, no physics.
 //   obstacles  peppermint barrier, gift cart, jack-in-the-box elves, pop-up snowmen, toy soldiers, swinging candy
 //              canes, a spinning gear, falling gift boxes (with a shadow warning), the factory conveyors' chevrons
 //   Santa      one original Santa on a sleigh with two reindeer (brown noses), lane warning ribbon, bells
-//   power-ups  gift boxes (one mesh, bobbing), Icicle Path patches, Bubble Shields, boost flames
+//   power-ups  gift boxes (one mesh, bobbing), Icicle Path patches, Reindeer Roadblocks (decision 096), boost flames
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { energyShell, flameCone, flameGeometry, speedLines } from './rushFxMaterials.ts';
-import { RUSH, obstacleAt, rng, sampleAt, type Obstacle } from '@cn-trials/shared';
+import { flameCone, flameGeometry, speedLines } from './rushFxMaterials.ts';
+import { RUSH, obstacleAt, rng, sampleAt, type Obstacle, type RushBlockPublic } from '@cn-trials/shared';
 import { CANDY, cupcake, gingerbread, lollipop, reindeer } from './RushArt.tsx';
 import type { TrialRoom } from '../../net.ts';
 import { rushSound } from './rushAudio.ts';
@@ -44,7 +44,7 @@ function iceShards(r: number): THREE.BufferGeometry {
   return out;
 }
 
-export const rushLive = { boxes: 0, santa: 'idle', santaVisible: false, warnLane: '', frost: 0, shields: 0, trails: 0, obstacles: 0, obstaclesOut: 0, flames: 0, speedLines: 0 };
+export const rushLive = { boxes: 0, santa: 'idle', santaVisible: false, warnLane: '', frost: 0, blocks: 0, trails: 0, obstacles: 0, obstaclesOut: 0, flames: 0, speedLines: 0 };
 
 
 /** Which obstacles wear a different look (by id). */
@@ -541,7 +541,8 @@ function Santa({ room }: { room: TrialRoom }) {
   </>;
 }
 
-/** Gift boxes, Icicle Path patches, Bubble Shields and Turbo flames (instanced). */
+/** Gift boxes, Icicle Path patches, Reindeer Roadblocks and Turbo flames (instanced). */
+const blockBorn = new Map<string, number>();
 function PowerUps({ room }: { room: TrialRoom }) {
   const sets = useMemo(() => {
     const box = new Kit({ soft: true }).add('box', '#ffffff', 0, 0, 0, 1.1, 1.1, 1.1).geometry();
@@ -555,8 +556,8 @@ function PowerUps({ room }: { room: TrialRoom }) {
       // turned its own way, with a little cluster of standing ice shards in it
       frost: mk(new THREE.PlaneGeometry(RUSH.items.frost.patchR * 2.3, RUSH.items.frost.patchR * 2.3).rotateX(-Math.PI / 2), litMaterial({ map: rushTexture(frostUrl, 'frost trail', false), color: '#ffffff', roughness: 0.06, metalness: 0.1, envMap: candyEnv(), envMapIntensity: 1, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, emissive: '#2a6f9e', emissiveIntensity: 0.25 }), 320, 'RUSH_FROST'),
       shards: mk(iceShards(RUSH.items.frost.patchR), litMaterial({ color: '#d8f3ff', roughness: 0.05, metalness: 0.1, envMap: candyEnv(), envMapIntensity: 1.1, transparent: true, opacity: 0.88, emissive: '#3a8cc4', emissiveIntensity: 0.3, flatShading: true }), 320, 'RUSH_FROST_SHARDS'),
-      // decision 077: a real bubble: clear in the middle, a bright rim, rainbow film and faint rippling cells
-      shields: mk(new THREE.SphereGeometry(1.7, 28, 18), energyShell({ color: '#63e6be', rim: '#c3fae8', kind: 'shield' }), 32, 'RUSH_SHIELDS'),
+      // decision 096: the Reindeer Roadblock, standing across the road (one instanced kit mesh, up to RUSH.items.block.max)
+      blocks: mk((() => { const k = new Kit({ soft: true }); reindeer(k, 0, 0, 1.15, 0); k.add('dome', '#fbfdff', 0, 0, 0, 1.5, 0.35, 1.2); return k.geometry(); })(), kitLit(), RUSH.items.block.max, 'RUSH_REINDEER_BLOCKS'),
       // decision 077: boost and Turbo flames from both exhausts (the particles in RushFx.tsx ride on top of these)
       flames: mk(flameGeometry(), flameCone(), 64, 'RUSH_BOOST_FLAMES'),
     };
@@ -572,7 +573,7 @@ function PowerUps({ room }: { room: TrialRoom }) {
     const { m, q, e, v, s, c } = tmp;
     // effects per kart (the room's, plus a review/test hook that can show any effect on any kart)
     const fxMap: Record<string, string> = { ...(r?.fx ?? {}), ...((window as unknown as { __cnFx?: Record<string, string> }).__cnFx ?? {}) };
-    for (const k of ['shields', 'flames'] as const) (sets[k].material as THREE.ShaderMaterial).uniforms.uTime.value = t;
+    (sets.flames.material as THREE.ShaderMaterial).uniforms.uTime.value = t;
     // gift boxes: bob and turn
     const ids = r?.boxes ?? [];
     ids.forEach((id, i) => {
@@ -596,17 +597,21 @@ function PowerUps({ room }: { room: TrialRoom }) {
       sets.shards.setMatrixAt(i, m);
     });
     sets.frost.count = sets.shards.count = fr.length; sets.frost.instanceMatrix.needsUpdate = sets.shards.instanceMatrix.needsUpdate = true;
-    // Bubble Shields round karts that have one up
-    let n = 0;
-    for (const [id, fx] of Object.entries(fxMap)) {
-      if (!fx.includes('S')) continue;
-      const pose = kartPoses.get(id);
-      if (!pose || !pose.visible) continue;
-      const k = 1 + Math.sin(t * 6) * 0.04;
-      m.compose(v.set(pose.x, pose.y + 0.9, pose.z), q.identity(), s.set(k, k, k));
-      sets.shields.setMatrixAt(n++, m);
-    }
-    sets.shields.count = n; sets.shields.instanceMatrix.needsUpdate = true;
+    // decision 096: Reindeer Roadblocks pop up out of a puff of snow (squash and stretch), then stand and bob
+    const bl = ((window as unknown as { __cnBlocks?: RushBlockPublic[] }).__cnBlocks ?? r?.blocks ?? []).slice(0, RUSH.items.block.max); // review hook: show roadblocks
+    const now = performance.now();
+    bl.forEach((b, i) => {
+      const key = `${b.o}:${b.x}:${b.z}`;
+      let born = blockBorn.get(key);
+      if (born === undefined) { born = now; blockBorn.set(key, born); }
+      const u = Math.min(1, (now - born) / 260), pop = u < 1 ? u * u * (3 - 2 * u) : 1 + Math.exp(-(now - born - 260) / 90) * Math.sin((now - born - 260) / 40) * 0.12;
+      q.setFromEuler(e.set(0, b.h + Math.PI / 2, 0));
+      m.compose(v.set(b.x, groundY(b.x, b.z) + Math.abs(Math.sin(t * 5 + i)) * 0.05, b.z), q, s.set(pop, Math.max(0.05, 2 - pop) * pop, pop));
+      sets.blocks.setMatrixAt(i, m);
+    });
+    if (blockBorn.size > 64) for (const k of [...blockBorn.keys()].slice(0, 32)) blockBorn.delete(k);
+    const n = bl.length;
+    sets.blocks.count = n; sets.blocks.instanceMatrix.needsUpdate = true;
     // Peppermint Turbo trails (and your own Space boost)
     let tn = 0, fn = 0;
     for (const [id, pose] of kartPoses) {
@@ -642,7 +647,7 @@ function PowerUps({ room }: { room: TrialRoom }) {
     lines.visible = boostLook.current > 0.01;
     rushLive.flames = fn; rushLive.speedLines = boostLook.current;
     rushLive.trails = tn / 2;
-    rushLive.boxes = ids.length; rushLive.frost = fr.length; rushLive.shields = n;
+    rushLive.boxes = ids.length; rushLive.frost = fr.length; rushLive.blocks = n;
   });
   return <>{Object.values(sets).map((im) => <primitive key={im.name} object={im} />)}<primitive object={lines} /></>;
 }

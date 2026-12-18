@@ -74,8 +74,6 @@ export interface KartStepResult {
  *  obstacles that are solid right now. */
 export interface KartEnv {
   self?: string;
-  /** Decision 086: this kart's Bubble Shield is up (icicles cannot spin it). */
-  shield?: boolean;
   frost?: readonly { x: number; z: number; o: string }[];
   solids?: readonly { x: number; z: number; r: number }[];
 }
@@ -148,9 +146,9 @@ export function stepKart(k: KartState, inp: KartInput, dt: number, track: Track,
   const pre = projectOnTrack(track, k.x, k.z, k.hint);
   if (onCoaster(track, pre.s) && forwardSpeed(k) > -0.5) return rideCoaster(k, inp, dt, track, pre, boosted);
   k.rideLat = 0;
-  // a rival's Icicle Path under the kart (your own never affects you; a Bubble Shield blocks it): it spins you out
+  // a rival's Icicle Path under the kart (your own never affects you): it spins you out
   let spun = false;
-  if (env.frost && !env.shield) {
+  if (env.frost) {
     const R2 = RUSH.items.frost.patchR * RUSH.items.frost.patchR;
     for (const f of env.frost) if (f.o !== env.self && (k.x - f.x) ** 2 + (k.z - f.z) ** 2 < R2) {
       k.frostLeft = RUSH.surface.frostS;
@@ -301,7 +299,7 @@ export function stepKart(k: KartState, inp: KartInput, dt: number, track: Track,
     }
   }
   const after = Math.hypot(k.vx, k.vz);
-  return { fell, hit: Math.max(0, before - after - 0.01), boosted, s: pos.s, lat: pos.lat, ride: false, flip: flip && !fell && !env.shield, spun, water }; // a shield also saves you from a crash
+  return { fell, hit: Math.max(0, before - after - 0.01), boosted, s: pos.s, lat: pos.lat, ride: false, flip: flip && !fell, spun, water };
 }
 
 /**
