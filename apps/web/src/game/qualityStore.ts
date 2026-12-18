@@ -6,12 +6,14 @@
 // that stage's remembered setting and is checked behind the loading screen (stageWarm, decision 088).
 import { useSyncExternalStore } from 'react';
 import { settings } from '../ui/settings.ts';
+import { benchmarkDevice, cachedBench, type BenchResult } from './benchmark.ts';
 
 export type Quality = 'low' | 'medium' | 'high';
 export const QUALITY_ORDER: Quality[] = ['low', 'medium', 'high'];
 
 /** Average frame rate below which the monitor lowers quality. */
-export const MIN_FPS = 50;
+/** Decision 090: 55 (was 50). A 60 Hz screen below about 55 fps already shows dropped frames as judder. */
+export const MIN_FPS = 55;
 /** Seconds ignored after a start or a change (shader compiles, texture uploads). */
 export const WARMUP_S = 2.5;
 /** Seconds of frames averaged per decision. */
@@ -81,8 +83,9 @@ export function startSetting(stageId: string): { tier: Quality; dpr: number } {
   const top = dprSteps()[0];
   if (quality.urlPinned) return { tier: quality.tier, dpr: quality.dpr };
   const saved = savedSetting(stageId);
-  const tier = quality.pinned ? quality.tier : saved?.tier ?? (weakGpu ? 'low' : 'high');
-  const dpr = Math.min(top, saved?.dpr ?? (weakGpu ? Math.min(top, 1) : top));
+  const dflt = deviceDefault();
+  const tier = quality.pinned ? quality.tier : saved?.tier ?? dflt.tier;
+  const dpr = Math.min(top, saved?.dpr ?? dflt.dpr);
   return { tier, dpr };
 }
 
@@ -119,16 +122,27 @@ function gpuName(): string {
 const gpu = gpuName();
 /** Integrated Intel graphics (HD, Iris, UHD, Xe): the reference low-end machine (roadmap decision D). */
 export const weakGpu = /intel/i.test(gpu) && !/arc/i.test(gpu);
+/** No graphics chip at all: the browser draws in software (decision 090: "lag free ... even without any GPU"). */
+export const softwareGpu = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(gpu);
+
+/** The main-menu graphics check's choice for this chip, remembered from an earlier visit (decision 090). */
+const bench0 = typeof localStorage === 'undefined' ? null : cachedBench(gpu);
+const deviceDefault = (): { tier: Quality; dpr: number } => {
+  const b = cachedBench(gpu);
+  return b ? { tier: b.tier, dpr: b.dpr } : softwareGpu ? { tier: 'low', dpr: 0.75 } : { tier: weakGpu ? 'low' : 'high', dpr: weakGpu ? 1 : MAX_DPR };
+};
 
 export const quality = {
-  tier: (pinned ?? (weakGpu ? 'low' : 'high')) as Quality,
+  tier: (pinned ?? deviceDefault().tier) as Quality,
   /** The graphics chip's name ('' when the browser hides it). */
   gpu,
   /** True when the URL or Settings chose the tier: the adaptive monitor then never changes the tier. */
   pinned: pinned !== null,
   /** True when the URL chose it (tests, support links): the monitor then leaves the resolution alone too. */
   urlPinned: pinnedFromUrl() !== null,
-  dpr: Math.min(deviceDpr, MAX_DPR, !pinned && weakGpu ? 1 : MAX_DPR),
+  dpr: Math.min(deviceDpr, MAX_DPR, pinnedFromUrl() ? MAX_DPR : deviceDefault().dpr),
+  /** The main-menu graphics check (null until it has run). */
+  bench: bench0 as BenchResult | null,
   /** Last measured average frame rate (0 until the first window completes). */
   fps: 0,
   changes: [] as QualityChange[],
@@ -146,7 +160,7 @@ export function setQuality(tier: Quality) {
 
 /** Settings screen: Auto (High with the adaptive fallback) or a pinned tier. */
 export function applyGraphicsSetting(g: 'auto' | Quality) {
-  if (g === 'auto') { quality.pinned = false; setQuality(weakGpu ? 'low' : 'high'); return; }
+  if (g === 'auto') { quality.pinned = false; setQuality(deviceDefault().tier); return; }
   quality.pinned = true;
   setQuality(g);
 }
@@ -162,13 +176,16 @@ export function useQuality(): Quality {
  */
 export function dprSteps(device = deviceDpr): number[] {
   const top = Math.min(device, MAX_DPR);
-  const steps = [top, 1.25, 1, 0.85, ...(weakGpu ? [0.75] : [])].filter((d) => d <= top + 1e-6);
+  const steps = [top, 1.25, 1, 0.85, ...(weakGpu || softwareGpu ? [0.75] : [])].filter((d) => d <= top + 1e-6);
   return [...new Set(steps.map((d) => +d.toFixed(2)))].sort((a, b) => b - a);
 }
 /** Average frame rate above which the monitor gives sharpness back (one step at a time, resolution only). */
-export const RECOVER_FPS = 57;
+export const RECOVER_FPS = 59;
 /** Frame rate below which the monitor may step the tier down once the resolution is at its lowest step. */
-export const TIER_FPS = 40;
+export const TIER_FPS = 45;
+/** Frames longer than this (s) count as a stutter; more than HITCHES_MAX in one window is as bad as a low average. */
+export const HITCH_S = 0.05;
+export const HITCHES_MAX = 3;
 
 /** The next lower step for the monitor, or null at the bottom: resolution steps first, then the tier. */
 export function nextStepDown(tier: Quality, dpr: number, fps = 0): { tier: Quality; dpr: number } | null {
@@ -186,3 +203,17 @@ export function nextStepUp(dpr: number): number | null {
   return higher.length ? higher[higher.length - 1] : null;
 }
 
+
+/**
+ * Main menu (decision 090): measure this machine once, before any stage, and start on the setting it can hold.
+ * Skipped when the URL pins the quality (tests) or a stage is already running.
+ */
+export async function checkDeviceOnMenu(): Promise<void> {
+  if (quality.urlPinned || typeof window === 'undefined') return;
+  const r = await benchmarkDevice(gpu, window.innerWidth, window.innerHeight, dprSteps());
+  if (!r) return;
+  quality.bench = r;
+  if (stageWarm.stage || stageWarm.since) return; // a stage has started meanwhile: its own check decides
+  quality.dpr = Math.min(dprSteps()[0], r.dpr);
+  if (!quality.pinned) setQuality(r.tier);
+}

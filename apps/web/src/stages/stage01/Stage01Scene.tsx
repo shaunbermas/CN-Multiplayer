@@ -6,7 +6,6 @@ import { useAnimations, useGLTF } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 // Stage 1.5 (Prompt 08): meshopt-compressed copies of the approved GLBs (tools/stage15/compress_glb.sh). The
 // approved originals are unchanged; geometry is identical after decoding (asset checks below still run).
 import envUrl from '../../../../../blender/exports/stage15/STAGE_01_ENVIRONMENT.meshopt.glb?url';
@@ -94,13 +93,12 @@ function fitShadow(light: THREE.DirectionalLight, dir: THREE.Vector3) {
   cam.left = b.min.x - 1; cam.right = b.max.x + 1; cam.bottom = b.min.y - 1; cam.top = b.max.y + 1;
   cam.near = Math.max(0.5, -b.max.z - 5); cam.far = -b.min.z + 5;
   cam.updateProjectionMatrix();
-  light.shadow.mapSize.set(2048, 2048);
+  light.shadow.mapSize.set(1536, 1536); // 17 Dec 2026: 2048 -> 1536, a 44 % smaller depth pass
   light.shadow.bias = -0.0004;
   light.shadow.normalBias = 0.04;
   light.castShadow = true;
 }
 
-let rectLibReady = false;
 
 /** Lights that followed the retired Shepherd placeholder (decision 023) are not used with The Watcher. */
 export const retiredLight = (l: { follows?: string }) => !!l.follows?.startsWith('ENM_Shepherd_Placeholder');
@@ -121,7 +119,9 @@ function dispose(root: THREE.Object3D) {
 interface FloodDef { id: string; color: THREE.Color; position: THREE.Vector3; direction: THREE.Vector3; angle: number; penumbra: number }
 interface FloodPool { floods: FloodDef[]; pool: THREE.SpotLight[]; assigned: string[] }
 /** Real flood spot lights per tier (the three / two tower pairs nearest the camera). */
-export const FLOOD_POOL: Record<Quality, number> = { low: 0, medium: 4, high: 6 };
+// 17 Dec 2026 (owner: Stage 01 "still ... lag even on higher device"): 4 / 3 real spot lights (was 6 / 4). Every lit
+// pixel pays for each; the pools further away keep their lamps, cones and water streaks.
+export const FLOOD_POOL: Record<Quality, number> = { low: 0, medium: 3, high: 4 };
 
 /**
  * Moves the pooled spot lights onto the floods nearest the camera. A flood keeps its light until another one is
@@ -182,14 +182,20 @@ function Lighting({ quality }: { quality: Quality }) {
       else if (l.type === 'spot') o = new THREE.SpotLight(col, 1700, 110, THREE.MathUtils.degToRad(l.angleDeg ?? 40), l.penumbra ?? 0.5, 1.5);
       else if (l.type === 'point') o = new THREE.PointLight(col, 260, (l.range ?? 25) * 1.4, 1.5);
       else if (l.type === 'rect_area') {
-        // The finish gate's lamp strip: a wide, thin area light shining down (MeshStandard materials only).
-        if (!rectLibReady) { RectAreaLightUniformsLib.init(); rectLibReady = true; }
-        const r = new THREE.RectAreaLight(col, 9, l.width ?? 10, l.height ?? 1);
-        r.name = l.id;
-        r.position.set(...(l.position as [number, number, number]));
-        const [dx, dy, dz] = l.direction as [number, number, number];
-        r.lookAt(l.position[0] + dx, l.position[1] + dy, l.position[2] + dz);
-        out.push(r);
+        // The finish gate's lamp strip (17 Dec 2026): an area light is the costliest light there is (every lit pixel
+        // in the yard evaluated it), so its warm pool on the ground is now a soft additive glow: one quad, no light.
+        const [w, h] = [l.width ?? 10, 9];
+        const glow = new THREE.Mesh(new THREE.PlaneGeometry(w + 6, h), new THREE.ShaderMaterial({
+          transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false,
+          uniforms: { uCol: { value: col.clone().multiplyScalar(0.22) } },
+          vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+          fragmentShader: 'uniform vec3 uCol; varying vec2 vUv; void main() { vec2 d = abs(vUv - 0.5) * 2.0; float a = (1.0 - smoothstep(0.55, 1.0, d.x)) * pow(1.0 - d.y, 1.6); gl_FragColor = vec4(uCol * a, 1.0); }',
+        }));
+        glow.name = `${l.id}_Glow`;
+        glow.rotation.x = -Math.PI / 2;
+        glow.position.set(l.position[0], 0.03, l.position[2]);
+        glow.renderOrder = 1;
+        out.push(glow);
         continue;
       }
       if (!o) continue;
@@ -351,7 +357,7 @@ function Environment({ room, quality }: { room: TrialRoom; quality: Quality }) {
   }, [gltf, quality]);
   useEffect(() => () => { dispose(gltf.scene); disposeWater(); useGLTF.clear(ENV_URL); stage01Assets.environment = 'loading'; }, [gltf]);
   useFrame((state) => {
-    tickWater(state.clock.elapsedTime);
+    tickWater(state.clock.elapsedTime, state.camera.position);
     const sig = signalView(room).signal;
     for (const [name, mat] of lamps) mat.emissiveIntensity = LAMP[sig] === name ? 6 : sig === 'none' ? 0.35 : 0.08;
   });
@@ -370,6 +376,18 @@ function Watcher({ room, search }: { room: TrialRoom; search: boolean }) {
   const spotSeen = useRef<{ key: string; at: number }>({ key: '', at: 0 });
   const look = useRef<WatcherLook | null>(null);
   const w = stageGeo.watcher!;
+  // Measure the height during the first render, before the animation mixer can move a bone: once a clip has
+  // played, skinned bounds follow the pose (a CI run once read 27.6 m mid-clip). Detach to measure in the
+  // asset's own frame, since a reused scene may already sit under the plinth-height group.
+  const restBox = useMemo(() => {
+    const parent = gltf.scene.parent;
+    parent?.remove(gltf.scene);
+    gltf.scene.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(gltf.scene, true);
+    parent?.add(gltf.scene);
+    gltf.scene.updateMatrixWorld(true);
+    return box;
+  }, [gltf]);
 
   useEffect(() => {
     // Verify the asset against the stage contract once: clips, anchors, height (28 m), feet on its root.
@@ -392,14 +410,7 @@ function Watcher({ room, search }: { room: TrialRoom; search: boolean }) {
       const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
       if (m?.name?.startsWith('MAT_Watcher_Lens_') && !m.userData.stage15) { m.emissiveIntensity *= 1.8; m.userData.stage15 = true; }
     });
-    // Measure in the asset's own frame: by now the scene may already sit under the plinth-height group,
-    // so detach it for the measurement (skinned bounds use the bones' world matrices).
-    const parent = gltf.scene.parent;
-    parent?.remove(gltf.scene);
-    gltf.scene.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(gltf.scene, true);
-    parent?.add(gltf.scene);
-    gltf.scene.updateMatrixWorld(true);
+    const box = restBox;
     stage01Assets.watcherHeight = +(box.max.y - box.min.y).toFixed(3);
     if (Math.abs(stage01Assets.watcherHeight - w.height) > 0.2) stage01Assets.problems.push(`watcher: height ${stage01Assets.watcherHeight} m, stage expects ${w.height} m`);
     if (Math.abs(box.min.y) > 0.05) stage01Assets.problems.push(`watcher: feet at ${box.min.y.toFixed(2)} m, expected 0 at the root`);
@@ -407,7 +418,7 @@ function Watcher({ room, search }: { room: TrialRoom; search: boolean }) {
     look.current = upgradeWatcherMaterials(gltf.scene, w.y, w.height);
     stage01Assets.watcher = 'ready';
     return () => { look.current?.dispose(); look.current = null; dispose(gltf.scene); useGLTF.clear(WATCHER_URL); stage01Assets.watcher = 'loading'; };
-  }, [gltf, w.height, w.y]);
+  }, [gltf, restBox, w.height, w.y]);
 
   useFrame(() => {
     const v = signalView(room);
