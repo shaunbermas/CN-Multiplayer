@@ -1,6 +1,10 @@
-# Runs on every pull request.
-# Jobs "app (...)": typecheck, unit tests, a wrangler deploy dry run, and the 30-client load test and browser
-# tests against the Worker + Durable Objects running under `wrangler dev`, split into parallel groups (decision 094).
+# Runs on every pull request, every push to main and nightly.
+# Job "app" (the fast gate, ~2 min): typecheck, unit tests, web build and a wrangler deploy dry run.
+# Job "browser" (seven parallel shards, ~10 min): the 30-client load test, seeded bot rounds and the browser tests
+#   against the Worker + Durable Objects running under `wrangler dev`. Shards and the rule for which ones a pull
+#   request needs live in tests/ci/shards.mjs (docs-only PRs run none; a single-stage PR runs that stage's shards;
+#   anything else runs all). Pushes to main and the nightly run always run every shard.
+# Job "browser tests" sums the shards up into one check.
 # Job "test": asset pipeline checks for the Blender stages:
 #  - committed .blend passes validate_asset.py (pinned Blender 5.3.0, naming, spec measurements,
 #    budgets, Shepherd sightline from every spawn)
@@ -15,7 +19,16 @@ name: Checks
 
 on:
   pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 18 * * *' # nightly full run, 2 AM Manila
   workflow_dispatch:
+
+concurrency:
+  # a new push to a pull request cancels its older, still-running checks
+  group: checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -104,26 +117,9 @@ jobs:
             blender/exports/THE_WATCHER_VALIDATION.json
           retention-days: 7
 
-  # Decision 094 (owner, 18 Dec 2026: "Please merge it faster. Is there a way to make it faster"): the app checks run
-  # as parallel jobs, one per group of tests, instead of one 30-35 min job. Every group still runs on every PR.
   app:
-    name: app (${{ matrix.group }})
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - group: core
-            tests: "test:load test:round test:hunt test:teams test:agawan test:obstacles test:colorways"
-          - group: rush
-            tests: "test:rush test:e2e:rush"
-          - group: agawan-browser
-            tests: "test:e2e:agawan test:e2e:switch"
-          - group: ceremony-ui
-            tests: "test:e2e:ceremony test:ui"
-          - group: two-browsers
-            tests: "test:e2e test:quality"
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -137,34 +133,71 @@ jobs:
       - run: npm ci --no-audit --no-fund
 
       - name: Typecheck
-        if: matrix.group == 'core'
         run: npm run typecheck
 
       - name: Unit tests
-        if: matrix.group == 'core'
         run: npm test
 
       - name: Build the web client
         run: npm run build
 
       - name: Wrangler deploy dry run (bundles the Worker without deploying)
-        if: matrix.group == 'core'
         run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/worker-bundle"
         env:
           WRANGLER_SEND_METRICS: "false"
+
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Pick the browser shards this change needs
+        id: plan
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            shards=$(node tests/ci/shards.mjs --plan "${{ github.event.pull_request.base.sha }}")
+          else
+            shards=$(node tests/ci/shards.mjs --plan)
+          fi
+          echo "shards=$shards" >> "$GITHUB_OUTPUT"
+
+  browser:
+    needs: plan
+    if: needs.plan.outputs.shards != '[]'
+    name: browser (${{ matrix.shard.title }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Build the web client
+        run: npm run build
 
       - name: Install Chromium for the browser tests
         run: |
           npm install --no-save --no-audit --no-fund playwright@1.63.0
           npx playwright install --with-deps chromium
 
-      - name: Tests (${{ matrix.tests }})
-        run: |
-          for t in ${{ matrix.tests }}; do
-            echo "::group::npm run $t"
-            npm run "$t"
-            echo "::endgroup::"
-          done
+      - name: Run shard ${{ matrix.shard.id }}
+        run: node tests/ci/shards.mjs --run ${{ matrix.shard.id }}
         env:
           SKIP_BUILD: "1"
           WRANGLER_SEND_METRICS: "false"
@@ -173,6 +206,19 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: app-test-reports-${{ matrix.group }}
+          name: app-test-reports-${{ matrix.shard.id }}
           path: tests/reports
           retention-days: 7
+
+  browser-tests:
+    name: browser tests
+    needs: [plan, browser]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Every planned shard passed (or none was needed)
+        run: |
+          echo "plan: ${{ needs.plan.result }}, shards: ${{ needs.browser.result }}"
+          [ "${{ needs.plan.result }}" = "success" ] || exit 1
+          case "${{ needs.browser.result }}" in success|skipped) exit 0;; *) exit 1;; esac
