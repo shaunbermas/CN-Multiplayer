@@ -128,10 +128,11 @@ export class Kit {
     return this;
   }
 
-  /** Everything `fn` adds leans over by `ax` and `az` radians about its foot at (x, y, z), like a toy set down crooked. */
-  leaning(x: number, y: number, z: number, ax: number, az: number, fn: () => void): this {
+  /** Everything `fn` adds leans over by `ax` and `az` radians about its foot at (x, y, z), like a toy set down crooked,
+   *  then moves up by `dy` (decision 097: set into the snow at the ground's height). */
+  leaning(x: number, y: number, z: number, ax: number, az: number, fn: () => void, dy = 0): this {
     const prev = this.lean;
-    const m = new THREE.Matrix4().makeTranslation(x, y, z)
+    const m = new THREE.Matrix4().makeTranslation(x, y + dy, z)
       .multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(ax, 0, az)))
       .multiply(new THREE.Matrix4().makeTranslation(-x, -y, -z));
     this.lean = prev ? prev.clone().multiply(m) : m;

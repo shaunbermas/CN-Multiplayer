@@ -121,7 +121,6 @@ export function RushNotices({ room }: { room: TrialRoom }) {
         : r.rush.sunk?.includes(room.id) || localKart.sinkT >= 0 ? <div className="banner rush-note frozen" data-testid="rush-sunk"><b>Through the ice!</b><span>Frozen solid · thawing out in {Math.max(1, Math.ceil(RUSH.thinIce.sinkS + RUSH.thinIce.frozenS - Math.max(0, localKart.sinkT)))}</span></div>
         : rushHud.flipping ? <div className="banner rush-note fall" data-testid="rush-flip"><b>Flipped!</b><span>Rewinding • 5 seconds</span></div>
         : falling ? <div className="banner rush-note fall" data-testid="rush-fall"><b>Whoops!</b><span>Rewinding • 5 seconds</span></div>
-        : localKart.cliffFx > 0 ? <div className="banner rush-note santa-warn" data-testid="rush-cliff"><b>Cliff jump ahead!</b><span>Full speed and straight · Space to boost</span></div>
         : rushHud.iceAhead === 2 ? <div className="banner rush-note santa-warn" data-testid="rush-ice-open"><b>Open water ahead!</b><span>Keep to the snow</span></div>
         : rushHud.iceAhead === 1 ? <div className="banner rush-note santa-warn" data-testid="rush-ice-cracking"><b>The ice is cracking!</b><span>Someone is on it · go round</span></div>
         : rushHud.iceAhead === 3 ? <div className="banner rush-note" data-testid="rush-ice-run"><b>Keep going!</b><span>The ice is falling in behind you</span></div>

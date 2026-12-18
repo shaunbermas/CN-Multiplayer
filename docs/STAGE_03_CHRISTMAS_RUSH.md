@@ -321,7 +321,7 @@ Owner, 15 Dec 2026 11:17 AM Manila. What changed:
   Toy Factory. Bulbs and pools brighten, and your kart throws a headlight pool ahead.
 - **Canyon Cliff Jump** (Peppermint Bridge, `track.gaps` with `cliff: true`): the cliff road climbs to 9 m, ends at a lit
   candy kicker and an 18 m full-width chasm; it is cleared only at 14.5 m/s or more (top speed is 18, boost helps), and
-  the far lip has green landing lights. A CANYON JUMP sign and a "Cliff jump ahead" notice warn you. Falling in is a
+  the far lip has green landing lights. A CANYON JUMP sign warns you (decision 097 removed the "Cliff jump ahead" HUD notice). Falling in is a
   normal fall and 5-second rewind. The two small side gaps earlier on the bridge stay.
 - **Flips** (`RUSH.flip`): a near head-on crash at 11.5 m/s or more into a barrier or a layout prop, landing a jump turned
   more than 35 degrees away from the road, or a hard kart hit (13 m/s closing speed, 20% chance, seeded, never in the first 10 s off the grid) rolls the kart

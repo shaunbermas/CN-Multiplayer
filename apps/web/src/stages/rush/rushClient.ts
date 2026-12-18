@@ -39,8 +39,6 @@ export const localKart = {
   spinFx: 0,
   /** Seconds since your kart flipped (rolling over until the rewind), or -1. */
   flipT: -1,
-  /** Cliff jump notice: seconds left (set when the kart reaches the kicker). */
-  cliffFx: 0,
   /** Seconds since your kart sank through broken thin ice (floating frozen until it climbs out), or -1. */
   sinkT: -1,
   active: false,

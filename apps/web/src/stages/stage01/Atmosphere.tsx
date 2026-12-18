@@ -14,6 +14,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { sceneTarget } from '../../game/qualityStore.ts';
 import lighting from '../../../../../blender/exports/STAGE_01_LIGHTING.json';
 import type { TrialRoom } from '../../net.ts';
 import type { Quality } from '../../game/quality.ts';
@@ -319,8 +320,9 @@ function PostFX() {
   useEffect(() => { composer.setPixelRatio(gl.getPixelRatio()); composer.setSize(size.width, size.height); }, [composer, gl, size]);
   useEffect(() => {
     atmosphereStatus.post = 'bloom+grade';
+    sceneTarget.rt = composer.renderTarget1; // the warm-up compiles for this target (decision 097)
     gl.info.autoReset = false; // count every pass of a frame, not just the last one (renderer statistics)
-    return () => { atmosphereStatus.post = 'none'; gl.info.autoReset = true; composer.dispose(); };
+    return () => { sceneTarget.rt = null; atmosphereStatus.post = 'none'; gl.info.autoReset = true; composer.dispose(); };
   }, [composer, gl]);
   // Priority 1: this frame callback renders the scene through the composer instead of the default render.
   useFrame(() => { gl.info.reset(); composer.render(); }, 1);

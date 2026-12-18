@@ -43,6 +43,13 @@ export function restartWarmup() { warmupEpoch.n++; }
  * HOLD_MAX_MS is a safety net: the loading screen never stays up longer because of this.
  */
 export const stageWarm = { stage: '', tier: '', since: 0, probing: false };
+/**
+ * Decision 097: where the scene is really drawn. Stage 01 High draws through a post-processing composer, into an
+ * offscreen target, and three.js builds a different shader for a target (linear colour, no tone mapping) than for
+ * the canvas. The warm-up compiles against this target, so things that only appear later (the ice when somebody is
+ * caught) are ready; before, five shaders compiled the moment a player froze. Null when drawing straight to canvas.
+ */
+export const sceneTarget: { rt: unknown } = { rt: null };
 export const HOLD_MAX_MS = 12_000;
 function held(): boolean {
   const now = typeof performance === 'undefined' ? 0 : performance.now();

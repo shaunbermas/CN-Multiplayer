@@ -30,8 +30,9 @@ export const ROUND = {
   graceBaseS: 0.4, graceMaxS: 0.6, //                 [0.3, 0.5]
   /** Decision 090 set this to 0.2 s; decision 092 (owner, 18 Dec 2026: "Please revert back the same delay in stage 1
    *  when being caught (Frozen). its too fast. players might not be able to finish it") puts it back to graceBaseS.
-   *  Decision 096 (owner, 18 Dec 2026: "reduce that delay by 30%. ... I still want the delay"): 0.4 s x 0.7 = 0.28 s. */
-  playerGraceS: 0.28,
+   *  Decision 096 made it 0.28 s; decision 097 (owner, 18 Dec 2026: "revert back the delay and remove the 30% reduce
+   *  when freezing players in stage 1") puts it back to 0.4 s. */
+  playerGraceS: 0.4,
   speedLimit: 0.3,      // D2 m/s, averaged over speedWindow ticks
   speedWindow: 3,
   dispLimit: 0.15,      // D2 m since the grace window ended
