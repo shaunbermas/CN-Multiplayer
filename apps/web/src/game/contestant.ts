@@ -324,19 +324,15 @@ export class ContestantInstance {
 
   setLod(k: number): void {
     this.lod = k;
-    // Shadows always come from LOD2 (a shadow-only layer the shadow cameras see): the visible LOD0/1 mesh
-    // does not cast, so a crowd costs one cheap mesh each in the shadow pass.
+    // Decision 099 (owner, 18 Dec 2026: shadows "smoother and a bit faded ... the no.1 priority is playability and
+    // optimization"): contestants no longer cast into the Stage 01 moon shadow map. Their soft shadows come from
+    // PlayerShadows (game/Scene.tsx) in every tier, so the moon's depth pass skips 30 skinned meshes (it used to draw
+    // each contestant's LOD2 on a shadow-only layer) and the crowd's shadows look the same on High, Medium and Low.
     this.lods.forEach((m, i) => {
       if (!m) return;
-      if (i === 2) {
-        m.visible = true;
-        m.castShadow = true;
-        m.layers.set(SHADOW_LAYER);
-        if (k === 2) m.layers.enable(0);
-      } else {
-        m.visible = i === k;
-        m.castShadow = false;
-      }
+      m.visible = i === k;
+      m.castShadow = false;
+      m.layers.set(0);
     });
   }
 

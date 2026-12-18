@@ -187,12 +187,19 @@ let frameNo = 0;
 /** The pose counter the contestants stamp their pose with this frame. */
 export function fleetFrame(): number { return frameNo; }
 
+/** The moon (RushArt: LGT_RUSH_Moon at (-150, 170, 190) over the origin): the karts' shadows fall away from it. */
+const MOON_POS = [-150, 170, 190] as const;
+const MOON_H = Math.hypot(MOON_POS[0], MOON_POS[2]);
+const MOON_DIR = [-MOON_POS[0] / MOON_H, -MOON_POS[2] / MOON_H] as const;
+const MOON_RUN = MOON_H / MOON_POS[1]; // shadow length per metre of height
+const MOON_YAW = Math.atan2(-MOON_DIR[0], -MOON_DIR[1]);
 /** The karts' contact shadows: a soft dark oval worked out from the quad's uv (no texture), faded with distance. */
 function blobMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
-    vertexShader: 'varying vec2 vUv; varying float vD; void main(){ vUv = uv; vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0); vD = -mv.z; gl_Position = projectionMatrix * mv; }',
-    fragmentShader: 'varying vec2 vUv; varying float vD; void main(){ float d = length(vUv * 2.0 - 1.0); float a = (1.0 - smoothstep(0.35, 1.0, d)) * 0.78 * (1.0 - smoothstep(45.0, 90.0, vD)); if (a < 0.003) discard; gl_FragColor = vec4(0.0, 0.01, 0.04, a); }',
+    vertexShader: 'attribute float aA; varying vec2 vUv; varying float vD; varying float vA; void main(){ vUv = uv; vA = aA; vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0); vD = -mv.z; gl_Position = projectionMatrix * mv; }',
+    // decision 099: a softer, fainter falloff, tinted cool so it reads as shade on the snow
+    fragmentShader: 'varying vec2 vUv; varying float vD; varying float vA; void main(){ float d = length(vUv * 2.0 - 1.0); float a = 1.0 - smoothstep(0.0, 1.0, d); a = a * a * vA * (1.0 - smoothstep(45.0, 90.0, vD)); if (a < 0.003) discard; gl_FragColor = vec4(0.01, 0.02, 0.06, a); }',
   });
 }
 
@@ -215,7 +222,11 @@ export function KartFleet({ room }: { room: TrialRoom }) {
     wheels.name = 'RUSH_KART_WHEELS'; wheels.frustumCulled = false; wheels.count = 0;
     // a soft contact shadow under every kart (owner, 17 Dec 2026: "more realistic"): the karts sit on the road instead
     // of floating over it. One instanced quad with a painted blur, no shadow maps.
-    const shadows = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), blobMaterial(), MAX);
+    // Decision 099 (owner, 18 Dec 2026: the shadows' "physics across all stages ... also in 3"): besides the contact
+    // shadow, each kart throws a soft shadow away from the moon, the stage's key light, as long as the light is low.
+    const sg = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    sg.setAttribute('aA', new THREE.InstancedBufferAttribute(new Float32Array(MAX * 2), 1));
+    const shadows = new THREE.InstancedMesh(sg, blobMaterial(), MAX * 2);
     shadows.name = 'RUSH_KART_SHADOWS'; shadows.frustumCulled = false; shadows.count = 0; shadows.renderOrder = 1;
     return { body, accent, detail, neutral, wheels, shadows };
   }, [low]);
@@ -233,9 +244,14 @@ export function KartFleet({ room }: { room: TrialRoom }) {
       if (pose.gy !== undefined && pose.gy > -1e8) {
         // flat on the road under the kart, smaller the higher the kart is off it
         const up = Math.max(0, pose.y - pose.gy), f = 1 / (1 + up * 0.6);
+        const aA = shadows.geometry.getAttribute('aA') as THREE.InstancedBufferAttribute;
         tmp.m.compose(tmp.p.set(pose.x, pose.gy + 0.04, pose.z), tmp.q.setFromAxisAngle(tmp.p2.set(0, 1, 0), pose.yaw), tmp.s.set(2.9 * f, 1, 3.8 * f));
-        shadows.setMatrixAt(sh, tmp.m);
-        sh++;
+        shadows.setMatrixAt(sh, tmp.m); aA.setX(sh, 0.5 * f); sh++;
+        // cast: from the kart away from the moon; kart and driver (1.4 m) over the light's height and distance
+        const len = (1.4 + up) * MOON_RUN, off = 0.6 + len * 0.5;
+        tmp.m.compose(tmp.p.set(pose.x + MOON_DIR[0] * off, pose.gy + 0.035, pose.z + MOON_DIR[1] * off), tmp.q.setFromAxisAngle(tmp.p2.set(0, 1, 0), MOON_YAW), tmp.s.set(2.5, 1, 3.4 + len));
+        shadows.setMatrixAt(sh, tmp.m); aA.setX(sh, 0.4 * f); sh++;
+        aA.needsUpdate = true;
       }
       tmp.q.setFromEuler(tmp.e.set(pose.pitch, pose.yaw, pose.roll, 'YXZ'));
       tmp.m.compose(tmp.p.set(pose.x, pose.y, pose.z), tmp.q, tmp.s.set(1, 1, 1));

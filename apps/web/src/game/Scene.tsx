@@ -375,7 +375,9 @@ const SHADOW_FRAG = /* glsl */ `
     if (L <= 0.0) {
       // contact shadow round the feet
       vec2 p = vec2((vUv.x - 0.5) * vS.y, (vUv.y - 0.5) * vS.z);
-      a = 1.0 - smoothstep(0.12, 0.55, length(p / vec2(1.0, 0.85)));
+      // decision 099: a faint, wide falloff (no solid disc under the feet)
+      a = 1.0 - smoothstep(0.0, 0.6, length(p / vec2(1.0, 0.85)));
+      a *= a;
     } else {
       // the hooded coat, the arms and the hood, laid along the ground from the feet (y = 0) to the tip (y = L)
       vec2 p = vec2((vUv.x - 0.5) * vS.y, vUv.y * vS.z - 0.3);
@@ -387,12 +389,15 @@ const SHADOW_FRAG = /* glsl */ `
       vec2 h = (p - vec2(0.0, 0.83 * L)) / vec2(0.2, 0.2 * s);
       float dHood = (length(h) - 1.0) * 0.2;
       float d = min(min(dCoat, dArms), dHood);
-      float pen = 0.02 + 0.06 * clamp(p.y, 0.0, 6.0); // the penumbra widens away from the feet
-      a = (1.0 - smoothstep(-pen, pen, d)) * (1.0 - 0.45 * smoothstep(0.0, L * 1.05, p.y));
+      // decision 099 (owner: "smoother and a bit faded. Not too harsh and not too solid"): a wide penumbra that grows
+      // away from the feet, a fade towards the tip, and no shadow right under the feet (the contact shadow is there,
+      // and the two used to stack into a solid patch)
+      float pen = 0.07 + 0.1 * clamp(p.y, 0.0, 6.0);
+      a = (1.0 - smoothstep(-pen, pen, d)) * (1.0 - 0.6 * smoothstep(0.0, L * 1.05, p.y)) * smoothstep(0.05, 0.45, p.y);
     }
     a *= vS.w;
     if (a < 0.004) discard;
-    gl_FragColor = vec4(0.0, 0.01, 0.03, a);
+    gl_FragColor = vec4(0.01, 0.02, 0.05, a); // a cool tint, so it reads as shade on the ground, not paint
   }`;
 function PlayerShadows({ room }: { room: TrialRoom }) {
   const mesh = useMemo(() => {
@@ -426,7 +431,7 @@ function PlayerShadows({ room }: { room: TrialRoom }) {
       if (!obj || !obj.visible) continue;
       const x = obj.position.x, z = obj.position.z;
       const up = Math.max(0, obj.position.y), f = 1 / (1 + up * 0.8); // smaller and fainter while off the ground
-      put(x, z, 0, 1, 1.05, 1.25, 0.525, [0, 1.25, 1.05, 0.62 * f]);
+      put(x, z, 0, 1, 1.05, 1.25, 0.525, [0, 1.25, 1.05, 0.34 * f]);
       // the two lights that light this contestant most
       const b = tmp.best; b[0] = -1; b[1] = 0; b[2] = -1; b[3] = 0;
       for (let k = 0; k < shadowLights.length; k++) {
@@ -441,8 +446,9 @@ function PlayerShadows({ room }: { room: TrialRoom }) {
         const dx = x - l.x, dz = z - l.z, d = Math.hypot(dx, dz);
         if (d < 0.25) continue; // straight overhead: only the contact shadow
         const len = Math.min(5.5, Math.max(0.35, (FIGURE_H * d) / Math.max(0.4, l.y - FIGURE_H)));
-        const quad = len + 0.3 + 0.35;
-        put(x, z, dx / d, dz / d, quad, 0.9, 0.3, [len, 0.9, quad, Math.min(0.6, w * 0.62) * f]);
+        // the quad is long and wide enough that the widening penumbra fades out inside it (no clipped edges)
+        const quad = len + 0.3 + 0.9, wide = Math.min(2.6, 1.0 + 0.24 * len);
+        put(x, z, dx / d, dz / d, quad, wide, 0.3, [len, wide, quad, Math.min(0.42, w * 0.46) * f]);
       }
     }
     mesh.count = i;
