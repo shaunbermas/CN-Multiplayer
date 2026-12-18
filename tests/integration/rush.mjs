@@ -291,6 +291,7 @@ try {
   const feed = hostFeed;
   const warns = feed.filter((e) => e.kind === 'santaWarn');
   check(warns.length > 0, 'Santa never warned');
+  const raceEndT = RUSH.raceS; // seconds after GO on the room's clock (the roundT of feed events)
   for (const h of santaHits) {
     // the last warning before the hit in the feed's own order (a hit from the parked or turning sleigh can share its
     // tick with the next rush's warning, which comes after it)
