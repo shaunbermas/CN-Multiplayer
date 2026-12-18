@@ -28,10 +28,9 @@ export const ROUND = {
   redMinS: 1.8, redMaxS: 3.2, // S5                   [3, 5]
   /** D1: with no warning, the grace is the whole time to react to RED (decision 037), so it is a little longer. */
   graceBaseS: 0.4, graceMaxS: 0.6, //                 [0.3, 0.5]
-  /** Decision 090 (owner, 17 Dec 2026: "I was still able to move by 0.5 seconds maybe before getting caught ... There
-   *  should not have been any delay"): the player's own browser judges with a quick human reaction time (it reacts to
-   *  the light on its own screen, no network term). Bots and input-only clients keep graceBaseS. */
-  playerGraceS: 0.2,
+  /** Decision 090 set this to 0.2 s; decision 092 (owner, 18 Dec 2026: "Please revert back the same delay in stage 1
+   *  when being caught (Frozen). its too fast. players might not be able to finish it") puts it back to graceBaseS. */
+  playerGraceS: 0.4,
   speedLimit: 0.3,      // D2 m/s, averaged over speedWindow ticks
   speedWindow: 3,
   dispLimit: 0.15,      // D2 m since the grace window ended

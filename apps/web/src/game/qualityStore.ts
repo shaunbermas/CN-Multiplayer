@@ -61,7 +61,7 @@ export function stageLoading(stageId: string): boolean {
 }
 
 /** The setting this graphics chip settled on for a stage, last time (start-up probe or the in-play monitor). */
-const PROFILE_KEY = 'cn-trials-perf-v1';
+const PROFILE_KEY = 'cn-trials-perf-v2'; // v2 (decision 092): settings saved before decisions 090-091 are dropped, so the menu check decides again
 type Profile = Record<string, { tier: Quality; dpr: number }>;
 function readProfile(): Profile {
   try { return JSON.parse(localStorage.getItem(PROFILE_KEY) ?? '{}') as Profile; } catch { return {}; }
