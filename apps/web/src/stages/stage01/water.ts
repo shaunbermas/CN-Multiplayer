@@ -183,7 +183,10 @@ float pdNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
       vec2 pdUV = (vPudP.xz - uPudRect.xy) * uPudRect.zw;
       float pdM = texture2D(uPud, pdUV).r;
-      float pdN = pdNoise(vPudP.xz * 1.6) * 0.62 + pdNoise(vPudP.xz * 5.1 + 7.3) * 0.38;
+      // final pass (18 Dec 2026): the shoreline noise only where a puddle is near (most of the yard is dry); away
+      // from them the damp rim is under 10 % anyway, so dry ground skips both noise reads
+      float pdN = 0.5;
+      if (pdM > 0.02) pdN = pdNoise(vPudP.xz * 1.6) * 0.62 + pdNoise(vPudP.xz * 5.1 + 7.3) * 0.38;
       float pdWater = smoothstep(0.47, 0.53, pdM + (pdN - 0.5) * 0.34);
       float pdDamp = smoothstep(0.06, 0.45, pdM + (pdN - 0.5) * 0.3);
       roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.55, pdDamp);
@@ -220,7 +223,7 @@ float pdNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 
       #include <opaque_fragment>`);
   };
   const key = m.customProgramCacheKey?.() ?? '';
-  m.customProgramCacheKey = () => `${key}-puddles2-${paint ? 'paint' : 'ground'}`;
+  m.customProgramCacheKey = () => `${key}-puddles3-${paint ? 'paint' : 'ground'}`;
   m.needsUpdate = true;
   return m;
 }

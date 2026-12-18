@@ -12,8 +12,10 @@ const PORT = Number(process.env.PERF_PORT ?? 8795);
 const ALL = { '01': 'STAGE_01_RED_LIGHT', '02': 'STAGE_02_AGAWAN_BASE', '03': 'STAGE_03_CHRISTMAS_RUSH' };
 const stages = (process.env.STAGES ?? '01,02,03').split(',');
 const tiers = (process.env.TIERS ?? 'high').split(',');
-const GROUPS = process.env.ABLATE === '1' || process.env.ABLATE === '2';
-const EACH_TRANSPARENT = process.env.ABLATE === '2';
+const GROUPS = process.env.ABLATE === '1' || process.env.ABLATE === '2' || process.env.ABLATE === '3';
+const EACH_TRANSPARENT = process.env.ABLATE === '2' || process.env.ABLATE === '3';
+const EACH_MESH = process.env.ABLATE === '3';
+const GROUPS_ON = process.env.ABLATE === '1' || process.env.ABLATE === '2' || process.env.ABLATE === '3';
 const N = Number(process.env.FRAMES ?? 8);
 const W = Number(process.env.W ?? 640), H = Number(process.env.H ?? 400);
 if (process.env.SKIP_BUILD !== '1') execSync('npm run build', { cwd: root, stdio: 'ignore' });
@@ -106,9 +108,11 @@ try {
     }
     if (EACH_TRANSPARENT) {
       // ABLATE=2: every transparent, shaded or blended object one by one (not players), by name and material.
+      // ABLATE=3: every opaque mesh instead.
+      await page.evaluate((e) => { window.__gcEachMesh = e; }, EACH_MESH);
       const keys = await page.evaluate(() => {
         const { scene } = window.__cnThree; window.__gcT = [];
-        scene.traverse((o) => { const m = o.material; if (o.visible && m && !Array.isArray(m) && (m.transparent || m.blending === 2) && !/^PLAYER_|^KART_/.test(o.parent?.name ?? '')) window.__gcT.push(o); });
+        const each = window.__gcEachMesh; scene.traverse((o) => { const m = o.material; if (o.visible && m && !Array.isArray(m) && (each ? (o.isMesh && !o.material.transparent) : (m.transparent || m.blending === 2)) && !/^PLAYER_|^KART_|^CONTESTANT/.test(o.parent?.name ?? '')) window.__gcT.push(o); });
         return window.__gcT.map((o, i) => [i, `${o.name || o.type} [${o.material.name || o.material.type}]`]);
       });
       for (const [i, k] of keys) {

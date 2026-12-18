@@ -136,7 +136,7 @@ export const softwareGpu = /swiftshader|llvmpipe|softpipe|software|basic render/
 const bench0 = typeof localStorage === 'undefined' ? null : cachedBench(gpu);
 const deviceDefault = (): { tier: Quality; dpr: number } => {
   const b = cachedBench(gpu);
-  return b ? { tier: b.tier, dpr: b.dpr } : softwareGpu ? { tier: 'low', dpr: 0.75 } : { tier: weakGpu ? 'low' : 'high', dpr: weakGpu ? 1 : MAX_DPR };
+  return b ? { tier: b.tier, dpr: b.dpr } : softwareGpu ? { tier: 'low', dpr: 0.6 } : { tier: weakGpu ? 'low' : 'high', dpr: weakGpu ? 1 : MAX_DPR };
 };
 
 export const quality = {
@@ -183,7 +183,9 @@ export function useQuality(): Quality {
  */
 export function dprSteps(device = deviceDpr): number[] {
   const top = Math.min(device, MAX_DPR);
-  const steps = [top, 1.25, 1, 0.85, ...(weakGpu || softwareGpu ? [0.75] : [])].filter((d) => d <= top + 1e-6);
+  // final pass (18 Dec 2026, owner: "smooth and playable in all desktop devices without using a GPU"): a browser
+  // drawing in software also gets 0.6 and 0.5, a quarter of the pixels of 1x, since every pixel costs CPU time there.
+  const steps = [top, 1.25, 1, 0.85, ...(weakGpu || softwareGpu ? [0.75] : []), ...(softwareGpu ? [0.6, 0.5] : [])].filter((d) => d <= top + 1e-6);
   return [...new Set(steps.map((d) => +d.toFixed(2)))].sort((a, b) => b - a);
 }
 /** Average frame rate above which the monitor gives sharpness back (one step at a time, resolution only). */
