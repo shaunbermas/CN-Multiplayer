@@ -23,6 +23,7 @@ export const STAGE_TIPS: Record<string, StageTipInfo> = {
       [<><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows</>, 'Move'],
       ['Mouse (click the game first)', 'Look around'],
       [<kbd>Space</kbd>, 'Skip the briefing'],
+      [<><kbd>Tab</kbd> + mouse</>, 'After you finish: watch other players and look around'],
       [<kbd>R</kbd>, 'Respawn (lobby)'],
       [<kbd>P</kbd>, 'Pause (host only)'],
       [<kbd>M</kbd>, 'Sound on or off'],
@@ -42,6 +43,7 @@ export const STAGE_TIPS: Record<string, StageTipInfo> = {
       [<>Tap <kbd>E</kbd></>, 'Hit a rival'],
       [<>Hold <kbd>E</kbd></>, 'Free a teammate at the jail fence'],
       [<>Hold <kbd>Tab</kbd></>, 'Team status'],
+      [<><kbd>Tab</kbd> + mouse</>, 'In jail: watch other players (your own view comes back while a teammate frees you)'],
       [<kbd>R</kbd>, 'Respawn (lobby)'],
       [<kbd>P</kbd>, 'Pause (host only)'],
       [<kbd>M</kbd>, 'Sound on or off'],
@@ -53,6 +55,7 @@ export const STAGE_TIPS: Record<string, StageTipInfo> = {
       'A Christmas kart race! Drive around the candy track and cross the finish line first.',
       'Drive through gift boxes to grab power-ups, and boost on the straights.',
       "Watch out for Santa's sleigh and the candy traps. Fall off or flip over and you jump back a few seconds.",
+      'Finished? Your kart parks at the end of the track. Press Tab to watch the others race.',
     ],
     keys: [
       [<><kbd>W</kbd> or <kbd>↑</kbd></>, 'Gas'],
@@ -60,6 +63,7 @@ export const STAGE_TIPS: Record<string, StageTipInfo> = {
       [<><kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd></>, 'Steer'],
       [<><kbd>Space</kbd> or <kbd>Shift</kbd></>, 'Speed boost (1.2 s burst, ready again after 8 s)'],
       [<kbd>F</kbd>, 'Use your power-up'],
+      [<><kbd>Tab</kbd> + mouse</>, 'After you finish: watch other players and look around'],
       [<><kbd>P</kbd> or <kbd>Esc</kbd></>, 'Pause (host only)'],
       [<kbd>M</kbd>, 'Sound on or off'],
     ],
@@ -89,16 +93,18 @@ export function barKeys(stageId: string, o: { lobby: boolean; briefing: boolean;
   const mute: BarKey = { keys: ['M'], label: 'Sound', minor: true };
   const respawn: BarKey[] = o.lobby && stageId !== RUSH_STAGE_ID ? [{ keys: ['R'], label: 'Respawn', minor: true }] : [];
   const skip: BarKey[] = o.briefing ? [{ keys: ['Space'], label: 'Skip', minor: true }] : [];
-  const spec: BarKey[] = o.spectating ? [{ keys: ['Tab'], label: 'Switch player', minor: true }] : [];
-  if (stageId === RUSH_STAGE_ID) return [
+  // Spectator view (owner, 18 Dec 2026): finished (Stages 01 and 03), caught (Stage 02) or waiting players watch others.
+  const spec: BarKey[] = o.spectating ? [{ keys: ['Tab'], label: 'Watch players' }, { keys: ['mouse'], label: 'Look' }] : [];
+  if (stageId === RUSH_STAGE_ID) return o.spectating ? [...spec, mute, pause] : [
     { keys: ['W'], label: 'Gas' }, { keys: ['S'], label: 'Brake' }, { keys: ['A', 'D'], label: 'Steer' },
     { keys: ['Space'], label: 'Boost' }, { keys: ['F'], label: 'Power-up' }, ...skip, mute, pause,
   ];
   const move: BarKey[] = [{ keys: ['W', 'A', 'S', 'D'], label: 'Move' }, { keys: ['mouse'], label: 'Look' }];
-  if (stageId === AGAWAN_STAGE_ID) return [
+  if (stageId === AGAWAN_STAGE_ID) return o.spectating ? [...spec, mute, pause, { keys: ['Esc'], label: 'Mouse', minor: true }] : [
     ...move, { keys: ['Space'], label: 'Boost' },
     { keys: ['E'], label: 'Hit / hold Free', minor: true }, { keys: ['Tab'], label: 'Team', minor: true },
     ...skip, ...respawn, ...spec, mute, pause, { keys: ['Esc'], label: 'Mouse', minor: true },
   ];
-  return [...move, ...skip, ...respawn, ...spec, mute, pause, { keys: ['Esc'], label: 'Mouse', minor: true }];
+  if (o.spectating) return [...spec, mute, pause, { keys: ['Esc'], label: 'Mouse', minor: true }];
+  return [...move, ...skip, ...respawn, mute, pause, { keys: ['Esc'], label: 'Mouse', minor: true }];
 }

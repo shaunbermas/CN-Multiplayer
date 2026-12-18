@@ -431,8 +431,8 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
           <span className="tag out">Spotted</span> Watching <b>{hud.spectating || 'the field'}</b> · <kbd>Tab</kbd> switch player
         </div>
       )}
-      {r.phase === 'active' && me?.status === 'waiting' && <div className="spectator">Stage in progress · you join the next one</div>}
-      {r.phase === 'active' && me?.status === 'finished' && !recentFinish && !isRush && <div className="spectator status-in" data-testid="qualified">Finished in {me.finishTime.toFixed(2)} s · watch the others</div>}
+      {r.phase === 'active' && me?.status === 'waiting' && <div className="spectator">Stage in progress · you join the next one{hud.spectating ? <> · watching <b>{hud.spectating}</b></> : ''} · <kbd>Tab</kbd> switch player</div>}
+      {r.phase === 'active' && me?.status === 'finished' && !recentFinish && !isRush && <div className="spectator status-in" data-testid="qualified">Finished in {me.finishTime.toFixed(2)} s · {hud.spectating ? <>watching <b>{hud.spectating}</b> · </> : ''}<kbd>Tab</kbd> watch other players · mouse to look</div>}
 
       {r.phase === 'results' && (m.final || m.total <= 1
         ? <FinalResults room={room} onLeave={onLeave} />
@@ -447,7 +447,7 @@ export function GameHud({ room, stageError, onLeave }: { room: TrialRoom; stageE
         <span className="hb-cell hb-keys" data-testid="key-bar">
           {isHunt ? <><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><em>Move</em><span className="dot" aria-hidden="true">•</span><IconMouse size={26} /><em>Look</em>
             {r.phase === 'active' && <em className="extra">{room.hunt?.role === 'hunter' ? 'Q pulse · hold E capture · Shift sprint' : 'E hide · Shift sprint · C crouch'}</em>}<em className="extra">P pause</em></>
-          : barKeys(stage.id, { lobby: r.phase === 'lobby', briefing: r.phase === 'briefing', spectating: me?.status === 'spotted' }).map((k, i) => (
+          : barKeys(stage.id, { lobby: r.phase === 'lobby', briefing: r.phase === 'briefing', spectating: r.phase === 'active' && hud.canSpectate }).map((k, i) => (
             <span key={k.label} className={`hb-key${k.minor ? ' minor' : ''}`}>{i > 0 && !k.minor && <span className="dot" aria-hidden="true">•</span>}
               {k.keys.map((c) => c === 'mouse' ? <IconMouse key={c} size={26} /> : <kbd key={c}>{c}</kbd>)}<em>{k.label}</em></span>))}
         </span>

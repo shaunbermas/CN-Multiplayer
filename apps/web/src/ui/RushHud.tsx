@@ -11,6 +11,7 @@
 // Driven by the room's public race state (round.rush), the race feed and your own kart (rushHud).
 import { RUSH, RUSH_ITEM_NAMES, type RushItem } from '@cn-trials/shared';
 import type { TrialRoom } from '../net.ts';
+import { hud } from '../game/hudStore.ts';
 import { rushHud } from '../stages/rush/RushController.tsx';
 import { localKart, rushTrack } from '../stages/rush/rushClient.ts';
 import { kartColours } from '../stages/rush/KartFleet.tsx';
@@ -129,7 +130,7 @@ export function RushNotices({ room }: { room: TrialRoom }) {
         : used && now - used.at < 1400 ? <div className="rush-cp-flash item" data-testid="rush-item-flash">{used.kind === 'shield' ? 'Shield blocked it!' : used.kind === 'item' ? `Got ${RUSH_ITEM_NAMES[used.item]}` : RUSH_ITEM_NAMES[used.item]}</div>
         : null}
       {r.phase === 'active' && room.self?.status === 'finished' && !(last?.kind === 'finish') && (
-        <div className="spectator status-in" data-testid="qualified">Finished {ordinal(order.indexOf(room.id) + 1)} in {room.self.finishTime.toFixed(2)} s · keep cruising</div>
+        <div className="spectator status-in" data-testid="qualified">Finished {ordinal(order.indexOf(room.id) + 1)} in {room.self.finishTime.toFixed(2)} s · {hud.spectating ? <>watching <b>{hud.spectating}</b> · </> : ''}<kbd>Tab</kbd> watch other players · mouse to look</div>
       )}
     </>
   );

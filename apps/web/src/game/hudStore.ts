@@ -12,6 +12,8 @@ export const hud = {
   pingMs: 0,
   /** Name of the player being followed while spectating (Stage 1.5 spectator UI). */
   spectating: '',
+  /** Tab spectating is on (finished, caught or waiting; owner 18 Dec 2026). */
+  canSpectate: false,
   /** Seconds of collision knock-down left for the local player (0 = standing). */
   down: 0,
 };
