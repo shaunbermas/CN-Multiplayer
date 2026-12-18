@@ -228,7 +228,8 @@ try {
   });
   const hostFinish = hostFeed.find((e) => e.kind === 'finish' && e.id === host.id);
   // a rewind (fall, flip or Santa) can put a kart back behind a gate: it is announced again when re-passed
-  const cps = hostFeed.filter((e) => e.kind === 'checkpoint').map((e) => e.cp).filter((c, i, a) => i === 0 || c > a[i - 1]);
+  // (compared with the highest gate announced so far: two rewinds in a row can announce 5, 6, 5, 6)
+  const cps = []; for (const e of hostFeed) if (e.kind === 'checkpoint' && e.cp > (cps.at(-1) ?? 0)) cps.push(e.cp);
   check(cps.every((c, i) => c === i + 1), `host checkpoints out of order: ${cps.join(',')}`);
   check(hostFeed.every((e) => e.kind !== 'checkpoint' || e.id === host.id), 'host received someone else\'s checkpoint');
   if (hostFinish) {

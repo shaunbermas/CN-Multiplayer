@@ -61,6 +61,8 @@ export interface AgawanPrivate {
   rescue: { target: string; progress: number } | null;
   /** You are healing (in a base your team owns, below full hearts). */
   healing: boolean;
+  /** In a pen: the teammate freeing you right now (owner 18 Dec 2026: the camera snaps back to you meanwhile). */
+  freedBy?: string;
   tags: number;
   rescues: number;
   bases: number;
@@ -658,7 +660,14 @@ export class AgawanEngine implements StageEngine {
       rescue: s.rescue ? { target: s.rescue.target, progress: r2(Math.min(1, s.rescue.progress)) } : null,
       healing: s.healAcc > 0 && s.hp < AGAWAN.health.max,
       tags: s.tags, rescues: s.rescues, bases: s.bases, hits: s.hits,
+      ...(s.pen ? this.freerOf(id) : {}),
     };
+  }
+
+  /** The teammate holding E on this prisoner, if any (one rescue at a time per prisoner). */
+  private freerOf(id: string): { freedBy?: string } {
+    for (const [by, x] of this.state) if (x.rescue?.target === id) return { freedBy: by };
+    return {};
   }
 }
 
