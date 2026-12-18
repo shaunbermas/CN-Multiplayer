@@ -158,6 +158,9 @@ try {
   // Frozen (decision 054): the banner shows, Beta's contestant is inside the ice, and holding W does not move Beta.
   await waitFor(() => pageB.evaluate(() => window.__frozenSeen), 'Frozen banner on Beta', 10_000)
     .catch(() => errors.push('Frozen player does not see the Frozen banner'));
+  // The room's freeze can land between two frames of a slow software-rendered page (the banner is DOM and shows at
+  // once): let two frames draw before judging the scene (CI run 50224260167 read the frame before the ice formed).
+  await pageB.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const iceShown = await pageB.evaluate((id) => !!window.__cnThree?.scene.getObjectByName(`PLAYER_${id}`)?.getObjectByName('ICE_SHELL')?.visible, idB);
   if (!iceShown) errors.push('The ice effect is not shown on the frozen contestant');
   // Held where caught (owner, 17 Dec 2026: "When I froze in stage 1 it lags or delay"): Beta's own contestant must
