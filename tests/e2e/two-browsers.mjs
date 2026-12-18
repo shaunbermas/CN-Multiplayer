@@ -149,6 +149,12 @@ try {
     window.__frozenSeen = false;
     new MutationObserver(() => { if (document.querySelector('[data-testid=frozen]')) window.__frozenSeen = true; })
       .observe(document.body, { subtree: true, childList: true });
+    // The ice, likewise, is recorded by the page on every frame: on a slow runner the freeze can be thawing or over
+    // by the time a check from the test arrives (CI run 50234429652), which says nothing about whether it showed.
+    window.__iceSeen = false;
+    const id = window.__cn.sessionId;
+    const look = () => { if (window.__cnThree?.scene.getObjectByName(`PLAYER_${id}`)?.getObjectByName('ICE_SHELL')?.visible) window.__iceSeen = true; else requestAnimationFrame(look); };
+    requestAnimationFrame(look);
   });
   await pageB.keyboard.down('KeyW');
   // Wait for the room's confirmation rather than polling for the short red window (slow software WebGL in CI can
@@ -163,10 +169,7 @@ try {
   // Frozen (decision 054): the banner shows, Beta's contestant is inside the ice, and holding W does not move Beta.
   await waitFor(() => pageB.evaluate(() => window.__frozenSeen), 'Frozen banner on Beta', 10_000)
     .catch(() => errors.push('Frozen player does not see the Frozen banner'));
-  // The room's freeze can land between two frames of a slow software-rendered page (the banner is DOM and shows at
-  // once): let two frames draw before judging the scene (CI run 50224260167 read the frame before the ice formed).
-  await pageB.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-  const iceShown = await pageB.evaluate((id) => !!window.__cnThree?.scene.getObjectByName(`PLAYER_${id}`)?.getObjectByName('ICE_SHELL')?.visible, idB);
+  const iceShown = await waitFor(() => pageB.evaluate(() => window.__iceSeen), 'ice on Beta', 10_000).then(() => true, () => false);
   if (!iceShown) errors.push('The ice effect is not shown on the frozen contestant');
   // Held where caught (owner, 17 Dec 2026: "When I froze in stage 1 it lags or delay"): Beta's own contestant must
   // not slide back to the room's older copy of Beta's position while in the ice.
