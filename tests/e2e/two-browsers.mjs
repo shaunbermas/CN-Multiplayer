@@ -137,7 +137,7 @@ try {
   step('round active');
   await pageB.bringToFront();
   // GREEN: The Watcher turns away, then loops its green clip (clip history, so slow polling cannot miss it).
-  await waitFor(async () => (await assets(pageB)).clipHistory.some(([c]) => c === 'Watcher_GreenSignal'), 'Watcher_GreenSignal on GREEN', 20_000)
+  await waitFor(async () => (await assets(pageB)).clipHistory.some(([c]) => c === 'Watcher_GreenSignal'), 'Watcher_GreenSignal on GREEN', 60_000) // clip history, so waiting longer is safe on a slow runner (was 20 s)
     .catch(() => errors.push('Watcher_GreenSignal never played on GREEN'));
   const histG = (await assets(pageB)).clipHistory.map(([c]) => c);
   greenClip = histG.includes('Watcher_GreenSignal') ? 'Watcher_GreenSignal' : histG.at(-1);
