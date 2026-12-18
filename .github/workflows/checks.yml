@@ -1,6 +1,6 @@
 # Runs on every pull request.
-# Job "app": typecheck, unit tests, a wrangler deploy dry run, and the 30-client load test and two-browser
-# test and the graphics quality check against the Worker + Durable Objects running under `wrangler dev`.
+# Jobs "app (...)": typecheck, unit tests, a wrangler deploy dry run, and the 30-client load test and browser
+# tests against the Worker + Durable Objects running under `wrangler dev`, split into parallel groups (decision 094).
 # Job "test": asset pipeline checks for the Blender stages:
 #  - committed .blend passes validate_asset.py (pinned Blender 5.3.0, naming, spec measurements,
 #    budgets, Shepherd sightline from every spawn)
@@ -104,9 +104,26 @@ jobs:
             blender/exports/THE_WATCHER_VALIDATION.json
           retention-days: 7
 
+  # Decision 094 (owner, 18 Dec 2026: "Please merge it faster. Is there a way to make it faster"): the app checks run
+  # as parallel jobs, one per group of tests, instead of one 30-35 min job. Every group still runs on every PR.
   app:
+    name: app (${{ matrix.group }})
     runs-on: ubuntu-latest
-    timeout-minutes: 45 # the browser steps take 25-30 min on a slow runner (PR #42 took 27 min, PR #43 hit 30 min on the last step)
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: core
+            tests: "test:load test:round test:hunt test:teams test:agawan test:obstacles test:colorways"
+          - group: rush
+            tests: "test:rush test:e2e:rush"
+          - group: agawan-browser
+            tests: "test:e2e:agawan test:e2e:switch"
+          - group: ceremony-ui
+            tests: "test:e2e:ceremony test:ui"
+          - group: two-browsers
+            tests: "test:e2e test:quality"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -120,110 +137,34 @@ jobs:
       - run: npm ci --no-audit --no-fund
 
       - name: Typecheck
+        if: matrix.group == 'core'
         run: npm run typecheck
 
       - name: Unit tests
+        if: matrix.group == 'core'
         run: npm test
 
       - name: Build the web client
         run: npm run build
 
       - name: Wrangler deploy dry run (bundles the Worker without deploying)
+        if: matrix.group == 'core'
         run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/worker-bundle"
         env:
           WRANGLER_SEND_METRICS: "false"
 
-      - name: Install Chromium for the browser test
+      - name: Install Chromium for the browser tests
         run: |
           npm install --no-save --no-audit --no-fund playwright@1.63.0
           npx playwright install --with-deps chromium
 
-      - name: 30-client load test and walk timing
-        run: npm run test:load
-        env:
-          SKIP_BUILD: "1"
-          WRANGLER_SEND_METRICS: "false"
-
-      - name: Red Light, Green Light round with seeded bots
-        run: npm run test:round
-        env:
-          SKIP_BUILD: "1"
-          WRANGLER_SEND_METRICS: "false"
-
-      - name: Stage 03 · Christmas Rush with 30 karts (full race, fall and rewind, checkpoints, results)
-        run: npm run test:rush
-        env:
-          SKIP_BUILD: "1"
-          WRANGLER_SEND_METRICS: "false"
-
-      - name: Stage 03 · Christmas Rush in two browsers (karts, colours, HUD, driving, boost)
-        run: npm run test:e2e:rush
-        env:
-          SKIP_BUILD: "1"
-          WRANGLER_SEND_METRICS: "false"
-
-      - name: The Hunt (kept, out of the match order) with 30 players and a reconnect
-        run: npm run test:hunt
-        env:
-          SKIP_BUILD: "1"
-          WRANGLER_SEND_METRICS: "false"
-
-      - name: Stage 02 · Agawan Base teams and captains
-        run: npm run test:teams
-        env:
-          SKIP_BUILD: "1"
-          WRANGLER_SEND_METRICS: "false"
-
-      - name: Stage 02 · Agawan Base with 30 players, bots raiding and a reconnect
-        run: npm run test:agawan
-        env:
-          SKIP_BUILD: "1"
-          WRANGLER_SEND_METRICS: "false"
-
-      - name: Stage 02 · Agawan Base in a browser (street, HUD, team status, results)
-        run: npm run test:e2e:agawan
-        env:
-          SKIP_BUILD: "1"
-          WRANGLER_SEND_METRICS: "false"
-
-      - name: Stage switches in a browser (Stage 02 street stays full after 01 -> 02, lobby and match)
-        run: npm run test:e2e:switch
-        env:
-          SKIP_BUILD: "1"
-          WRANGLER_SEND_METRICS: "false"
-
-      - name: Winner ceremony in a browser (full 3-stage match ends on reveal + podium; 1-stage match does not)
-        run: npm run test:e2e:ceremony
-        env:
-          SKIP_BUILD: "1"
-          WRANGLER_SEND_METRICS: "false"
-
-      - name: Two browsers in one room
-        run: npm run test:e2e
-        env:
-          SKIP_BUILD: "1"
-          WRANGLER_SEND_METRICS: "false"
-
-      - name: Obstacle twist enforced by the server (Stage 1.5)
-        run: npm run test:obstacles
-        env:
-          SKIP_BUILD: "1"
-          WRANGLER_SEND_METRICS: "false"
-
-      - name: Contestant colourways (unique, kept on reconnect) and lobby emotes
-        run: npm run test:colorways
-        env:
-          SKIP_BUILD: "1"
-          WRANGLER_SEND_METRICS: "false"
-
-      - name: UI walkthrough, every screen and connection state (Stage 1.5)
-        run: npm run test:ui
-        env:
-          SKIP_BUILD: "1"
-          WRANGLER_SEND_METRICS: "false"
-
-      - name: Graphics quality tiers and the adaptive fallback
-        run: npm run test:quality
+      - name: Tests (${{ matrix.tests }})
+        run: |
+          for t in ${{ matrix.tests }}; do
+            echo "::group::npm run $t"
+            npm run "$t"
+            echo "::endgroup::"
+          done
         env:
           SKIP_BUILD: "1"
           WRANGLER_SEND_METRICS: "false"
@@ -232,6 +173,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: app-test-reports
+          name: app-test-reports-${{ matrix.group }}
           path: tests/reports
           retention-days: 7

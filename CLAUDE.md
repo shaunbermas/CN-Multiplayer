@@ -21,7 +21,7 @@ the owner's decision, recorded in `docs/DECISIONS.md`.
    - Blender or stage spec changes: `bash blender/scripts/run_stage.sh STG01` (installs `bpy==5.3.0`
      if missing; no Blender window needed)
 2. Commit on a branch and push. Never push to `main` directly.
-3. Open a pull request into `main`, watch its Checks (`app` and `test`), fix any failure at its root
+3. Open a pull request into `main`, watch its Checks (the five `app (...)` jobs and `test`), fix any failure at its root
    cause, and **merge it yourself once both checks pass**. The owner asked for merges to happen
    automatically after checks pass; GitHub auto-merge is not usable because `main` has no required
    checks, so you do the merge.
