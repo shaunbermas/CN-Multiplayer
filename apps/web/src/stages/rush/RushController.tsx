@@ -227,9 +227,6 @@ export function RushController({ room }: { room: TrialRoom }) {
         if (r.fell) { lk.fallT = 0; rushSound.fall(); }
         // a crash at speed or a crooked landing rolls the kart (RUSH.flip); the report tells the room (flag 8)
         else if (r.flip) { lk.flipT = 0; flipped = true; rushSound.flip(true); }
-        // the Canyon Cliff Jump: a heads-up on the approach
-        const cliff = rushTrack.gaps.find((g) => g.cliff);
-        if (cliff && r.s > cliff.s0 - 70 && r.s < cliff.s0 - 66) lk.cliffFx = 2.2;
       } else if (lk.fallT < 0 && lk.flipT < 0) { k.vx = 0; k.vz = 0; }
       if (lk.sinkT >= 0) { k.vx = 0; k.vz = 0; }
       seq.current++;
@@ -247,7 +244,6 @@ export function RushController({ room }: { room: TrialRoom }) {
     lk.spinOutFx = Math.max(0, lk.spinOutFx - dt);
     lk.rewindFx = Math.max(0, lk.rewindFx - dt);
     lk.spinFx = Math.max(0, lk.spinFx - dt);
-    lk.cliffFx = Math.max(0, lk.cliffFx - dt);
 
     // Chase camera: behind the kart, swinging round with it a little late so corners read; pulls back with speed.
     // Spectator view (owner, 18 Dec 2026): once you finished (or while you wait for the next stage) Tab cycles

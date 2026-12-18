@@ -9,7 +9,7 @@ import { ContestantInstance, assignLods, contestantCpu, enableShadowLayer, conte
 import type { PlayerView, TrialRoom } from '../net.ts';
 import { agBoost, hud } from './hudStore.ts';
 import { AdaptiveQuality, quality, restartWarmup } from './quality.ts';
-import { HOLD_MAX_MS, QUALITY_ORDER, dprSteps, saveSetting, setQuality, stageCompiling, stageWarm, startSetting, weakGpu } from './qualityStore.ts';
+import { HOLD_MAX_MS, QUALITY_ORDER, dprSteps, saveSetting, sceneTarget, setQuality, stageCompiling, stageWarm, startSetting, weakGpu } from './qualityStore.ts';
 import { attachInput, input } from './input.ts';
 import { spectate, spectateStep } from './spectate.ts';
 import { Predictor } from './predictor.ts';
@@ -352,6 +352,41 @@ function NameTags({ room }: { room: TrialRoom }) {
     for (const [id, t] of tags.current) if (!seenIds.has(id)) { t.el.remove(); tags.current.delete(id); }
   });
   return null;
+}
+
+/**
+ * Decision 097 (owner, 18 Dec 2026: "add shadow for all players in stage 1 and 2. But if it will add delay, lag or any
+ * latency issue. Do not add it"): a soft contact shadow on the ground under every contestant in Stages 01 and 02.
+ * One instanced quad with a painted blur (the karts' shadow in Jingle Rush): one draw call for the whole crowd, no
+ * shadow maps, no extra lights, nothing compiled after the loading screen (the shader is tiny).
+ */
+const SHADOW_MAX = 32;
+function PlayerShadows({ room }: { room: TrialRoom }) {
+  const mesh = useMemo(() => {
+    const m = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'varying vec2 vUv; void main(){ float d = length(vUv * 2.0 - 1.0); float a = (1.0 - smoothstep(0.25, 1.0, d)) * 0.62; if (a < 0.003) discard; gl_FragColor = vec4(0.0, 0.01, 0.03, a); }',
+    });
+    const im = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), m, SHADOW_MAX);
+    im.name = 'PLAYER_CONTACT_SHADOWS'; im.frustumCulled = false; im.count = 0; im.renderOrder = 2;
+    return im;
+  }, []);
+  useEffect(() => () => { mesh.geometry.dispose(); (mesh.material as THREE.Material).dispose(); }, [mesh]);
+  const mtx = useMemo(() => new THREE.Matrix4(), []);
+  useFrame(() => {
+    let i = 0;
+    for (const [id, p] of room.players) {
+      if (i >= SHADOW_MAX || (p.seen === false && id !== room.id) || p.status === 'waiting' || p.away) continue;
+      const obj = contestantInstances.get(id)?.root.parent;
+      if (!obj || !obj.visible) continue;
+      const up = Math.max(0, obj.position.y), f = 1 / (1 + up * 0.8); // smaller while off the ground
+      mesh.setMatrixAt(i++, mtx.makeScale(1.25 * f, 1, 1.05 * f).setPosition(obj.position.x, 0.025, obj.position.z));
+    }
+    mesh.count = i;
+    mesh.instanceMatrix.needsUpdate = true;
+  });
+  return <primitive object={mesh} />;
 }
 
 /** Agawan Base: a team-coloured ring on the ground under every contestant (one instanced mesh). */
@@ -828,14 +863,19 @@ function ShaderWarmup({ stageId, ready }: { stageId: string; ready: () => boolea
     tick.current += dt;
     if (busy.current || tick.current < 0.1) return;
     tick.current = 0;
-    const key = `${stageId}:${quality.tier}:${contestantInstances.size}`;
+    const key = `${stageId}:${quality.tier}:${contestantInstances.size}:${sceneTarget.rt ? 'post' : 'canvas'}`;
     if (shaderWarmup.key === key || !ready() || contestantStatus.state !== 'ready') return;
     busy.current = true;
     const t0 = performance.now();
     const tier = quality.tier;
     // A tier change in play holds the frame from now; a stage still loading keeps its first deadline.
     if (stageWarm.stage === stageId && stageWarm.tier !== tier) stageWarm.since = performance.now();
-    gl.compileAsync(scene, camera).catch(() => undefined).finally(() => {
+    // Compile for the target the frame is really drawn into (decision 097); compile() reads it synchronously.
+    const prevTarget = gl.getRenderTarget();
+    gl.setRenderTarget((sceneTarget.rt as THREE.WebGLRenderTarget | null) ?? null);
+    const compiling = gl.compileAsync(scene, camera);
+    gl.setRenderTarget(prevTarget);
+    compiling.catch(() => undefined).finally(() => {
       shaderWarmup.key = key;
       shaderWarmup.programs = gl.info.programs?.length ?? 0;
       shaderWarmup.ms = Math.round(performance.now() - t0);
@@ -1009,6 +1049,7 @@ export function Scene({ room, onStageError }: { room: TrialRoom; onStageError: (
       <Players room={room} predictor={predictor} />
       {stage.def.rules === 'kart_race' && <KartFleet room={room} />}
       <NameTags room={room} />
+      {(stage.def.rules === 'red_light_green_light' || stage.def.rules === 'agawan_base') && <PlayerShadows room={room} />}
       <TeamRings room={room} />
       <EnemyMarkers room={room} />
       <ContestantHooks room={room} />

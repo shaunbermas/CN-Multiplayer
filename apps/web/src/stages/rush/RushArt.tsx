@@ -475,40 +475,64 @@ function giftPile(k: ArtBuild, cx: number, cy: number, cz: number, size: number,
  * across the whole mountain with sheer icy-blue cliff faces down to the canyon floor. Vertex-coloured snow (white on
  * top, icy blue on steep faces), glossy, painted-snow texture in world metres.
  */
-function snowMountain(k: ArtBuild): void {
+/** The snow mountain's extent along the course (S0..S1) round the Canyon Cliff Jump, or null without one. */
+function mountainSpan(): { cliff: NonNullable<ReturnType<typeof track.gaps.find>>; S0: number; S1: number } | null {
   const cliff = track.gaps.find((g) => g.cliff);
-  if (!cliff) return;
+  if (!cliff) return null;
   // from just after the bridge's last deck hole (the bridge lands on the mountain) to the far side's descent
-  const S0 = Math.max(cliff.s0 - 70, ...track.gaps.filter((g) => !g.cliff && g.s1 < cliff.s0).map((g) => g.s1 + 1.5)), S1 = cliff.s1 + 22;
+  return { cliff, S0: Math.max(cliff.s0 - 70, ...track.gaps.filter((g) => !g.cliff && g.s1 < cliff.s0).map((g) => g.s1 + 1.5)), S1: cliff.s1 + 22 };
+}
+const MOUNTAIN_T = [46, 40, 34, 29, 24, 20, 16.5, 13.5, 11, 8.5, 6, 4, 2.5, 1.2, 0];
+const smooth01 = (x: number) => { const u = Math.max(0, Math.min(1, x)); return u * u * (3 - 2 * u); };
+/** The snow mountain's surface height at distance s along the course and t metres out from the road's edge on `side`
+ *  (t < 0: the road itself). The mesh below and the roadside props both use it. */
+function mountainHeight(span: NonNullable<ReturnType<typeof mountainSpan>>, s: number, side: number, t: number): number {
+  const { cliff, S0, S1 } = span, floorY = -0.6;
+  const p = sampleAt(track, s);
+  const inChasm = s > cliff.s0 + 0.1 && s < cliff.s1 - 0.1;
+  const f = smooth01(Math.min((s - S0) / 8 + 0.15, (S1 - s) / 12, 1));
+  let y: number;
+  if (t < 0 || (side !== 0 && t === 0)) y = p.y - 0.3;
+  else if (t < 2.5) y = p.y - 0.3 - t * 0.9;
+  else {
+    const peak = p.y + 3 + 4 * (0.5 + 0.5 * Math.sin(s * 0.08 + side * 1.9) * Math.cos(s * 0.035 + side));
+    y = t < 14 ? p.y - 2.55 + (peak - p.y + 2.55) * smooth01((t - 2.5) / 11.5) : peak * (1 - smooth01((t - 14) / 32));
+  }
+  y = y * f; // the mountain rises out of the plain at both ends
+  if (inChasm) y = floorY + (side === 0 ? 0 : Math.max(0, t - 20) * 0.08); // the canyon floor, rising gently at the sides
+  return Math.max(floorY, y);
+}
+/** Decision 097 (owner, 18 Dec 2026: "floating assets/objects in stage 3 ... burry it a bit within the snow ground"):
+ *  the height of the snow under a roadside point: the mountain round the cliff jump, the flat plain elsewhere (0). */
+export function snowGroundY(x: number, z: number): number {
+  const span = mountainSpan();
+  if (!span) return 0;
+  const q = projectOnTrack(track, x, z);
+  if (q.s < span.S0 || q.s > span.S1) return 0;
+  const w = sampleAt(track, q.s).half + 0.4, t = Math.abs(q.lat) - w;
+  if (t > MOUNTAIN_T[0]) return 0;
+  return mountainHeight(span, q.s, Math.sign(q.lat) || 1, Math.max(0, t));
+}
+
+function snowMountain(k: ArtBuild): void {
+  const span = mountainSpan();
+  if (!span) return;
+  const { cliff, S0, S1 } = span;
   const rows: number[] = [];
   for (let s = S0; s < cliff.s0 - 0.5; s += 2.5) rows.push(s);
   rows.push(cliff.s0, cliff.s0 + 0.35);
   for (let s = cliff.s0 + 3; s < cliff.s1 - 2; s += 3) rows.push(s);
   rows.push(cliff.s1 - 0.35, cliff.s1);
   for (let s = cliff.s1 + 2.5; s <= S1; s += 2.5) rows.push(s);
-  const T = [46, 40, 34, 29, 24, 20, 16.5, 13.5, 11, 8.5, 6, 4, 2.5, 1.2, 0];
+  const T = MOUNTAIN_T;
   const cols: { side: number; t: number }[] = [...T.map((t) => ({ side: -1, t })), { side: 0, t: -1 }, ...[...T].reverse().map((t) => ({ side: 1, t }))];
-  const ss = (x: number) => { const u = Math.max(0, Math.min(1, x)); return u * u * (3 - 2 * u); };
-  const floorY = -0.6;
   const pos: number[] = [], uv: number[] = [];
   for (const s of rows) {
     const p = sampleAt(track, s);
-    const inChasm = s > cliff.s0 + 0.1 && s < cliff.s1 - 0.1;
-    const f = ss(Math.min((s - S0) / 8 + 0.15, (S1 - s) / 12, 1));
     const w = p.half + 0.4;
     for (const { side, t } of cols) {
       const lat = side === 0 ? 0 : side * (w + t);
-      let y: number;
-      if (t < 0 || (side !== 0 && t === 0)) y = p.y - 0.3;
-      else if (t < 2.5) y = p.y - 0.3 - t * 0.9;
-      else {
-        const peak = p.y + 3 + 4 * (0.5 + 0.5 * Math.sin(s * 0.08 + side * 1.9) * Math.cos(s * 0.035 + side));
-        y = t < 14 ? p.y - 2.55 + (peak - p.y + 2.55) * ss((t - 2.5) / 11.5) : peak * (1 - ss((t - 14) / 32));
-      }
-      y = y * f; // the mountain rises out of the plain at both ends
-      if (inChasm) y = floorY + (side === 0 ? 0 : Math.max(0, t - 20) * 0.08); // the canyon floor, rising gently at the sides
-      y = Math.max(floorY, y);
-      pos.push(p.x + p.lx * lat, y, p.z + p.lz * lat);
+      pos.push(p.x + p.lx * lat, mountainHeight(span, s, side, t), p.z + p.lz * lat);
     }
   }
   const nc = cols.length, idx: number[] = [];
@@ -729,10 +753,26 @@ export function reindeer(k: Kit, x: number, z: number, s: number, yaw: number): 
 /** One roadside piece, mixed (owner, 15 Dec 2026: "Do not just use trees on the sides mix it in with different
  *  assets"): sweets, desserts and Christmas things; `big` for the far band (things that read from a distance). */
 const BAUBLE = ['#e8364a', '#2f9e44', '#f2c94c', '#4dabf7', '#cc5de8', '#ff8fbf'];
+let pieceY = 0;
 function mixedProp(k: ArtBuild, x: number, z: number, yaw: number, r: () => number, big: boolean): void {
   // decision 069 (owner 7:03 PM: "make it slanted so its playful"): every piece leans a little, its own way
   const ax = (r() - 0.5) * 0.42, az = (r() - 0.5) * 0.42;
-  k.candy.leaning(x, 0, z, ax, az, () => mixedPiece(k, x, z, yaw, r, big));
+  // Decision 097 (owner, 18 Dec 2026: "floating assets ... burry it a bit within the snow ground then slant it. Make it
+  // more natural"): each piece stands at the snow's real height (the cliff mountain rises and dips under some of them),
+  // sunk into it a little, with a drift of snow banked round its foot and a few snowballs beside it, so it sits in the
+  // snow instead of hovering over it
+  const g = snowGroundY(x, z), sink = big ? 0.45 : 0.22;
+  pieceY = g - sink;
+  k.candy.leaning(x, 0, z, ax, az, () => mixedPiece(k, x, z, yaw, r, big), pieceY);
+  pieceY = 0;
+  // its own random numbers (seeded by the spot), so the layout of everything else stays exactly as it was
+  const q = rng(((Math.round(x * 7) * 73856093) ^ (Math.round(z * 7) * 19349663)) >>> 0);
+  const R = big ? 2.1 : 1.25;
+  k.candy.add('dome', '#fbfdff', x, g - 0.05, z, R, R * 0.32, R * (0.85 + q() * 0.3), q() * 3);
+  for (let i = 0; i < 2; i++) {
+    const a = q() * Math.PI * 2, d = R * (0.95 + q() * 0.4), b = R * (0.14 + q() * 0.1);
+    k.candy.add('ball', '#f4f8fb', x + Math.cos(a) * d, g + b * 0.5, z + Math.sin(a) * d, b, b * 0.85, b);
+  }
 }
 function mixedPiece(k: ArtBuild, x: number, z: number, yaw: number, r: () => number, big: boolean): void {
   const c = CANDY[Math.floor(r() * 6)];
@@ -741,7 +781,7 @@ function mixedPiece(k: ArtBuild, x: number, z: number, yaw: number, r: () => num
   if (big) {
     if (pick === 0) giantCane(kit, x, z, 6 + r() * 4, yaw, 0.45);
     else if (pick === 1) lollipop(kit, x, z, 5 + r() * 3, yaw, r);
-    else if (pick === 2) giftPile(k, x, 0, z, 2.6 + r() * 1.2, r);
+    else if (pick === 2) giftPile(k, x, pieceY + 0.15, z, 2.6 + r() * 1.2, r);
     else if (pick === 3) reindeer(kit, x, z, 1.8 + r() * 0.6, yaw);
     else if (pick === 4) donut(kit, x, z, 1.6 + r() * 0.6, yaw, c);
     else if (pick === 5) cupcake(kit, x, z, 2 + r() * 0.8, c, r);
@@ -754,7 +794,7 @@ function mixedPiece(k: ArtBuild, x: number, z: number, yaw: number, r: () => num
     case 2: for (let j = 0; j < 3; j++) gumdrop(kit, x + (r() - 0.5) * 4, z + (r() - 0.5) * 4, 0.9 + r() * 0.8, CANDY[Math.floor(r() * 6)]); break;
     case 3: chocolate(kit, x, z, 1.3 + r() * 0.6, yaw, r() < 0.5 ? 0 : 0.35); break;
     case 4: for (let j = 0; j < 3; j++) wrapped(kit, x + (r() - 0.5) * 4.5, z + (r() - 0.5) * 4.5, 0.8 + r() * 0.4, r() * 6, CANDY[Math.floor(r() * 6)]); break;
-    case 5: giftPile(k, x, 0, z, 1.6 + r() * 0.8, r); break;
+    case 5: giftPile(k, x, pieceY + 0.15, z, 1.6 + r() * 0.8, r); break;
     case 6: cupcake(kit, x, z, 1.1 + r() * 0.5, c, r); break;
     case 7: donut(kit, x, z, 0.9 + r() * 0.4, yaw, c); break;
     case 8: gingerbread(kit, x, z, 1.3 + r() * 0.5, yaw); break;
