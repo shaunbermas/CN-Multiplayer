@@ -1,6 +1,6 @@
 # Runs on every pull request, every push to main and nightly.
 # Job "app" (the fast gate, ~2 min): typecheck, unit tests, web build and a wrangler deploy dry run.
-# Job "browser" (parallel shards, ~8-10 min): the 30-client load test, seeded bot rounds and the browser tests
+# Job "browser" (seven parallel shards, ~10 min): the 30-client load test, seeded bot rounds and the browser tests
 #   against the Worker + Durable Objects running under `wrangler dev`. Shards and the rule for which ones a pull
 #   request needs live in tests/ci/shards.mjs (docs-only PRs run none; a single-stage PR runs that stage's shards;
 #   anything else runs all). Pushes to main and the nightly run always run every shard.

@@ -37,8 +37,10 @@ export function RushClock({ room }: { room: TrialRoom }) {
   const r = room.round;
   if (!r.rush || r.phase !== 'active') return null;
   const left = room.remaining();
-  // Final 30 seconds (Phase 03): the clock turns red and a notice drops in under it for a moment
-  const notice = left <= 30 && left > 27 && rushHud.final30At > 0 && performance.now() - rushHud.final30At < 3000;
+  // Final 30 seconds (Phase 03): the clock turns red and a notice drops in under it for 3 s from the moment the clock
+  // passes 30. Timed from that moment only (it used to need 27-30 s left too, so a frame hitch across the mark, such as
+  // a slow software-rendered page in CI, skipped the notice entirely).
+  const notice = left <= 30 && left > 0 && rushHud.final30At > 0 && performance.now() - rushHud.final30At < 3000;
   return (
     <div className={`rush-clock${left <= 30 ? ' late' : ''}${left <= 10 ? ' last' : ''}`} data-testid="rush-clock">
       <small>{left <= 30 ? 'Final seconds' : 'Race'}</small>

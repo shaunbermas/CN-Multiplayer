@@ -1,6 +1,6 @@
 // Browser and bot test shards for CI (.github/workflows/checks.yml).
 // Each shard runs on its own GitHub runner, in parallel, so a pull request waits for the slowest shard (~8 min)
-// instead of every test one after another (~40 min). Seconds are from CI run 50228513301 on the slow runner;
+// instead of every test one after another (~40 min). Seconds are from CI runs 50228513301 and 50234827905;
 // keep each shard under ~8 min when you add a test.
 //
 //   node tests/ci/shards.mjs --plan <base-sha>   prints the matrix of shards a pull request must run
@@ -14,12 +14,13 @@ import { execSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
 export const SHARDS = [
-  { id: 'stage01-two-browsers', title: 'Stage 01 in two browsers', scripts: ['test:e2e'] }, // ~480 s
-  { id: 'quality-hunt', title: 'Graphics tiers, colourways, The Hunt', scripts: ['test:quality', 'test:colorways', 'test:hunt'] }, // ~430 s
-  { id: 'ui-load', title: 'UI walkthrough and 30-client load', scripts: ['test:ui', 'test:load'] }, // ~400 s
-  { id: 'rush', title: 'Stage 03 Jingle Rush', scripts: ['test:rush', 'test:e2e:rush'] }, // ~430 s
-  { id: 'match', title: 'Stage switch, ceremony, obstacles', scripts: ['test:e2e:switch', 'test:e2e:ceremony', 'test:obstacles'] }, // ~430 s
-  { id: 'stage01-02', title: 'Stage 01 round and Stage 02 Agawan Base', scripts: ['test:round', 'test:teams', 'test:agawan', 'test:e2e:agawan'] }, // ~290 s
+  { id: 'stage01-two-browsers', title: 'Stage 01 in two browsers', scripts: ['test:e2e'] }, // ~480-580 s
+  { id: 'quality-hunt', title: 'Graphics tiers, colourways, The Hunt', scripts: ['test:quality:tiers', 'test:colorways', 'test:hunt'] }, // ~400 s
+  { id: 'quality-startup', title: 'Graphics start-up picks', scripts: ['test:quality:startup'] }, // ~300 s
+  { id: 'ui-load', title: 'UI walkthrough and 30-client load', scripts: ['test:ui', 'test:load'] }, // ~400-450 s
+  { id: 'rush', title: 'Stage 03 Jingle Rush', scripts: ['test:rush', 'test:e2e:rush'] }, // ~430-510 s
+  { id: 'match', title: 'Stage switch, ceremony, obstacles', scripts: ['test:e2e:switch', 'test:e2e:ceremony', 'test:obstacles'] }, // ~430-470 s
+  { id: 'stage01-02', title: 'Stage 01 round and Stage 02 Agawan Base', scripts: ['test:round', 'test:teams', 'test:agawan', 'test:e2e:agawan'] }, // ~290-350 s
 ];
 
 // Files that never change what the browser tests see.
@@ -39,9 +40,9 @@ export function plan(files) {
     const stage = STAGE_FILES.find((g) => g.match.some((r) => r.test(f)));
     if (stage) { stage.shards.forEach((s) => want.add(s)); continue; }
     // A single test file: just the shard that runs it.
-    const script = Object.entries(pkgScripts()).find(([, cmd]) => cmd.endsWith(` ${f}`))?.[0];
-    const owner = script && SHARDS.find((s) => s.scripts.includes(script));
-    if (owner) { want.add(owner.id); continue; }
+    const owners = Object.entries(pkgScripts()).filter(([, cmd]) => cmd.endsWith(` ${f}`))
+      .flatMap(([script]) => SHARDS.filter((s) => s.scripts.includes(script)));
+    if (owners.length) { owners.forEach((o) => want.add(o.id)); continue; }
     return all; // shared code, server, UI, game, packages, CI: everything
   }
   return all.filter((id) => want.has(id));

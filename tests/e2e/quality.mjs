@@ -19,6 +19,10 @@ const PORT = Number(process.env.QUALITY_PORT ?? 8796);
 const shots = `${root}tests/reports/screenshots`;
 mkdirSync(shots, { recursive: true });
 if (process.env.SKIP_BUILD !== '1') execSync('npm run build', { cwd: root, stdio: 'ignore' });
+// QUALITY_PART=tiers runs only the three pinned tiers, QUALITY_PART=startup only the start-up picks (Auto on a GPU,
+// software, Intel); unset runs both. CI runs the two halves in parallel shards (tests/ci/shards.mjs).
+const PART = process.env.QUALITY_PART ?? 'all';
+const runTiers = PART !== 'startup', runStartup = PART !== 'tiers';
 const errors = [];
 const tiers = {};
 let auto = null;
@@ -59,7 +63,7 @@ try {
   browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 
   // ---- each pinned tier shows exactly its effects
-  for (const q of ['low', 'medium', 'high']) {
+  for (const q of runTiers ? ['low', 'medium', 'high'] : []) {
     const { ctx, page, consoleErrors } = await openPage(`Q${q}`, `&quality=${q}`);
     await sleep(2500); // shader compiles and first shadow pass
     const a = await page.evaluate(() => window.__cn.assets());
@@ -106,7 +110,7 @@ try {
 
   // ---- default on a machine with a graphics chip: starts on High; the adaptive monitor protects the frame rate
   // (decision 090: this runner draws in software, which starts on Low, so a GPU name is given; checked below).
-  {
+  if (runStartup) {
     const { ctx, page, consoleErrors } = await openPage('Qauto', '&gpu=Apple%20M2');
     const first = await page.evaluate(() => window.__cn.quality());
     const startTier = first.changes[0]?.from.split('@')[0] ?? first.tier;
@@ -128,7 +132,7 @@ try {
 
   // ---- integrated Intel graphics (owner 15 Dec 2026: old Intel Macs without lag): Auto starts on Low at 1x, no MSAA
   // ---- decision 090: no graphics chip (this runner's software renderer) starts on Low at 0.75x
-  {
+  if (runStartup) {
     const { ctx, page, consoleErrors } = await openPage('Qsoft', '');
     const q0 = await page.evaluate(() => window.__cn.quality());
     const start = q0.changes[0]?.from ?? `${q0.tier}@${q0.dpr}x`;
@@ -137,7 +141,7 @@ try {
     await ctx.close();
   }
   let intel = null;
-  {
+  if (runStartup) {
     const { ctx, page, consoleErrors } = await openPage('Qintel', '&gpu=ANGLE%20(Intel%20Inc.%2C%20Intel(R)%20HD%20Graphics%206000%20OpenGL%20Engine)');
     const qs = await page.evaluate(() => window.__cn.quality());
     const aa = await page.evaluate(() => document.querySelector('canvas')?.getContext('webgl2')?.getContextAttributes()?.antialias ?? null);
@@ -151,12 +155,12 @@ try {
   }
 
   const report = {
-    result: errors.length ? 'FAIL' : 'PASS', errors, date: new Date().toISOString(),
+    result: errors.length ? 'FAIL' : 'PASS', errors, date: new Date().toISOString(), part: PART,
     renderer: 'headless Chromium, software WebGL (SwiftShader); frame rates compare tiers only',
     tiers, adaptive_default: auto, intel_graphics: intel,
-    screenshots: ['low', 'medium', 'high'].map((q) => `tests/reports/screenshots/quality_${q}.png`),
+    screenshots: (runTiers ? ['low', 'medium', 'high'] : []).map((q) => `tests/reports/screenshots/quality_${q}.png`),
   };
-  writeReport('quality.json', report);
+  writeReport(PART === 'all' ? 'quality.json' : `quality-${PART}.json`, report);
   console.log(JSON.stringify(report, null, 2));
 } catch (e) {
   errors.push(String(e?.stack ?? e));
