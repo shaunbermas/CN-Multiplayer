@@ -83,6 +83,13 @@ function MatteLayers({ quality }: { quality: Quality }) {
     surroundingsStatus.fog = `backdrop mix ${FOG.backdropMix}`;
     return g;
   }, []);
+  // Final pass (18 Dec 2026, owner: "smooth and playable in all desktop devices without using a GPU"): Low leaves out
+  // the painted cloud sky, a transparent sheet over the whole sky drawn on top of the sky dome; the dome and the
+  // five landscape layers still show. Visibility only, so no shader changes when the tier changes.
+  useEffect(() => {
+    const sky = group.getObjectByName('MP01_Sky');
+    if (sky) sky.visible = quality !== 'low';
+  }, [group, quality]);
   // Slow cloud drift (texture offset only; no geometry work). Held still on the low tier.
   useFrame((_, dt) => {
     if (quality === 'low') return;
