@@ -10,6 +10,7 @@ import * as THREE from 'three';
 // approved originals are unchanged; geometry is identical after decoding (asset checks below still run).
 import envUrl from '../../../../../blender/exports/stage15/STAGE_01_ENVIRONMENT.meshopt.glb?url';
 import watcherUrl from '../../../../../blender/exports/stage15/THE_WATCHER.meshopt.glb?url';
+import { setShadowLights } from '../../game/shadowLights.ts';
 import lighting from '../../../../../blender/exports/STAGE_01_LIGHTING.json';
 import type { TrialRoom } from '../../net.ts';
 import { useQuality, type Quality } from '../../game/quality.ts';
@@ -153,6 +154,14 @@ function Lighting({ quality }: { quality: Quality }) {
   const { scene } = useThree();
   const floodPool = useRef<FloodPool | null>(null);
   const L = lighting;
+  // Decision 098: the floodlight towers throw the contestants' shadows (game/shadowLights.ts), every tier
+  useEffect(() => {
+    setShadowLights(L.lights.filter((l) => l.type === 'spot' && l.id.startsWith('LGT_STG01_Flood_')).map((l) => {
+      const [x, y, z] = l.position as [number, number, number];
+      return { x, y, z, reach: 48, power: 1, sharp: 2 };
+    }));
+    return () => setShadowLights([]);
+  }, [L]);
   const lights = useMemo(() => {
     const out: THREE.Object3D[] = [];
     const amb = L.ambient;

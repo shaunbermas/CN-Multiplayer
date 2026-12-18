@@ -2,6 +2,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { COLLISION, inputFromKeys, progress, redStep, ROUND, segmentAt, SIM_DT, type RedWatch } from '@cn-trials/shared';
 import { freezeView, isFrozen, markCaught } from './freeze.ts';
 import { IceShell, iceWarmupObject } from './ice.ts';
+import { shadowLights } from './shadowLights.ts';
 import { Component, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { GroundFx, groundFx, groundFxStatus, nearestWet } from './groundFx.ts';
@@ -356,35 +357,97 @@ function NameTags({ room }: { room: TrialRoom }) {
 
 /**
  * Decision 097 (owner, 18 Dec 2026: "add shadow for all players in stage 1 and 2. But if it will add delay, lag or any
- * latency issue. Do not add it"): a soft contact shadow on the ground under every contestant in Stages 01 and 02.
- * One instanced quad with a painted blur (the karts' shadow in Jingle Rush): one draw call for the whole crowd, no
- * shadow maps, no extra lights, nothing compiled after the loading screen (the shader is tiny).
+ * latency issue. Do not add it") and decision 098 ("make the shadow more shaped to the character and based it on the
+ * lighting physics where the light comes from"): under every contestant in Stages 01 and 02 a soft contact shadow,
+ * plus the shape of a hooded contestant thrown away from each of the two lights that light them most (shadowLights.ts:
+ * the Stage 01 floodlight towers, the Stage 02 street lamps). A shadow is as long as the light is low (similar
+ * triangles), softer towards its tip, and as dark as the light is near. The shape is drawn in the shader (signed
+ * distances), so the whole crowd is still one instanced quad: one draw call, no shadow maps, no extra lights.
  */
-const SHADOW_MAX = 32;
+const SHADOW_MAX = 32 * 3;
+const FIGURE_H = 1.6; // a contestant's height (m)
+const SHADOW_FRAG = /* glsl */ `
+  varying vec2 vUv; varying vec4 vS;
+  float capsule(vec2 p, vec2 a, vec2 b, float r) { vec2 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h) - r; }
+  void main() {
+    float L = vS.x;
+    float a;
+    if (L <= 0.0) {
+      // contact shadow round the feet
+      vec2 p = vec2((vUv.x - 0.5) * vS.y, (vUv.y - 0.5) * vS.z);
+      a = 1.0 - smoothstep(0.12, 0.55, length(p / vec2(1.0, 0.85)));
+    } else {
+      // the hooded coat, the arms and the hood, laid along the ground from the feet (y = 0) to the tip (y = L)
+      vec2 p = vec2((vUv.x - 0.5) * vS.y, vUv.y * vS.z - 0.3);
+      float s = max(1.0, L / ${FIGURE_H.toFixed(2)});
+      float coatTop = 0.68 * L;
+      float coatHalf = mix(0.25, 0.17, clamp(p.y / coatTop, 0.0, 1.0));
+      float dCoat = max(abs(p.x) - coatHalf, max(-p.y - 0.1, p.y - coatTop));
+      float dArms = capsule(p, vec2(0.0, 0.40 * L), vec2(0.0, 0.62 * L), 0.27);
+      vec2 h = (p - vec2(0.0, 0.83 * L)) / vec2(0.2, 0.2 * s);
+      float dHood = (length(h) - 1.0) * 0.2;
+      float d = min(min(dCoat, dArms), dHood);
+      float pen = 0.02 + 0.06 * clamp(p.y, 0.0, 6.0); // the penumbra widens away from the feet
+      a = (1.0 - smoothstep(-pen, pen, d)) * (1.0 - 0.45 * smoothstep(0.0, L * 1.05, p.y));
+    }
+    a *= vS.w;
+    if (a < 0.004) discard;
+    gl_FragColor = vec4(0.0, 0.01, 0.03, a);
+  }`;
 function PlayerShadows({ room }: { room: TrialRoom }) {
   const mesh = useMemo(() => {
     const m = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
-      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'varying vec2 vUv; void main(){ float d = length(vUv * 2.0 - 1.0); float a = (1.0 - smoothstep(0.25, 1.0, d)) * 0.62; if (a < 0.003) discard; gl_FragColor = vec4(0.0, 0.01, 0.03, a); }',
+      vertexShader: 'attribute vec4 aShadow; varying vec2 vUv; varying vec4 vS; void main(){ vUv = uv; vS = aShadow; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
+      fragmentShader: SHADOW_FRAG,
     });
-    const im = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), m, SHADOW_MAX);
+    // a unit quad on the ground running from z = 0 (uv.y 0) to z = -1 (uv.y 1): local -Z points away from the light
+    const g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, -0.5);
+    g.setAttribute('aShadow', new THREE.InstancedBufferAttribute(new Float32Array(SHADOW_MAX * 4), 4));
+    const im = new THREE.InstancedMesh(g, m, SHADOW_MAX);
     im.name = 'PLAYER_CONTACT_SHADOWS'; im.frustumCulled = false; im.count = 0; im.renderOrder = 2;
     return im;
   }, []);
   useEffect(() => () => { mesh.geometry.dispose(); (mesh.material as THREE.Material).dispose(); }, [mesh]);
-  const mtx = useMemo(() => new THREE.Matrix4(), []);
+  const tmp = useMemo(() => ({ m: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(), v: new THREE.Vector3(), sc: new THREE.Vector3(), best: [0, 0, 0, 0] }), []);
   useFrame(() => {
+    const attr = mesh.geometry.getAttribute('aShadow') as THREE.InstancedBufferAttribute;
+    const arr = attr.array as Float32Array;
     let i = 0;
+    const put = (x: number, z: number, dx: number, dz: number, len: number, wide: number, back: number, s: THREE.Vector4Tuple) => {
+      tmp.e.set(0, Math.atan2(-dx, -dz), 0); tmp.q.setFromEuler(tmp.e);
+      tmp.v.set(x - dx * back, 0.025, z - dz * back);
+      mesh.setMatrixAt(i, tmp.m.compose(tmp.v, tmp.q, tmp.sc.set(wide, 1, len)));
+      arr.set(s, i * 4); i++;
+    };
     for (const [id, p] of room.players) {
-      if (i >= SHADOW_MAX || (p.seen === false && id !== room.id) || p.status === 'waiting' || p.away) continue;
+      if (i > SHADOW_MAX - 3 || (p.seen === false && id !== room.id) || p.status === 'waiting' || p.away) continue;
       const obj = contestantInstances.get(id)?.root.parent;
       if (!obj || !obj.visible) continue;
-      const up = Math.max(0, obj.position.y), f = 1 / (1 + up * 0.8); // smaller while off the ground
-      mesh.setMatrixAt(i++, mtx.makeScale(1.25 * f, 1, 1.05 * f).setPosition(obj.position.x, 0.025, obj.position.z));
+      const x = obj.position.x, z = obj.position.z;
+      const up = Math.max(0, obj.position.y), f = 1 / (1 + up * 0.8); // smaller and fainter while off the ground
+      put(x, z, 0, 1, 1.05, 1.25, 0.525, [0, 1.25, 1.05, 0.62 * f]);
+      // the two lights that light this contestant most
+      const b = tmp.best; b[0] = -1; b[1] = 0; b[2] = -1; b[3] = 0;
+      for (let k = 0; k < shadowLights.length; k++) {
+        const l = shadowLights[k];
+        const d = Math.hypot(x - l.x, z - l.z);
+        const w = l.power / (1 + Math.pow(d / l.reach, l.sharp));
+        if (w > b[1]) { b[2] = b[0]; b[3] = b[1]; b[0] = k; b[1] = w; } else if (w > b[3]) { b[2] = k; b[3] = w; }
+      }
+      for (const [k, w] of [[b[0], b[1]], [b[2], b[3]]]) {
+        if (k < 0 || w < 0.05) continue;
+        const l = shadowLights[k];
+        const dx = x - l.x, dz = z - l.z, d = Math.hypot(dx, dz);
+        if (d < 0.25) continue; // straight overhead: only the contact shadow
+        const len = Math.min(5.5, Math.max(0.35, (FIGURE_H * d) / Math.max(0.4, l.y - FIGURE_H)));
+        const quad = len + 0.3 + 0.35;
+        put(x, z, dx / d, dz / d, quad, 0.9, 0.3, [len, 0.9, quad, Math.min(0.6, w * 0.62) * f]);
+      }
     }
     mesh.count = i;
     mesh.instanceMatrix.needsUpdate = true;
+    attr.needsUpdate = true;
   });
   return <primitive object={mesh} />;
 }

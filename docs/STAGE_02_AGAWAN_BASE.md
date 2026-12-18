@@ -13,7 +13,7 @@ Every number below lives in `packages/shared/src/agawan/config.ts` (the pack: "o
 | Rule | Value |
 |---|---|
 | Teams | A, B and C (up to 10 each), or A and B only (up to 15 each) when the host picks 2 teams (decision 049); sizes within one. With 2 teams base C and its pen are closed: grey, not capturable, not in the HUD. Colours are dealt at random per match (12-colour palette, hues at least 70° apart). The host picks Shuffle (random teams) or Pick your team (players join a team; the host can move anyone). No captains (decision 053). Locked for the whole match. At least one player per team (bots count). |
-| Match | 4:00. Everyone starts at their own base, which their team owns. |
+| Match | 2:30 (decision 098; was 4:00). Everyone starts at their own base, which their team owns. |
 | Hearts and hits (tap `E`) | Every player has 3 hearts. Each press on a rival within 2 m, inside a 70° half-angle cone in front of you, with clear line of sight, takes one heart and pushes them back a little. 0.35 s between hits; holding E repeats every 0.5 s. Teammates never knock each other down. |
 | Capture and prison | The last heart captures: the player is moved to the attacker's pen (5 x 4 = 20 fixed slots, see-through fence). They cannot move, hit, rescue or score. No release timer (decision 049): they stay in the pen until a teammate rescues them or the stage ends. |
 | Rescue (hold `E`) | A teammate held in an opponent's pen, within 1.6 m with sight through the fence, held for 1 s. The rescued player goes back to their own base. |

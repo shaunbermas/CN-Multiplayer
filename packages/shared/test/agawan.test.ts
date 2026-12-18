@@ -104,7 +104,7 @@ describe('map', () => {
 });
 
 describe('start', () => {
-  it('spawns every player at their own base and runs a 4:00 match', () => {
+  it('spawns every player at their own base and runs a full-length match', () => {
     const ps = Array.from({ length: 30 }, (_, i) => body(`p${i}`, i + 1));
     const teams = Object.fromEntries(ps.map((p, i) => [p.id, (['A', 'B', 'C'] as const)[i % 3]]));
     const { e } = active(ps, teams);
@@ -416,7 +416,7 @@ describe('bots', () => {
     expect(e.state.get('bot')!.hp).toBe(AGAWAN.health.max);
   });
 
-  it('30 bots over a full 4:00 match: bases change hands in every seeded match and nothing breaks', () => {
+  it('30 bots over a full match: bases change hands in every seeded match and nothing breaks', () => {
     for (const seed of [2026, 3, 8]) {
       const r = simulateAgawan(seed, AGAWAN.matchS);
       expect(r.counts.base, `seed ${seed}`).toBeGreaterThanOrEqual(2);

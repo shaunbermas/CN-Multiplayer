@@ -2,6 +2,7 @@
 // reference photos), built in code from the same layout the server simulates (packages/shared/src/agawan/layout.ts),
 // so what you see is exactly what collides. Team colours come from the room (dealt per match, decision 047). See streetKit.ts for how the
 // street is put together in a handful of draw calls.
+import { setShadowLights } from '../../game/shadowLights.ts';
 import { useFrame, useThree } from '@react-three/fiber';
 import { CONTESTANT_RIM } from '../../game/contestant';
 import { useEffect, useMemo, useRef } from 'react';
@@ -294,6 +295,12 @@ function Street({ colors }: { colors: TeamColors }) {
   const tier = useQuality();
   const { size, camera, gl } = useThree();
   const k = street(colors);
+  // Decision 098: the street lamps, windows and parols above the warm pools throw the contestants' shadows (a bigger
+  // pool hangs from a higher lamp); see game/shadowLights.ts
+  useEffect(() => {
+    setShadowLights(k.pools.map((p) => ({ x: p.x, y: 2.4 + p.r * 0.75, z: p.z, reach: p.r * 1.5, power: 1, sharp: 4 })));
+    return () => setShadowLights([]);
+  }, [k]);
   const objs = useMemo(() => {
     // Atlas details (decision 050): one texture for every capiz window, grille, door, tin roof, sign and gift wrap.
     const atlas = texture(atlasUrl, 'street atlas');
