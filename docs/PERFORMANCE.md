@@ -124,3 +124,10 @@ npm run build
 SKIP_BUILD=1 NODE_PATH=$(npm root -g) npm run test:perf          # every stage and tier, about 4 minutes
 STAGES=02 TIERS=high SKIP_BUILD=1 NODE_PATH=$(npm root -g) npm run test:perf
 ```
+
+## All-stage pass (decision 091, 18 Dec 2026)
+
+- Stage 02 floor mist moved into the fog step (negative FogExp2 density, as Stage 01): one screen-sized transparent noise pass less.
+- Mist curtains in Stages 02 and 03 compute margins, facing and near fade first and `discard` before any noise; two noise octaves.
+- Stage 03 water at about 70% detail (3 shore octaves, shared ripple samples); Medium has one ground mist layer.
+- SwiftShader timings (`npm run test:gpu-cost`) did not move beyond their noise (about 5%) for these: software rendering hides blending and overdraw costs, which is where a real integrated GPU pays for transparent layers. `ABLATE=2` times every transparent object one by one.

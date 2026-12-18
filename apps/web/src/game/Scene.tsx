@@ -133,7 +133,12 @@ function Contestant({ id, room, local, predictor }: { id: string; room: TrialRoo
     // Crouch (The Hunt): a lower stance, presentation only (the local player shows their own key at once).
     const crouching = room.round.hunt && p.status === 'active' && (local ? input.crouch : false);
     if (inst) inst.root.scale.y += ((crouching ? 0.8 : 1) - inst.root.scale.y) * Math.min(1, dt * 12);
-    if (local && predictor?.current && (canMove(room) || isFrozen(room))) {
+    if (local && predictor?.current && isFrozen(room)) {
+      // Frozen in ice: drawn exactly at the held spot (the predictor's own state), never an interpolated or smoothed
+      // copy that could sit a step away from where we were caught (CI run 50211989938 saw 0.09 m).
+      const st = predictor.current.state;
+      g.position.set(st.x, 0, st.z);
+    } else if (local && predictor?.current && canMove(room)) {
       // Interpolated between fixed steps (LocalController runs first each frame), so no stair-stepping.
       const r = predictor.current.render;
       g.position.set(r.x, 0, r.z);

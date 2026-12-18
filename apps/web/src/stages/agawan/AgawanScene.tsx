@@ -691,7 +691,11 @@ function Sky() {
   }, []);
   useEffect(() => {
     const prevFog = scene.fog, prevBg = scene.background, prevExp = gl.toneMappingExposure;
-    scene.fog = new THREE.FogExp2(FOG.color, FOG.density);
+    // Decision 091: a negative density turns on the line-free ground mist inside every lit material's fog step
+    // (game/groundMist.ts, as in Stage 01). It replaces the street-wide transparent mist sheet, a screen-sized
+    // noise pass that was the costliest see-through layer here; exp2 fog squares the density, so the distance fog
+    // is unchanged.
+    scene.fog = new THREE.FogExp2(FOG.color, -FOG.density);
     scene.background = new THREE.Color(FOG.color);
     gl.toneMappingExposure = 1.1;
     // Dim on purpose, then darker again at the owner's pick (27 Nov 2026: "dimmer the whole stage and rely only on the lights"): the street is lit
@@ -849,17 +853,19 @@ float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * 
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 void main() {
   bool vert = uVertical > 0.5;
-  vec2 p = vert ? vec2(dot(vWorld.xz, vec2(0.035)) + uTime * 0.045, vWorld.y * 0.2 - uTime * 0.01) : vWorld.xz * 0.045 + vec2(uTime * 0.035, uTime * 0.016);
-  float n = noise(p) * 0.55 + noise(p * 2.3 + 5.0) * 0.3 + noise(p * 5.1 + 1.7) * 0.15;
-  // wide soft margins: no straight edge is ever visible
+  // Decision 091: the cheap factors first (margins, facing, near fade); most pixels of a curtain end there, so the
+  // noise only runs where the mist can show. Two noise octaves (the third added 15% of fine grain nobody sees in mist).
   float ex = smoothstep(0.0, uEdge, vUv.x) * (1.0 - smoothstep(1.0 - uEdge, 1.0, vUv.x));
   float ey = vert ? smoothstep(0.0, 0.3, vUv.y) * (1.0 - smoothstep(0.35, 1.0, vUv.y)) : smoothstep(0.0, 0.2, vUv.y) * (1.0 - smoothstep(0.8, 1.0, vUv.y));
-  // uFloor: where the noise starts to show (0.2 = patchy wisps; the base veils use 0 = a mostly solid bank)
-  float a = smoothstep(uFloor, uFloor + 0.58, n) * ex * ey;
   vec3 view = normalize(cameraPosition - vWorld);
   float facing = abs(dot(normalize(vNormalW), view));
-  a *= vert ? smoothstep(0.15, 0.6, facing) : smoothstep(0.02, 0.25, facing);
-  a *= smoothstep(uNear * 0.2, uNear, distance(cameraPosition, vWorld));
+  float k = ex * ey * (vert ? smoothstep(0.15, 0.6, facing) : smoothstep(0.02, 0.25, facing));
+  k *= smoothstep(uNear * 0.2, uNear, distance(cameraPosition, vWorld));
+  if (k * uOpacity < 0.004) discard;
+  vec2 p = vert ? vec2(dot(vWorld.xz, vec2(0.035)) + uTime * 0.045, vWorld.y * 0.2 - uTime * 0.01) : vWorld.xz * 0.045 + vec2(uTime * 0.035, uTime * 0.016);
+  float n = noise(p) * 0.63 + noise(p * 2.3 + 5.0) * 0.37;
+  // uFloor: where the noise starts to show (0.2 = patchy wisps; the base veils use 0 = a mostly solid bank)
+  float a = smoothstep(uFloor, uFloor + 0.58, n) * k;
   gl_FragColor = vec4(uColor, a * uOpacity);
   #include <colorspace_fragment>
 }`;
@@ -877,8 +883,7 @@ function StreetMist() {
   const group = useMemo(() => {
     const g = new THREE.Group();
     g.name = 'S02A_STREET_MIST';
-    const b = layout.bounds, w = b.maxX - b.minX + 24, d = b.maxZ - b.minZ + 24;
-    const colour = new THREE.Color(FOG.color).multiplyScalar(1.45);
+        const colour = new THREE.Color(FOG.color).multiplyScalar(1.45);
     const make = (vertical: boolean, opacity: number, edge = 0.35, near = 10, floor = 0.2) => new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide,
       uniforms: { uTime: { value: 0 }, uColor: { value: colour }, uOpacity: { value: opacity }, uVertical: { value: vertical ? 1 : 0 }, uEdge: { value: edge }, uNear: { value: near }, uFloor: { value: floor } },
@@ -886,11 +891,7 @@ function StreetMist() {
       fragmentShader: streetMistFragment,
     });
     const n = STREET_MIST[tier];
-    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(w, d), make(false, 0.4));
-    sheet.rotation.x = -Math.PI / 2;
-    sheet.position.set((b.minX + b.maxX) / 2, 0.12, (b.minZ + b.maxZ) / 2);
-    sheet.name = 'S02A_MIST_SHEET_1';
-    g.add(sheet);
+    // Decision 091: no ground sheet; the height mist in the fog step covers the street floor (see the fog above).
     // banks across the three main streets, spread along each route (most first, so Low keeps one per street)
     const spots: { x: number; z: number; ry: number; half: number; mid: number }[] = [];
     for (const f of [0.35, 0.7, 0.52]) for (const r of layout.routes) {
@@ -974,7 +975,7 @@ function StreetMist() {
       m.frustumCulled = false;
       g.add(m);
     }
-    agawanMist.pieces = 2 + Math.min(n.banks, spots.length) + (parts.length ? 1 : 0) + (veils.length ? 1 : 0);
+    agawanMist.pieces = 1 + Math.min(n.banks, spots.length) + (parts.length ? 1 : 0) + (veils.length ? 1 : 0);
     agawanMist.pockets = pockets.length;
     return g;
   }, [tier]);

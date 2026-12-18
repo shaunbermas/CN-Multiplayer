@@ -28,7 +28,7 @@ export const RUSH_ATMOSPHERE: Record<Quality, { ground: number; bankEvery: numbe
   // their folds on the inside of bends and their joins read as light columns. The exponential fog and the matte
   // layers' own fog already give the depth.
   low: { ground: 1, bankEvery: 120, walls: 0, flakes: 900 },
-  medium: { ground: 2, bankEvery: 85, walls: 0, flakes: 2000 },
+  medium: { ground: 1, bankEvery: 85, walls: 0, flakes: 2000 }, // decision 091: one ground layer (was 2)
   high: { ground: 2, bankEvery: 70, walls: 0, flakes: 3200 },
 };
 
@@ -43,16 +43,19 @@ float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 void main() {
-  // vertical sheets scroll along their own length (u, metres) and up; ground sheets drift over the world
-  vec2 p = uVertical > 0.5 ? vec2(vUv.x * 0.05 + uTime * 0.05, vWorld.y * 0.16 - uTime * 0.012) : vWorld.xz * 0.045 + vec2(uTime * 0.035, uTime * 0.016);
-  float n = noise(p) * 0.55 + noise(p * 2.3 + 5.0) * 0.3 + noise(p * 5.1 + 1.7) * 0.15;
-  float a = uVertical > 0.5
-    ? smoothstep(0.18, 0.72, n) * (1.0 - smoothstep(0.25, 1.0, vUv.y)) * smoothstep(0.0, 0.08, vUv.y)
-    : smoothstep(0.22, 0.8, n) * smoothstep(0.0, 0.2, vUv.y) * (1.0 - smoothstep(0.8, 1.0, vUv.y));
+  bool vert = uVertical > 0.5;
+  // Decision 091: the cheap factors first (sheet margins, near fade, edge-on fade); where they are zero the noise is
+  // skipped. Two noise octaves (the third added 15% of fine grain that does not read in mist).
+  float k = vert ? (1.0 - smoothstep(0.25, 1.0, vUv.y)) * smoothstep(0.0, 0.08, vUv.y) : smoothstep(0.0, 0.2, vUv.y) * (1.0 - smoothstep(0.8, 1.0, vUv.y));
   // never a hard edge: fade right in front of the camera, and wherever the sheet's own alpha says so
-  a *= smoothstep(3.0, 14.0, distance(cameraPosition, vWorld)) * vA;
+  k *= smoothstep(3.0, 14.0, distance(cameraPosition, vWorld)) * vA;
   // a vertical sheet seen edge-on would show as a bright seam: fade it as the view slides along it
-  if (uVertical > 0.5) { vec3 v = normalize(cameraPosition - vWorld); a *= smoothstep(0.25, 0.7, abs(dot(normalize(vN), v))); }
+  if (vert) { vec3 v = normalize(cameraPosition - vWorld); k *= smoothstep(0.25, 0.7, abs(dot(normalize(vN), v))); }
+  if (k * uOpacity < 0.004) discard;
+  // vertical sheets scroll along their own length (u, metres) and up; ground sheets drift over the world
+  vec2 p = vert ? vec2(vUv.x * 0.05 + uTime * 0.05, vWorld.y * 0.16 - uTime * 0.012) : vWorld.xz * 0.045 + vec2(uTime * 0.035, uTime * 0.016);
+  float n = noise(p) * 0.63 + noise(p * 2.3 + 5.0) * 0.37;
+  float a = (vert ? smoothstep(0.18, 0.72, n) : smoothstep(0.22, 0.8, n)) * k;
   gl_FragColor = vec4(uColor, a * uOpacity);
   #include <colorspace_fragment>
 }`;
