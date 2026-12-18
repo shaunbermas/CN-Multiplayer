@@ -22,7 +22,9 @@ const PORT = Number(process.env.E2E_PORT ?? 8797);
 // software-rendered pages takes seconds, still finishes the in-round checks before the round ends.
 // 110 s (was 75): on GitHub's runner the software-rendered screenshots after the spot take ~30 s each, and a
 // 75 s round could end before the spectator check ran. The checks themselves are unchanged.
-const ROUND_S = 110;
+// 160 s (was 110): when two check runs share the runner, every software-rendered step takes about twice as long, and
+// a 110 s round ended before Beta could be caught (CI run 50186254891: green checked 75 s into the round).
+const ROUND_S = 160;
 const shots = `${root}tests/reports/screenshots`;
 mkdirSync(shots, { recursive: true });
 if (process.env.SKIP_BUILD !== '1') execSync('npm run build', { cwd: root, stdio: 'ignore' });
@@ -148,7 +150,7 @@ try {
   // miss it): Beta keeps walking, so Beta's browser catches Beta just after the first red's grace window (decision
   // 054: player-side) and the room freezes Beta.
   const idB = await pageB.evaluate(() => window.__cn.sessionId);
-  await waitFor(async () => (await players(pageB)).find((p) => p.id === idB)?.frozen > 0, 'Beta frozen by the room', 40_000);
+  await waitFor(async () => (await players(pageB)).find((p) => p.id === idB)?.frozen > 0, 'Beta frozen by the room', 90_000);
   step('Beta frozen');
   const betaNow = (await players(pageB)).find((p) => p.id === idB);
   if (betaNow?.status !== 'active') errors.push(`A frozen Beta should still be active (in the race), got ${betaNow?.status}`);
