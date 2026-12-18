@@ -11,6 +11,7 @@ import { agBoost, hud } from './hudStore.ts';
 import { AdaptiveQuality, quality, restartWarmup } from './quality.ts';
 import { HOLD_MAX_MS, QUALITY_ORDER, dprSteps, saveSetting, setQuality, stageCompiling, stageWarm, startSetting, weakGpu } from './qualityStore.ts';
 import { attachInput, input } from './input.ts';
+import { spectate, spectateStep } from './spectate.ts';
 import { Predictor } from './predictor.ts';
 import { sfx } from './audio.ts';
 import { PerfProbe, perfEnabled } from './PerfOverlay.tsx';
@@ -558,7 +559,6 @@ function LocalController({ room, predictor }: { room: TrialRoom; predictor: Reac
   const anchor = useRef<THREE.Vector3 | null>(null);
   const firstMove = useRef<number | null>(null);
   const clock = useRef(0);
-  const watch = useRef(0);
   /** Local clock time when we were spotted, for the death cam (decision 037), or null. */
   const spottedAt = useRef<number | null>(null);
   const capHeld = useRef(false);
@@ -600,7 +600,6 @@ function LocalController({ room, predictor }: { room: TrialRoom; predictor: Reac
       input.skip = false;
       if (phase === 'briefing') room.skipBriefing();
     }
-    if (input.cycle) { input.cycle = false; watch.current++; }
     // The Hunt actions (the server validates every one): Q pulse, E hide (hider) or hold to capture (hunter).
     const hp = room.hunt;
     if (hp && phase === 'active') {
@@ -633,7 +632,8 @@ function LocalController({ room, predictor }: { room: TrialRoom; predictor: Reac
     const frameT = redLight ? signalView(room).elapsed : 0;
     while (acc.current >= SIM_DT) {
       acc.current -= SIM_DT;
-      const mv = mobile ? inputFromKeys(input.forward, input.right, input.yaw) : { mx: 0, mz: 0 };
+      // watching another player (spectator view): your own character stays put
+      const mv = mobile && !spectate.target ? inputFromKeys(input.forward, input.right, input.yaw) : { mx: 0, mz: 0 };
       if (phase === 'lobby' && firstMove.current === null && (mv.mx || mv.mz)) firstMove.current = clock.current;
       // Decision 083: the Agawan boost starts on a step that moves (the press is latched until then), like the room's.
       const agawan = isAgawan(room);
@@ -682,22 +682,36 @@ function LocalController({ room, predictor }: { room: TrialRoom; predictor: Reac
     // Follow ourselves, or spectate an active player once spotted or while waiting (spec §7).
     let fx = me.x, fz = me.z;
     // Spotted (decision 037): first watch your own fall for SPOTTED_HOLD_S, then spectate other players.
-    // Agawan Base prisoners keep their own camera: they watch for a teammate coming to free them.
     const out = (me.status === 'spotted' || me.status === 'captured') && !room.agawan;
     if (out) { if (spottedAt.current === null) spottedAt.current = clock.current; } else spottedAt.current = null;
     const deathCam = spottedAt.current !== null ? Math.min(1, (clock.current - spottedAt.current) / SPOTTED_HOLD_S) : -1;
-    if (mobile || iced || me.status === 'finished') {
+    // Spectator view (owner, 18 Dec 2026): finished, out or waiting players press Tab to watch the others and turn the
+    // camera round them with the mouse. Agawan Base: a prisoner may watch the free players, except while a teammate
+    // is freeing them (the view snaps back to their own character; Tab works again if the rescue fails).
+    const penned = phase === 'active' && !!ag?.pen;
+    const canSpec = phase === 'active' && !room.hunt?.hide && (
+      me.status === 'finished' || me.status === 'waiting' || (out && deathCam >= 1) || (penned && !ag?.freedBy));
+    const others: { id: string; name: string }[] = [];
+    if (canSpec) {
+      const pub = room.round.agawan;
+      const jailed = pub ? new Set(pub.prisoners.map(([id]) => id)) : null;
+      room.players.forEach((p, id) => {
+        if (id === room.id || !p.seen || p.status === 'waiting') return;
+        if (jailed && (jailed.has(id) || p.status !== 'active')) return;
+        others.push({ id, name: p.name });
+      });
+      // the most interesting first: teammates (Agawan Base) or players still racing, then a stable order
+      const rank = (id: string) => jailed && ag ? (pub!.teamOf[id] === ag.team ? 0 : 1) : room.players.get(id)!.status === 'active' ? 0 : 1;
+      others.sort((x, y) => rank(x.id) - rank(y.id) || (x.id < y.id ? -1 : 1));
+    }
+    const specId = spectateStep(canSpec, others, me.status === 'finished' || penned);
+    const target = specId ? room.players.get(specId) : undefined;
+    if (target) {
+      fx = target.x; fz = target.z;
+    } else if (mobile || iced || me.status === 'finished') {
       fx = rp.x; fz = rp.z;
     } else if (deathCam >= 0 && deathCam < 1) {
       fx = me.x; fz = me.z;
-      hud.spectating = '';
-    } else if (out || me.status === 'waiting') {
-      const active = [...room.players.values()].filter((p) => p.status === 'active' && p.seen);
-      if (active.length) {
-        const t = active[watch.current % active.length];
-        fx = t.x; fz = t.z;
-        hud.spectating = t.name;
-      } else hud.spectating = '';
     }
     // Hidden (The Hunt): look out from the hiding place's front.
     if (room.hunt?.hide) {

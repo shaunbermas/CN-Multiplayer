@@ -399,11 +399,22 @@ describe('race engine', () => {
     const r = race(ps);
     let ev;
     const counts: Record<string, number> = {};
+    const parked = new Map<string, { x: number; z: number }>();
     const t0 = performance.now();
     do {
       ev = r.step();
       for (const x of r.e.drainEvents()) counts[x.kind] = (counts[x.kind] ?? 0) + 1;
+      if (!ev.results) for (const p of ps) if (p.status === 'finished' && !parked.has(p.id)) parked.set(p.id, { x: p.x, z: p.z });
     } while (!ev.results);
+    // owner 18 Dec 2026: finished karts park at the end of the road (past the finish line) and never move again
+    expect(parked.size).toBeGreaterThan(0);
+    const spots = [...parked.entries()];
+    for (const [id, at] of spots) {
+      const p = ps.find((x) => x.id === id)!;
+      expect(Math.hypot(p.x - at.x, p.z - at.z)).toBeLessThan(0.01);
+      expect(projectOnTrack(track, at.x, at.z).s).toBeGreaterThan(track.finishS + 5);
+    }
+    for (let i = 0; i < spots.length; i++) for (let j = i + 1; j < spots.length; j++) expect(Math.hypot(spots[i][1].x - spots[j][1].x, spots[i][1].z - spots[j][1].z)).toBeGreaterThan(RUSH.kart.radius * 2);
     const msPerTick = (performance.now() - t0) / (r.at() / DT);
     const res = ev.results!;
     expect(res).toHaveLength(30);

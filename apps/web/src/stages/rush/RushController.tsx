@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { RUSH, SIM_DT, forwardSpeed, sectionAt, solidsNear, stepKart, zoneAt, type RushItem } from '@cn-trials/shared';
 import type { TrialRoom } from '../../net.ts';
 import { attachInput, input } from '../../game/input.ts';
+import { spectateStep } from '../../game/spectate.ts';
 import { hud } from '../../game/hudStore.ts';
 import { rushAudioState, rushMix, rushSound, stopRushAudio } from './rushAudio.ts';
 import { courseShare, groundAt, kartPoses, localKart, resetLocalKart, rushObstacles, rushRaceT, rushTrack } from './rushClient.ts';
@@ -48,7 +49,8 @@ export function kartCanMove(room: TrialRoom): boolean {
   if (room.round.rush?.falls.includes(room.id) || room.round.rush?.spin?.includes(room.id) || room.round.rush?.flip?.includes(room.id) || room.round.rush?.sunk?.includes(room.id)) return false;
   if (localKart.fallT >= 0 || localKart.flipT >= 0 || localKart.sinkT >= 0) return false;
   if (room.round.phase === 'lobby') return true;
-  return room.round.phase === 'active' && (me.status === 'active' || me.status === 'finished');
+  // Owner (18 Dec 2026): a finished kart is parked at the end of the track by the room and stays still.
+  return room.round.phase === 'active' && me.status === 'active';
 }
 
 /** Keep our kart clear of the karts we draw (each browser does this for its own kart; the room does it for bots). */
@@ -82,6 +84,8 @@ export function RushController({ room }: { room: TrialRoom }) {
   const predicted = useRef<{ item: string; at: number } | null>(null);
   const cam = useRef({ yaw: 0, x: 0, y: 3, z: 0, init: false });
   const look = useRef(new THREE.Vector3());
+  const orbitWas = useRef(false);
+  const specWas = useRef('');
 
   const boostTap = useRef(false);
   const snd = useRef({ braking: false, fx: '', left: Infinity });
@@ -245,28 +249,40 @@ export function RushController({ room }: { room: TrialRoom }) {
     lk.cliffFx = Math.max(0, lk.cliffFx - dt);
 
     // Chase camera: behind the kart, swinging round with it a little late so corners read; pulls back with speed.
-    // Waiting players (joined mid-race) watch the leader.
+    // Spectator view (owner, 18 Dec 2026): once you finished (or while you wait for the next stage) Tab cycles
+    // through the other karts and the mouse turns the camera freely round whoever you watch; it is never locked.
     let fx = lk.render.x, fz = lk.render.z, fh = lk.render.h;
     let spectatingId: string | null = null;
-    hud.spectating = '';
-    if (me.status === 'waiting' && phase === 'active') {
-      const order = room.round.rush ? Object.entries(room.round.rush.prog).sort((x, y) => y[1] - x[1]) : [];
-      const lead = order.map(([id]) => room.players.get(id)).find((p) => p && p.status !== 'waiting');
-      const pose = lead ? kartPoses.get(lead.id) : undefined;
-      if (lead && pose) { fx = pose.x; fz = pose.z; fh = pose.yaw; hud.spectating = lead.name; spectatingId = lead.id; }
+    const canSpec = phase === 'active' && (me.status === 'finished' || me.status === 'waiting');
+    const others: { id: string; name: string }[] = [];
+    if (canSpec) {
+      const prog = room.round.rush?.prog ?? {};
+      room.players.forEach((p, id) => { if (id !== room.id && p.status !== 'waiting' && kartPoses.has(id)) others.push({ id, name: p.name }); });
+      others.sort((x, y) => (prog[y.id] ?? 0) - (prog[x.id] ?? 0) || (x.id < y.id ? -1 : 1)); // race order: the leader first
     }
+    const specId = spectateStep(canSpec, others, me.status !== 'waiting');
+    const sp = specId ? kartPoses.get(specId) : undefined;
+    if (sp) { fx = sp.x; fz = sp.z; fh = sp.yaw; spectatingId = specId; }
     const follow = (window as unknown as { __cnFollow?: string }).__cnFollow; // test hook: chase another kart
     const fp = follow ? kartPoses.get(follow) : undefined;
     if (fp) { fx = fp.x; fz = fp.z; fh = fp.yaw; spectatingId = follow!; }
     const c = cam.current;
     const speed = Math.hypot(k.vx, k.vz);
-    if (!c.init || Math.hypot(fx - c.x, fz - c.z) > 30) { c.yaw = fh; c.init = true; }
-    let dy = fh - c.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-    c.yaw += dy * (1 - Math.exp(-dt * 4.5));
-    input.yaw = c.yaw; // the rest of the game (HUD arrows, audio) reads the view direction from here
+    const orbit = canSpec && !fp;
+    if (!c.init || (!orbit && Math.hypot(fx - c.x, fz - c.z) > 30)) { c.yaw = fh; c.init = true; }
+    if (orbit && !orbitWas.current) input.pitch = -0.12; // free look starts level behind the kart
+    if (orbit && specWas.current !== specId) input.yaw = fh; // a new kart to watch: start behind it
+    orbitWas.current = orbit; specWas.current = specId;
+    if (orbit) c.yaw = input.yaw; // the mouse turns the view (spectating)
+    else {
+      let dy = fh - c.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      c.yaw += dy * (1 - Math.exp(-dt * 4.5));
+      input.yaw = c.yaw; // the rest of the game (HUD arrows, audio) reads the view direction from here
+    }
     const g = groundAt('__cam', fx, fz);
     const drop = lk.fallT >= 0 ? Math.min(6, 9.8 * lk.fallT * lk.fallT * 0.5) : 0;
-    const back = 6.4 + speed * 0.11 + lk.boostFx * 0.6, up = 2.5 + speed * 0.025;
+    const back = orbit ? 7 : 6.4 + speed * 0.11 + lk.boostFx * 0.6;
+    const up = orbit ? 2.5 - Math.sin(input.pitch + 0.12) * 7 : 2.5 + speed * 0.025;
     const tx = fx + Math.sin(c.yaw) * back, tz = fz + Math.cos(c.yaw) * back;
     // Decision 067 (owner: "the camera angle sometimes shows the bottom of the track ... on a ramp or elevated
     // area"): follow the kart's real height (in the air over a jump or the canyon, the road under it is far below),
@@ -282,6 +298,7 @@ export function RushController({ room }: { room: TrialRoom }) {
     const ty = Math.max(kartY + up - drop * 0.3, roadY + 1.9);
     const kk = 1 - Math.exp(-dt * 10);
     if (Math.hypot(tx - c.x, tz - c.z) > 25) { c.x = tx; c.z = tz; c.y = ty; }
+    else if (orbit) { const ko = 1 - Math.exp(-dt * 30); c.x += (tx - c.x) * ko; c.z += (tz - c.z) * ko; c.y += (ty - c.y) * ko; } // the mouse turns the view at once
     c.x += (tx - c.x) * kk; c.z += (tz - c.z) * kk; c.y += (ty - c.y) * kk;
     camera.position.set(c.x, c.y, c.z);
     look.current.set(fx - Math.sin(c.yaw) * 6, kartY + 0.9 - drop * 0.6, fz - Math.cos(c.yaw) * 6);

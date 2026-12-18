@@ -8,7 +8,7 @@ import { useEffect, useState } from 'react';
 import { AGAWAN, TeamChampionship, contribution, getStage, type AgawanPublic, type TeamSlot } from '@cn-trials/shared';
 import type { TrialRoom } from '../net.ts';
 import { colorOf } from '../game/teamColors.ts';
-import { agBoost } from '../game/hudStore.ts';
+import { agBoost, hud } from '../game/hudStore.ts';
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
 const clock = (t: number) => { const c = Math.ceil(Math.max(0, t)); return `${pad2(Math.floor(c / 60))}:${pad2(c % 60)}`; };
@@ -177,7 +177,10 @@ export function AgawanPanel({ room }: { room: TrialRoom }) {
       {me.pen && (
         <div className="banner spotted ag-captured" data-testid="agawan-captured"><b>Captured</b>
           <span>In {teamName(room, me.pen)}'s pen. Only a teammate can free you.</span>
-          <span className="ag-release">Wait for a rescue: a teammate holds <kbd>E</kbd> at the fence</span></div>
+          {me.freedBy
+            ? <span className="ag-release" data-testid="agawan-being-freed"><b>{playerName(room, me.freedBy)}</b> is freeing you. Hold on!</span>
+            : <span className="ag-release">Wait for a rescue: a teammate holds <kbd>E</kbd> at the fence</span>}
+          {!me.freedBy && <span className="ag-release" data-testid="agawan-spectate">{hud.spectating ? <>Watching <b>{hud.spectating}</b> · </> : ''}<kbd>Tab</kbd> watch other players · mouse to look</span>}</div>
       )}
       {!me.pen && freed && (
         <div className="banner finished" data-testid="agawan-freed"><b>Rescued</b>
@@ -220,12 +223,13 @@ export function AgawanPanel({ room }: { room: TrialRoom }) {
 export function AgawanTeamStatus({ room }: { room: TrialRoom }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
-    const down = (e: KeyboardEvent) => { if (e.code === 'Tab') { e.preventDefault(); setOpen(true); } };
+    // in a pen Tab watches the free players instead (spectator view, owner 18 Dec 2026)
+    const down = (e: KeyboardEvent) => { if (e.code === 'Tab') { e.preventDefault(); if (!(room.round.phase === 'active' && room.agawan?.pen)) setOpen(true); } };
     const up = (e: KeyboardEvent) => { if (e.code === 'Tab') { e.preventDefault(); setOpen(false); } };
     const blur = () => setOpen(false);
     window.addEventListener('keydown', down); window.addEventListener('keyup', up); window.addEventListener('blur', blur);
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', blur); };
-  }, []);
+  }, [room]);
   const ag = room.round.agawan;
   if (!open || !ag) return null;
   const held = new Map(ag.prisoners.map(([id, pen]) => [id, { pen }]));

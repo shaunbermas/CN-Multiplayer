@@ -256,7 +256,8 @@ export class RushEngine implements StageEngine {
     const s = this.state.get(p.id);
     if (s && s.fallEndsAt > 0) return false;
     if (this.phase === 'lobby') return true;
-    return this.phase === 'active' && (p.status === 'active' || p.status === 'finished');
+    // Owner (18 Dec 2026): a kart that finished is parked past the finish line and stays there (see park()).
+    return this.phase === 'active' && p.status === 'active';
   }
 
   /** The room's report check: the kart's top speed (with a boost when one is running) as a multiple of walking. */
@@ -358,11 +359,29 @@ export class RushEngine implements StageEngine {
         b.finishTime = s.finishTime;
         this.finishers.push(b.id);
         this.events.push({ kind: 'finish', id: b.id, place: this.finishers.length, time: s.finishTime });
-        break;
+        this.park(b, s, this.finishers.length - 1);
+        return;
       }
       next = gates[s.cp + 1];
     }
     this.record(b, s, lat, i);
+  }
+
+  /**
+   * Owner (18 Dec 2026: "the racing carts are moving backwards. Just compile them at the very end of the track and
+   * stay as is"): a kart that crosses the finish line is parked in the finish area at the end of the road, in rows of
+   * five in finishing order, facing down the road, and stays still for the rest of the race. The browser takes the
+   * new position from the teleport epoch, like a rewind.
+   */
+  park(b: RushBody, s: RushState, n: number): void {
+    const row = Math.floor(n / 5), col = n % 5;
+    const room = this.track.length - this.track.finishS;
+    const at = sampleAt(this.track, Math.min(this.track.length - 3, this.track.finishS + Math.min(12, room * 0.3) + row * 4.6));
+    const gap = Math.min(5 * 1.5, Math.max(2.4, (at.half - RUSH.kart.radius - 0.6) / 2));
+    const lat = (col - 2) * gap + (row % 2 ? 0.9 : -0.9);
+    b.x = at.x + at.lx * lat; b.z = at.z + at.lz * lat; b.yaw = at.yaw; b.vx = 0; b.vz = 0;
+    s.kart = { ...newKart(b.x, b.z, at.yaw), boostCd: s.kart.boostCd, hint: projectOnTrack(this.track, b.x, b.z, s.kart.hint, 45).i };
+    s.s = at.s; s.lat = lat;
   }
 
   /** Rolling history of SAFE positions (on the road, away from a drop, not falling), every sampleS. */
@@ -571,7 +590,8 @@ export class RushEngine implements StageEngine {
   contacts(karts: RoundPlayer[], now: number): { a: string; b: string }[] {
     const B = RUSH.bump, R2 = RUSH.kart.radius * 2;
     const out: { a: string; b: string }[] = [];
-    const live = (karts as RushBody[]).filter((p) => { const s = this.state.get(p.id); return s && s.fallEndsAt === 0 && s.protectUntil <= now && s.ghostUntil <= now; });
+    // parked finishers (park()) are never pushed or bumped
+    const live = (karts as RushBody[]).filter((p) => { const s = this.state.get(p.id); return s && s.fallEndsAt === 0 && s.protectUntil <= now && s.ghostUntil <= now && !(this.phase === 'active' && p.status === 'finished'); });
     const touching = new Set<string>();
     for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
       const a = live[i], b = live[j];
@@ -957,7 +977,7 @@ export class RushEngine implements StageEngine {
     const s = this.ensure(b);
     if (this.phase === 'countdown' || this.phase === 'briefing' || this.phase === 'results' || !this.canMove(b)) return { mx: 0, mz: 0, k: 0 };
     if (this.phase === 'lobby') return { mx: 0, mz: 0, k: 0 }; // bots wait on the grid in the lobby
-    if (b.status === 'finished') return { mx: 0, mz: -1, k: 0 }; // roll to a stop past the line
+    if (b.status === 'finished') return { mx: 0, mz: 0, k: 0 }; // parked past the line (park())
     const k = s.kart;
     const speed = Math.hypot(k.vx, k.vz);
     const B = RUSH.bots;
