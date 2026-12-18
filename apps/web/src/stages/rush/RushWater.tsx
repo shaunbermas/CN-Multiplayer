@@ -71,7 +71,9 @@ const COMMON = /* glsl */ `
     vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
     return mix(mix(h21(i), h21(i + vec2(1, 0)), u.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), u.x), u.y);
   }
-  float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = p * 2.03 + 7.1; a *= 0.5; } return s; }
+  // Decision 091 (owner: water detail may go from 100% to 70%): three octaves (was four; the fourth added 1/16 of
+  // the amplitude, under the shore's soft fade), rescaled to the same 0..1 range.
+  float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 3; i++) { s += a * vnoise(p); p = p * 2.03 + 7.1; a *= 0.5; } return s * 1.1428; }
   // the shore (decision 089): the same wobbly round blob as the physics (blobEdge in track.ts), a little noise on
   // the edge, faded softly (never a square, never a hard polygon edge)
   float shore(out float rim) {
@@ -96,10 +98,11 @@ const DEEP_FRAG = /* glsl */ `
     vec2 p = vW.xz;
     // wind ripples (two moving noise layers) and a few spreading rings, as a bumped normal
     float t = uTime;
-    vec2 g1 = vec2(vnoise(p * 1.6 + vec2(t * 0.35, t * 0.2)) - vnoise(p * 1.6 + vec2(0.37, 0.0) + vec2(t * 0.35, t * 0.2)),
-                   vnoise(p * 1.6 + vec2(t * 0.35, t * 0.2)) - vnoise(p * 1.6 + vec2(0.0, 0.37) + vec2(t * 0.35, t * 0.2)));
-    vec2 g2 = vec2(vnoise(p * 4.3 - vec2(t * 0.6, t * 0.45)) - vnoise(p * 4.3 + vec2(0.21, 0.0) - vec2(t * 0.6, t * 0.45)),
-                   vnoise(p * 4.3 - vec2(t * 0.6, t * 0.45)) - vnoise(p * 4.3 + vec2(0.0, 0.21) - vec2(t * 0.6, t * 0.45)));
+    // decision 091: each ripple slope from three samples (the centre one shared), not four
+    vec2 b1 = p * 1.6 + vec2(t * 0.35, t * 0.2), b2 = p * 4.3 - vec2(t * 0.6, t * 0.45);
+    float c1 = vnoise(b1), c2 = vnoise(b2);
+    vec2 g1 = vec2(c1 - vnoise(b1 + vec2(0.37, 0.0)), c1 - vnoise(b1 + vec2(0.0, 0.37)));
+    vec2 g2 = vec2(c2 - vnoise(b2 + vec2(0.21, 0.0)), c2 - vnoise(b2 + vec2(0.0, 0.21)));
     vec2 cell = floor(p * 0.6); vec2 c = (cell + vec2(h21(cell), h21(cell + 3.1))) / 0.6;
     float ph = fract(t * 0.45 + h21(cell + 9.0)); float rd = length(p - c);
     float ring = sin((rd - ph * 2.2) * 18.0) * smoothstep(0.35, 0.0, abs(rd - ph * 2.2)) * (1.0 - ph);
