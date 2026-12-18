@@ -24,7 +24,7 @@ export const BUDGET_MS = 9;
 export type BenchTier = keyof typeof COST;
 export interface BenchResult { gpu: string; screenMs: number; px: number; tier: BenchTier; dpr: number; at: number; v: number }
 
-const KEY = 'cn-trials-bench-v1';
+const KEY = 'cn-trials-bench-v2'; // v2 (decision 092): measure again after the all-stage pass
 const VERSION = 1;
 
 const FRAG = `precision highp float;

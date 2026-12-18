@@ -12,7 +12,8 @@ const PORT = Number(process.env.PERF_PORT ?? 8795);
 const ALL = { '01': 'STAGE_01_RED_LIGHT', '02': 'STAGE_02_AGAWAN_BASE', '03': 'STAGE_03_CHRISTMAS_RUSH' };
 const stages = (process.env.STAGES ?? '01,02,03').split(',');
 const tiers = (process.env.TIERS ?? 'high').split(',');
-const GROUPS = process.env.ABLATE === '1';
+const GROUPS = process.env.ABLATE === '1' || process.env.ABLATE === '2';
+const EACH_TRANSPARENT = process.env.ABLATE === '2';
 const N = Number(process.env.FRAMES ?? 8);
 const W = Number(process.env.W ?? 640), H = Number(process.env.H ?? 400);
 if (process.env.SKIP_BUILD !== '1') execSync('npm run build', { cwd: root, stdio: 'ignore' });
@@ -68,7 +69,7 @@ try {
     const info = await page.evaluate(() => { const { gl, scene } = window.__cnThree; const l = []; scene.traverse((o) => { if (o.isLight && o.visible) l.push(o.type.replace('Light', '')); }); return { lights: l.join(','), size: `${gl.domElement.width}x${gl.domElement.height}` }; });
     const bench = await page.evaluate(async () => { const { gl } = window.__cnThree; const r = await window.__cnRunBench?.(gl.domElement.width, gl.domElement.height, 6); return r ? +r.screenMs.toFixed(1) : null; });
     console.log(`\n== ${s} ${tier}: ${base} ms/frame at ${info.size}; bench ${bench} ms/screen (COST ${bench ? (base / bench).toFixed(2) : '?'}); lights ${info.lights}`);
-    if (GROUPS) {
+    if (GROUPS && !EACH_TRANSPARENT) {
       // Feature ablation: switch one thing off, let shaders settle, time it, switch it back.
       const FEATURES = {
         players: `(on) => { const s = window.__cnThree.scene; s.traverse((o) => { if (/^PLAYER_|^KART_/.test(o.name)) o.visible = on; }); }`,
@@ -101,6 +102,20 @@ try {
         const t = await median(page, 4);
         await page.evaluate((i) => { window.__gcKids[i].visible = true; }, i);
         console.log(String(+(base - t).toFixed(1)).padStart(7), String(n).padStart(4), k);
+      }
+    }
+    if (EACH_TRANSPARENT) {
+      // ABLATE=2: every transparent, shaded or blended object one by one (not players), by name and material.
+      const keys = await page.evaluate(() => {
+        const { scene } = window.__cnThree; window.__gcT = [];
+        scene.traverse((o) => { const m = o.material; if (o.visible && m && !Array.isArray(m) && (m.transparent || m.blending === 2) && !/^PLAYER_|^KART_/.test(o.parent?.name ?? '')) window.__gcT.push(o); });
+        return window.__gcT.map((o, i) => [i, `${o.name || o.type} [${o.material.name || o.material.type}]`]);
+      });
+      for (const [i, k] of keys) {
+        await page.evaluate((i) => { window.__gcT[i].visible = false; }, i);
+        const t = await median(page, 4);
+        await page.evaluate((i) => { window.__gcT[i].visible = true; }, i);
+        console.log(String(+(base - t).toFixed(1)).padStart(7), 'T', k);
       }
     }
     await ctx.close();
