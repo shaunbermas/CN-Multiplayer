@@ -33,6 +33,9 @@ export interface Obstacle {
 /** An obstacle right now. `out`: solid and able to hit; `warn`: about to come out (drum, shadow, snow shaking). */
 export interface ObstacleNow { id: string; out: boolean; warn: boolean; circles: { x: number; z: number; r: number }[]; a: number }
 
+/** How far a crossing obstacle's model reaches past its middle, sideways, plus a margin from the barrier (m). */
+const CROSS_REACH = { cart: 1.9, reindeer: 1.9 } as const;
+
 /** Lay the obstacles out on the course (fixed positions; called once per track). */
 export function buildObstacles(track: Track): Obstacle[] {
   const [, m, , , lk, , f] = track.sections.map((x) => x.from);
@@ -41,6 +44,12 @@ export function buildObstacles(track: Track): Obstacle[] {
     const p = sampleAt(track, s);
     lat *= TRACK_WIDEN; // decision 074: the course is 50% wider
     if (kind === 'cart' || kind === 'reindeer') size *= TRACK_WIDEN;
+    // Decision 096 (owner, 18 Dec 2026: "the reindeer exceeds the track ... make sure they don't overlap"): what
+    // crosses the road turns back inside the barriers, its whole model (a reindeer trotting sideways reaches ~1.3 m
+    // past its middle, the cart ~1.2 m), never through them, on narrow roads too (the bridge is 13.6 m wide).
+    if (kind === 'cart' || kind === 'reindeer') size = Math.min(size, p.half - CROSS_REACH[kind]);
+    // a box by the road stands just outside the barrier (not out over the drop beside the bridge)
+    if (kind === 'glove') lat = Math.sign(lat) * Math.min(Math.abs(lat), p.half + 1.5);
     list.push({
       id, kind, effect: kind === 'snowman' ? 'wobble' : 'bump', s, lat, x: p.x + p.lx * lat, z: p.z + p.lz * lat, y: p.y,
       tx: p.tx, tz: p.tz, lx: p.lx, lz: p.lz, yaw: p.yaw, period, offset, size,
@@ -51,7 +60,7 @@ export function buildObstacles(track: Track): Obstacle[] {
   add('MARKET_ELF_1', 'elf', m + 105, -4.6, 4, 0, 0);
   add('MARKET_CART', 'cart', m + 222, 0, 5.5, 0, 4.6); // rolls 4.6 m either side of the centre
   // Frozen Lake: snowmen pop out of the snowbanks between the ice patches
-  [[30, 9, 0], [90, -9, 1.3], [134, 10, 2.6], [186, -6, 3.9]].forEach(([d, lat, o], i) => add(`LAKE_SNOWMAN_${i + 1}`, 'snowman', lk + d, lat, 5.2, o, 0));
+  [[30, 9, 0], [90, -9, 1.3], [134, 10, 2.6], [196, -6, 3.9]] /* decision 096: the 4th off the ice patch */.forEach(([d, lat, o], i) => add(`LAKE_SNOWMAN_${i + 1}`, 'snowman', lk + d, lat, 5.2, o, 0));
   // decision 077: more Christmas candyland obstacles (lat before the 1.5x widening; glove/lollipop reach in metres)
   const [pz, , br, , , pu] = track.sections.map((x) => x.from);
   // Decision 090 (owner, 18 Dec 2026: "reduce the obstacles a bit on the first half of the race ... by 30%-40%. Also
@@ -59,7 +68,7 @@ export function buildObstacles(track: Track): Obstacle[] {
   // half keeps one of each kind, spread out, and the start straight is clear (11 moving obstacles -> 6).
   add('PLAZA_LOLLIPOP_1', 'lollipop', pz + 170, -10.2, 6, 0, 7.5);
   add('BRIDGE_REINDEER_1', 'reindeer', br + 25, 0, 6, 1.5, 5.5);
-  add('BRIDGE_GLOVE_1', 'glove', br + 150, 9.6, 3.6, 0.9, 6.5);
+  add('BRIDGE_GLOVE_1', 'glove', br + 150, 9.6, 3.6, 0.9, 4.5); // decision 096: box at the barrier, so a shorter punch
   add('PURSUIT_LOLLIPOP_1', 'lollipop', pu + 98, -10, 6, 1, 7.5);
   add('PURSUIT_REINDEER_1', 'reindeer', pu + 182, 0, 7, 3.5, 6.5);
   // Toy Factory Finish

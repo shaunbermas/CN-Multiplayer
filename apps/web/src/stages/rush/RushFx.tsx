@@ -10,8 +10,8 @@
 //   - wheels: icing-sugar dust and sprinkles on the dry plaza and factory candy roads (no wet effects: owner 7:03 PM), gingerbread crumbs and dust on the market cobbles,
 //     snow spray on snow roads and the bridge, ice glints and mist on ice
 //   - boost (Space / Shift) and Peppermint Turbo: candy flames and sparkles from the exhausts
-//   - power-ups: a burst of sparkles in the item's colour when used; Float and Shield shimmer while on
-//   - impacts: stars for Santa's hit and a popped shield, a candy-and-smoke burst for a flip, a twinkle on a rewind
+//   - power-ups: a burst of sparkles in the item's colour when used; nothing lingers on the kart
+//   - impacts: stars for Santa's hit, a candy-and-smoke burst for a flip, a twinkle on a rewind
 // Thin ice (the slabs, cracks and water are RushIce.tsx): a splash and ice shards when a patch breaks, a splash when a
 // kart sinks, ice chips when it breaks out.
 import { useFrame, useThree } from '@react-three/fiber';
@@ -146,7 +146,7 @@ function surfaceAt(s: number, lat: number): Surface {
   }
 }
 
-const ITEM_COLOUR: Record<RushItem, string> = { turbo: '#ff4d6d', shield: '#63e6be', frost: '#a5d8ff' };
+const ITEM_COLOUR: Record<RushItem, string> = { turbo: '#ff4d6d', reindeer: '#c08552', frost: '#a5d8ff' };
 const CANDY = ['#ff6b9a', '#ffd43b', '#7ee0c3', '#b9a4ff', '#ff922b', '#ffffff'];
 
 // ------------------------------------------------------------------------------------------------ component
@@ -257,11 +257,6 @@ export function RushFx({ room }: { room: TrialRoom }) {
         add.emit(pose.x + Math.cos(ang) * 1.1, pose.y + 0.3, pose.z + Math.sin(ang) * 1.1, Math.cos(ang) * 4, 1.5 + Math.random() * 2, Math.sin(ang) * 4, c.set(Math.random() < 0.5 ? '#d0ebff' : '#ffffff'), 0.16, 0.03, 0.5, 1, 8, 0.8, 1);
         if (Math.random() < 0.4) alpha.emit(pose.x, pose.y + 0.2, pose.z, Math.cos(ang) * 1.5, 0.6, Math.sin(ang) * 1.5, c.set('#e7f5ff'), 0.4, 1.2, 0.6, 0, 0, 2, 0.4);
       }
-      // ---- Bubble Shield shimmer
-      if (fxs.includes('S') && Math.random() < 0.35 * rate) {
-        const ang = Math.random() * Math.PI * 2, el = (Math.random() - 0.3) * 1.4;
-        add.emit(pose.x + Math.cos(ang) * 1.6, pose.y + 0.9 + el, pose.z + Math.sin(ang) * 1.6, 0, 0.3, 0, c.set('#96f2d7'), 0.16, 0.02, 0.6, 1, 0, 0.5, 0.9);
-      }
     }
 
     // ---- one-off bursts from the race feed
@@ -298,7 +293,7 @@ export function RushFx({ room }: { room: TrialRoom }) {
           break;
         }
         case 'item': burst(30, CANDY, 5, 5, 1, 0.26, 0.8, 6); break;
-        case 'santa': case 'shield': burst(26, ['#ffe066', '#ffffff', '#ffd43b'], 7, 5, 1, 0.42, 0.7, 4); break;
+        case 'santa': burst(26, ['#ffe066', '#ffffff', '#ffd43b'], 7, 5, 1, 0.42, 0.7, 4); break;
         case 'flip':
           burst(30, CANDY, 6, 6, 1, 0.3, 0.9, 7);
           burst(12, ['#f1f3f5', '#dee2e6'], 2.5, 1.5, 0, 1.2, 1.1, -0.4, alpha);

@@ -29,8 +29,9 @@ export const ROUND = {
   /** D1: with no warning, the grace is the whole time to react to RED (decision 037), so it is a little longer. */
   graceBaseS: 0.4, graceMaxS: 0.6, //                 [0.3, 0.5]
   /** Decision 090 set this to 0.2 s; decision 092 (owner, 18 Dec 2026: "Please revert back the same delay in stage 1
-   *  when being caught (Frozen). its too fast. players might not be able to finish it") puts it back to graceBaseS. */
-  playerGraceS: 0.4,
+   *  when being caught (Frozen). its too fast. players might not be able to finish it") puts it back to graceBaseS.
+   *  Decision 096 (owner, 18 Dec 2026: "reduce that delay by 30%. ... I still want the delay"): 0.4 s x 0.7 = 0.28 s. */
+  playerGraceS: 0.28,
   speedLimit: 0.3,      // D2 m/s, averaged over speedWindow ticks
   speedWindow: 3,
   dispLimit: 0.15,      // D2 m since the grace window ended

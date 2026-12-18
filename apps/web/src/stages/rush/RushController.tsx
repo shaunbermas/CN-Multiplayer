@@ -10,7 +10,7 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { RUSH, SIM_DT, forwardSpeed, sectionAt, solidsNear, stepKart, zoneAt, type RushItem } from '@cn-trials/shared';
+import { RUSH, SIM_DT, blockCircles, forwardSpeed, sectionAt, solidsNear, stepKart, zoneAt, type RushItem } from '@cn-trials/shared';
 import type { TrialRoom } from '../../net.ts';
 import { attachInput, input } from '../../game/input.ts';
 import { spectateStep } from '../../game/spectate.ts';
@@ -157,7 +157,6 @@ export function RushController({ room }: { room: TrialRoom }) {
       }
       if (e.kind === 'use' && !echo) rushSound.use(e.item, e.id === room.id);
       if (e.kind === 'item' && e.id === room.id) rushSound.gift();
-      if (e.kind === 'shield' && e.id === room.id) rushSound.shieldPop();
       if (e.kind === 'santa' && e.id === room.id) { lk.spinFx = RUSH.santa.knockS + 0.4; rushSound.santaHit(); }
       else if (e.kind === 'santa') rushSound.santaOther();
       if (e.kind === 'santaWarn') { const z = rushTrack.santaZones[e.z]; rushSound.santaWarn(!!z && lk.s > z.s0 - RUSH.santa.triggerAheadM - 40 && lk.s < z.s1 + 10); }
@@ -215,7 +214,9 @@ export function RushController({ room }: { room: TrialRoom }) {
       itemTap.current = false;
       let flipped = false;
       if (go) {
-        const env = { self: room.id, shield: !!room.round.rush?.fx?.[room.id]?.includes('S'), frost: room.round.rush?.frost, solids: solidsNear(rushObstacles, rushRaceT(room), lk.s || k.hint * 2) };
+        const solids = solidsNear(rushObstacles, rushRaceT(room), lk.s || k.hint * 2);
+        for (const bl of room.round.rush?.blocks ?? []) solids.push(...blockCircles(bl)); // decision 096: Reindeer Roadblocks are solid
+        const env = { self: room.id, frost: room.round.rush?.frost, solids };
         const r = stepKart(k, inp, SIM_DT, rushTrack, env);
         rushHud.ride = r.ride;
         if (r.boosted) { lk.boostFx = RUSH.boost.durationS; rushSound.boost(); }
@@ -351,7 +352,7 @@ export function RushController({ room }: { room: TrialRoom }) {
       ice: !!zoneAt(rushTrack.ice, lk.s, lk.lat), santa: santaLevel,
     });
     const fxNow = rushHud.fx;
-    for (const ch of 'TFSR') if (snd.current.fx.includes(ch) && !fxNow.includes(ch) && !(ch === 'S' && room.rushFeed.some((e) => e.kind === 'shield' && e.id === room.id && Date.now() - e.at < 500))) rushSound.expire();
+    for (const ch of 'TFR') if (snd.current.fx.includes(ch) && !fxNow.includes(ch)) rushSound.expire();
     snd.current.fx = fxNow;
     if (phase === 'active') {
       const left = room.remaining();

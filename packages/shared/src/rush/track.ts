@@ -306,9 +306,10 @@ export function buildTrack(): Track {
     blob(lk + 203, W(-8), 2.6, 2.2, false, 8.7),
     blob(pu + 245, W(-5), 2.8, 2.3, true, 12.4),
   ];
+  // decision 096: no box on a thin-ice patch (lk + 95 was on one) or in a reindeer's path (pu + 180)
   const spawns: [number, number][] = [
     [pz + 160, 5], [pz + 160, -5], [m + 30, 0], [m + 205, 4], [m + 205, -4], [b + 40, 0], [b + 190, 0], [c + 30, 3], [c + 30, -3],
-    [lk + 10, -5], [lk + 95, 6], [lk + 205, 0], [pu + 6, 5], [pu + 6, -5], [pu + 100, 5], [pu + 180, -6], [f + 85, 0], [f + 125, 4],
+    [lk + 10, -5], [lk + 95, -6], [lk + 205, 0], [pu + 6, 5], [pu + 6, -5], [pu + 100, 5], [pu + 188, -6], [f + 85, 0], [f + 125, 4],
   ];
   track.boxSpawns = spawns.map(([ss, lat], id) => { const p = sampleAt(track, ss); const l = W(lat); return { id, s: ss, lat: l, x: p.x + p.lx * l, z: p.z + p.lz * l }; });
   track.santaZones = [{ s0: pu + 15, s1: pu + 85 }, { s0: pu + 108, s1: pu + 178 }, { s0: pu + 192, s1: pu + 262 }];

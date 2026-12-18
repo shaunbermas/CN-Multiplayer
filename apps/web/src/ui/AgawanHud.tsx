@@ -40,7 +40,7 @@ export function AgawanTop({ room }: { room: TrialRoom }) {
   const ag = room.round.agawan;
   const mine = room.agawan?.team;
   return (
-    <div className="glass ag-top" data-testid="agawan-top">
+    <div className="glass ag-top" data-testid="agawan-top"><div className="slant">
       <div className={`timer num${ag?.sudden ? ' closing' : ''}`} data-testid="timer"><small>{ag?.sudden ? 'Sudden death · first base taken wins' : 'Match time'}</small>{clock(room.remaining())}</div>
       <ol className="ag-scores" aria-label="Team score">
         {(ag?.teams ?? []).map((t) => (
@@ -62,7 +62,7 @@ export function AgawanTop({ room }: { room: TrialRoom }) {
           );
         })}
       </ul>
-    </div>
+    </div></div>
   );
 }
 
@@ -101,7 +101,7 @@ export function AgawanTeamChip({ room }: { room: TrialRoom }) {
     : 'yours';
   const held = ag.bases.filter((b) => b.owner === me.team).length;
   return (
-    <div className="glass ag-team" data-testid="agawan-team" style={teamVar(room, me.team)}>
+    <div className="glass ag-team" data-testid="agawan-team" style={teamVar(room, me.team)}><div className="slant">
       <TeamChip room={room} slot={me.team} />
       <div>
         <b>{teamName(room, me.team)}</b>
@@ -109,7 +109,7 @@ export function AgawanTeamChip({ room }: { room: TrialRoom }) {
         <span className="muted">{held} of {ag.bases.length} bases held</span>
       </div>
       {!me.pen && <Hearts hp={me.hp} big />}
-    </div>
+    </div></div>
   );
 }
 
@@ -165,7 +165,7 @@ export function AgawanPanel({ room }: { room: TrialRoom }) {
   return (
     <>
       {elapsed < 8 && !me.pen && (
-        <div className="glass ag-objective" data-testid="agawan-objective"><small>Objective</small><span>Take enemy bases (+{AGAWAN.points.baseCapture}) · Tap <kbd>E</kbd> on rivals: 3 hits capture · Hold bases at the whistle (+{AGAWAN.points.baseHeld} each)</span></div>
+        <div className="glass ag-objective" data-testid="agawan-objective"><div className="slant"><small>Objective</small><span>Take enemy bases (+{AGAWAN.points.baseCapture}) · Tap <kbd>E</kbd> on rivals: 3 hits capture · Hold bases at the whistle (+{AGAWAN.points.baseHeld} each)</span></div></div>
       )}
       {base && base.kind === 'base' && (
         <div className={`ag-raid-banner${base.from === me.team ? ' against' : base.team === me.team ? ' ours' : ''}`} data-testid="agawan-base-banner" style={teamVar(room, base.team)}>
@@ -194,14 +194,14 @@ export function AgawanPanel({ room }: { room: TrialRoom }) {
       {!me.pen && me.healing && me.hp < AGAWAN.health.max && <div className="glass ag-heal" data-testid="agawan-healing">Healing at your base <Hearts hp={me.hp} /></div>}
       {!me.pen && !me.healing && me.hp <= 1 && me.protectLeft <= 0 && !freed && <div className="glass ag-low" data-testid="agawan-low">1 heart left · go home to heal</div>}
       {me.rescue && (
-        <div className="glass ag-hold" data-testid="agawan-hold">
+        <div className="glass ag-hold" data-testid="agawan-hold"><div className="slant">
           <small>Freeing</small><span>{playerName(room, me.rescue.target)}</span>
           <i className="bar"><i style={{ width: `${Math.round(me.rescue.progress * 100)}%` }} /></i>
-        </div>
+        </div></div>
       )}
       {prompt && (
-        <div className="glass ag-prompt" data-testid="agawan-prompt"><small>{prompt.key === 'Stay' ? 'In the ring' : 'Nearby'}</small>
-          <span>{prompt.key !== 'Stay' && <><kbd>E</kbd> {prompt.key} · </>}{prompt.label}</span>{prompt.extra && <em>{prompt.extra}</em>}</div>
+        <div className="glass ag-prompt" data-testid="agawan-prompt"><div className="slant"><small>{prompt.key === 'Stay' ? 'In the ring' : 'Nearby'}</small>
+          <span>{prompt.key !== 'Stay' && <><kbd>E</kbd> {prompt.key} · </>}{prompt.label}</span>{prompt.extra && <em>{prompt.extra}</em>}</div></div>
       )}
       {helpNeeded && helpNeeded.kind === 'tag' && !me.pen && (
         <div className="glass ag-help" data-testid="agawan-help" style={teamVar(room, me.team)}>Your teammate needs help · {playerName(room, helpNeeded.id)} is in {teamName(room, helpNeeded.pen)}'s pen</div>
@@ -292,7 +292,7 @@ export function AgawanResultsBoard({ room }: { room: TrialRoom }) {
       </ol>
       <p className="muted ag-score-key">Base taken +{P.baseCapture} · base held at the end +{P.baseHeld} · capture +{P.capture} · rescue +{P.rescue}</p>
       {top.length > 0 && (
-        <div className="ag-top" data-testid="agawan-top-players">
+        <div className="ag-top-players" data-testid="agawan-top-players">
           <span className="eyebrow">Top players · ranked by bases taken, captures and rescues</span>
           <ol>
             {top.map((r, i) => (

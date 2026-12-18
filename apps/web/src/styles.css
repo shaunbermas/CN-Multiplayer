@@ -224,6 +224,11 @@ label.check { display: flex !important; align-items: center; gap: 8px; font: 500
 .glass { position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: calc(14px * var(--hud-scale)); padding: calc(10px * var(--hud-scale)) calc(30px * var(--hud-scale)); }
 .glass::before { content: ""; position: absolute; inset: 0; z-index: -1; transform: skewX(-12deg); border-radius: 7px; background: linear-gradient(180deg, rgba(52, 56, 60, 0.66), var(--glass));
   border: 1px solid var(--glass-line); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 18px rgba(0, 0, 0, 0.35); backdrop-filter: blur(12px) saturate(1.1); -webkit-backdrop-filter: blur(12px) saturate(1.1); }
+/* Decision 096 (owner, 18 Dec 2026: "why is the UI in game slanted? ... match the contents inside it to be slanted as
+   well"): a panel with more than one row slants its contents with its shape. `.slant` takes the panel's skew (so rows
+   step along the slanted edges and boxes inside become parallelograms) and the text in it is skewed back upright. */
+.slant { display: grid; gap: inherit; transform: skewX(-12deg); }
+.slant > :not(.bar):not(ol):not(ul):not(div), .slant li > :not(.bar), .ag-team .slant > div > * { transform: skewX(12deg); }
 .glass .sep { display: block; width: 1.5px; align-self: stretch; margin: 2px 0; background: rgba(255, 255, 255, 0.22); transform: skewX(-12deg); }
 .hud-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: 14px; }
 .hud-left, .hud-right { display: grid; gap: calc(14px * var(--hud-scale)); align-content: start; }
@@ -598,17 +603,20 @@ label.check { display: flex !important; align-items: center; gap: 8px; font: 500
 /* ---- Stage 02 · Agawan Base (pack 06_UI_UX_AND_HUD_SPEC: dark frosted panels, small team-colour accents) */
 .ag-chip { display: inline-grid; place-items: center; width: calc(22px * var(--hud-scale)); height: calc(22px * var(--hud-scale)); border-radius: 5px; background: var(--team); color: #14121a;
   font: 800 calc(13px * var(--hud-scale))/1 var(--display); font-style: normal; letter-spacing: 0; flex: none; }
-.ag-top { display: grid; gap: calc(8px * var(--hud-scale)); padding: calc(10px * var(--hud-scale)) calc(18px * var(--hud-scale)); min-width: calc(240px * var(--hud-scale)); }
+.ag-top { display: grid; gap: calc(8px * var(--hud-scale)); padding: calc(10px * var(--hud-scale)) calc(26px * var(--hud-scale)); min-width: calc(240px * var(--hud-scale)); }
+.ag-top .slant > .timer { transform: skewX(12deg); }
 .ag-top .timer { padding: 0; background: none; border: 0; box-shadow: none; display: grid; justify-items: end; }
 .ag-top .timer small { font: 700 calc(11px * var(--hud-scale))/1 var(--body); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
 .ag-scores { list-style: none; margin: 0; padding: 0; display: grid; gap: calc(5px * var(--hud-scale)); }
-.ag-scores li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: calc(10px * var(--hud-scale)); font: 600 calc(15px * var(--hud-scale))/1.2 var(--body); }
+.ag-scores li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: calc(10px * var(--hud-scale)); padding: calc(5px * var(--hud-scale)) calc(10px * var(--hud-scale)); border-radius: 3px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); font: 600 calc(15px * var(--hud-scale))/1.2 var(--body); }
+.ag-scores li.mine { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.16); }
 .ag-scores li span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #e4e2dc; }
 .ag-scores li b { font: 700 calc(19px * var(--hud-scale))/1 var(--display); }
 .ag-scores li.mine span { color: var(--porcelain); font-weight: 700; }
 .ag-scores li.mine b { color: var(--team, #fff); }
 .ag-team { gap: calc(12px * var(--hud-scale)); }
-.ag-team > div { display: grid; gap: 2px; }
+.ag-team > .slant { display: flex; align-items: center; gap: calc(12px * var(--hud-scale)); }
+.ag-team .slant > div { display: grid; gap: 2px; transform: none; }
 .ag-team b { font: 700 calc(16px * var(--hud-scale))/1.1 var(--body); text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; }
 .ag-team span { font: 600 calc(12px * var(--hud-scale))/1.1 var(--body); color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; }
 .ag-objective { position: fixed; left: 50%; top: calc(150px * var(--hud-scale)); transform: translateX(-50%); display: grid; gap: 4px; padding: 10px 28px; font: 500 calc(15px * var(--hud-scale))/1.2 var(--body); white-space: nowrap; animation: ag-fade 7s ease forwards; }
@@ -659,15 +667,15 @@ label.check { display: flex !important; align-items: center; gap: 8px; font: 500
 .ag-rank small { font: 600 10px/1.4 var(--body); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
 .ag-rank .nm small { font: 500 12px/1.3 var(--body); letter-spacing: 0; text-transform: none; color: var(--muted); }
 .ag-ended { margin: 0 0 10px; padding: 6px 12px; border-left: 3px solid var(--brass); background: rgba(201, 163, 91, 0.1); font: 700 14px/1.3 var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--porcelain); }
-.ag-top { margin-top: 10px; display: grid; gap: 6px; }
-.ag-top ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
-.ag-top li { display: grid; grid-template-columns: auto auto auto 1fr auto; align-items: center; gap: 8px; padding: 5px 10px; border: 1px solid var(--line); border-left: 3px solid var(--team, var(--line)); }
-.ag-top li.me { background: rgba(233, 226, 212, 0.06); }
-.ag-top li em { font: 800 18px/1 var(--display); font-style: normal; color: var(--brass); }
-.ag-top .medal { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font: 800 14px/1 var(--display); color: #1a1408; }
-.ag-top .medal.m1 { background: radial-gradient(circle at 35% 30%, #fff1c2, #e9c46a 45%, #a87d2c); }
-.ag-top .medal.m2 { background: radial-gradient(circle at 35% 30%, #fff, #c8d0d3 45%, #808b90); }
-.ag-top .medal.m3 { background: radial-gradient(circle at 35% 30%, #ffd8b0, #c48a55 45%, #7c4f2a); }
+.ag-top-players { margin-top: 10px; display: grid; gap: 6px; }
+.ag-top-players ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.ag-top-players li { display: grid; grid-template-columns: auto auto auto 1fr auto; align-items: center; gap: 8px; padding: 5px 10px; border: 1px solid var(--line); border-left: 3px solid var(--team, var(--line)); }
+.ag-top-players li.me { background: rgba(233, 226, 212, 0.06); }
+.ag-top-players li em { font: 800 18px/1 var(--display); font-style: normal; color: var(--brass); }
+.ag-top-players .medal { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font: 800 14px/1 var(--display); color: #1a1408; }
+.ag-top-players .medal.m1 { background: radial-gradient(circle at 35% 30%, #fff1c2, #e9c46a 45%, #a87d2c); }
+.ag-top-players .medal.m2 { background: radial-gradient(circle at 35% 30%, #fff, #c8d0d3 45%, #808b90); }
+.ag-top-players .medal.m3 { background: radial-gradient(circle at 35% 30%, #ffd8b0, #c48a55 45%, #7c4f2a); }
 .nametag.team { display: inline-flex; align-items: center; gap: 6px; padding-left: 3px; border-left: 0; }
 .nametag.team::before { content: attr(data-team); display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 3px; background: var(--t); color: #14121a; font: 800 11px/1 var(--display); }
 .nametag.team { box-shadow: inset 0 -2px 0 var(--t); }

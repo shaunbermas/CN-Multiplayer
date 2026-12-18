@@ -105,6 +105,7 @@ The seed and the full signal sequence are logged per round (GDD §3.1).
 
 > Decision 090 (owner, 17 Dec 2026): the player's own browser judges its contestant with a 0.2 s grace (`ROUND.playerGraceS`), so a player who keeps walking freezes almost at once. Bots keep 0.4 s.
 > Decision 092 (owner, 18 Dec 2026: "Please revert back the same delay in stage 1 when being caught (Frozen). its too fast"): back to 0.4 s for players too.
+> Decision 096 (owner, 18 Dec 2026: "reduce that delay by 30% ... I still want the delay"): players 0.28 s (0.4 s x 0.7). Bots keep 0.4 s.
 
 ## 5. Round end and results
 
