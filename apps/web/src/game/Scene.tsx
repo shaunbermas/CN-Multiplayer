@@ -661,7 +661,7 @@ function LocalController({ room, predictor }: { room: TrialRoom; predictor: Reac
       if (redLight && mobile && me.status === 'active') {
         const stepT = frameT - acc.current;
         const seg = segmentAt(scheduleFor(room.round.seed), stepT);
-        if (redStep(watchRed.current, seg?.signal === 'red' ? stepT - seg.start : -1, ROUND.graceBaseS, Math.hypot(stepX, stepZ), SIM_DT)) {
+        if (redStep(watchRed.current, seg?.signal === 'red' ? stepT - seg.start : -1, ROUND.playerGraceS, Math.hypot(stepX, stepZ), SIM_DT)) {
           watchRed.current = { redDisp: 0, recent: [] };
           markCaught();
           room.reportCaught(Math.round(stepT * 1000) / 1000);
@@ -848,7 +848,8 @@ function ShaderWarmup({ stageId, ready }: { stageId: string; ready: () => boolea
     const frameMs = med(p.raf), renderMs = med(p.draw);
     startupProbe.frameMs = +frameMs.toFixed(1); startupProbe.renderMs = +renderMs.toFixed(1);
     p.n = 0; p.raf = []; p.draw = []; p.tries++;
-    const slow = frameMs > 20 || renderMs > 14;
+    // Decision 090: a tighter budget (was 20 / 14 ms), so play starts on a setting with headroom for busy moments.
+    const slow = frameMs > 18 || renderMs > 10;
     const timeUp = p.tries >= 6 || performance.now() - stageWarm.since > HOLD_MAX_MS - 1500;
     if (slow && !timeUp) {
       // Lower the resolution by as much as the measured cost asks for (pixels scale with its square), then the tier.

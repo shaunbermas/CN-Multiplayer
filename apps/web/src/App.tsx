@@ -5,6 +5,7 @@ import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { CLOSE } from '@cn-trials/shared';
 import { joinTrial, newRoomCode, type TrialRoom } from './net.ts';
 import { hud } from './game/hudStore.ts';
+import { checkDeviceOnMenu } from './game/qualityStore.ts';
 import { Brand, MainMenu } from './ui/Menu.tsx';
 
 // The game view (three.js, the stage scene, its models) is a separate chunk; the menu prefetches it, which also
@@ -76,6 +77,8 @@ export function App() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { void loadGame(); }, []);
+  // Decision 090: on the main menu, measure this machine once and pick its quality before any stage is joined.
+  useEffect(() => { const t = setTimeout(() => { void checkDeviceOnMenu(); }, 300); return () => clearTimeout(t); }, []);
 
   if (room) return (
     <Suspense fallback={<div className="loading-stage" data-testid="loading"><Brand /><p>Loading the game…</p><div className="spinner" aria-hidden="true" /></div>}>

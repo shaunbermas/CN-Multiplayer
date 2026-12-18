@@ -61,7 +61,7 @@ export interface Track {
   conveyors: (Zone & { dir: 1 | -1 })[];
   pads: Zone[];
   /** Decision 086: water on the road. `deep` slows the kart; shallow slush makes it slippery for a while.
-   *  Decision 089: each is a small round blob (`waterAt`); s0..s1 / lat0..lat1 is only its bounding box. */
+   *  Decision 090: each is a small round blob (`waterAt`); s0..s1 / lat0..lat1 is only its bounding box. */
   water: WaterBlob[];
   /** Fixed gift-box spawn points (the room keeps at most RUSH.items.maxBoxes of them filled). */
   boxSpawns: { id: number; s: number; lat: number; x: number; z: number }[];
@@ -70,7 +70,7 @@ export interface Track {
   santaLanes: number[];
 }
 
-/** Decision 089: a puddle of water or slush about two karts big, an irregular rounded blob (never a square). */
+/** Decision 090: a puddle of water or slush about two karts big, an irregular rounded blob (never a square). */
 export interface WaterBlob extends Zone { deep: boolean; s: number; lat: number; ra: number; rl: number; seed: number }
 
 /** The blob's edge as a share of its radii in direction `a` (rad): a wobbly ellipse. RushWater.tsx draws the same. */
@@ -263,7 +263,7 @@ export function buildTrack(): Track {
   at('LAKE_MOUND_2', 'mound', lk + 105, -9, 2.4);
   at('LAKE_CRYSTAL_2', 'crystal', lk + 140, 4, 1.6);
   at('LAKE_MOUND_3', 'mound', lk + 172, 7, 2.2);
-  // decision 089 (owner: "There should not be any normal tree in the field"): a giant gift between two of Santa's zones
+  // decision 090 (owner: "There should not be any normal tree in the field"): a giant gift between two of Santa's zones
   at('PURSUIT_GIFT_1', 'stall', pu + 96, 0, 1.8);
   // Small jumps (visual hop; the road under them is solid except the ramp gaps). The Canyon Cliff Jump's arc runs from
   // the kicker's lip over the 18 m chasm to the far cliff.
@@ -297,7 +297,7 @@ export function buildTrack(): Track {
   ];
   track.pads = [{ s0: f + 144, s1: f + 152, lat0: W(-6), lat1: W(6) }];
   // decision 086: snowmelt on the road (never on the plaza or factory roads, decision 069; never on the ice or gaps).
-  // Decision 089 (owner, 18 Dec 2026: "make the water area smaller like a size of 2 racing carts, make it like an
+  // Decision 090 (owner, 18 Dec 2026: "make the water area smaller like a size of 2 racing carts, make it like an
   // abstract blob ... do not make it a square shape ... minimize the newly added water area"): four puddles about
   // two karts big (radii in metres along / across), each an irregular round blob off to one side of the road.
   track.water = [

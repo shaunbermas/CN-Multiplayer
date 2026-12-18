@@ -41,7 +41,7 @@ export interface RushState {
   lastSampleAt: number;
   /** Room time the current fall ends in a rewind, or 0 when not falling. */
   fallEndsAt: number;
-  /** Room time of the fall, flip or knock that the coming rewind answers (decision 089: the rewind reaches back
+  /** Room time of the fall, flip or knock that the coming rewind answers (decision 090: the rewind reaches back
    *  from the incident, not from the end of the roll). */
   incidentAt: number;
   protectUntil: number;
@@ -453,9 +453,9 @@ export class RushEngine implements StageEngine {
     for (let k = 0; k < 200 && sNow > 0 && (this.unsafeAt(sNow) || this.unsafeAt(sNow + 1.5)); k++) sNow = Math.max(0, sNow - 2);
     const p = sampleAt(this.track, sNow);
     const inner = Math.max(0, p.half - RUSH.rewind.laneMargin);
-    // decision 089: on a road with an open edge (the cliff road, the bridge) the kart goes back to the middle
+    // decision 090: on a road with an open edge (the cliff road, the bridge) the kart goes back to the middle
     const want = Math.max(-inner, Math.min(inner, p.edge === 'open' ? 0 : lat));
-    // clear of props, of where the moving obstacles will be over the next few seconds, and of water (decision 089:
+    // clear of props, of where the moving obstacles will be over the next few seconds, and of water (decision 090:
     // "The rewind or respawn area should always be in the safe place ... or in any obstacles")
     const solids: { x: number; z: number; r: number }[] = [...this.track.props];
     for (let dt = 0; dt <= RUSH.rewind.obstacleLookS + 1e-6; dt += 0.5) solids.push(...solidsNear(this.hazardList, this.raceT() + dt, sNow, 14));

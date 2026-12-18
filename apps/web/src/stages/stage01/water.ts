@@ -28,7 +28,13 @@ const shared = {
   uPudLamps: { value: [] as THREE.Vector3[] },
   uPudLampCol: { value: [] as THREE.Vector3[] },
 };
-const MAX_LAMPS = 12;
+/**
+ * Floodlight reflections per pixel (owner, 17 Dec 2026: "lessen the details of the water from 100% to 70%"): the 4
+ * floodlights nearest the camera, re-picked every frame, instead of all 10. The far ones sit deep in the fog, so
+ * their streaks were barely visible but every wet pixel paid for them.
+ */
+const MAX_LAMPS = 4;
+let allLamps: THREE.Vector3[] = [];
 
 let maskTex: THREE.DataTexture | null = null;
 let field: Float32Array | null = null;
@@ -126,20 +132,28 @@ export function puddleSplashGrid(): number {
 
 /** Floodlight heads (and their colour) mirrored in the water: from the approved lighting file. */
 function lampsFromLighting(): void {
-  const floods = lighting.lights.filter((l) => l.id.startsWith('LGT_STG01_Flood_')).slice(0, MAX_LAMPS);
+  const floods = lighting.lights.filter((l) => l.id.startsWith('LGT_STG01_Flood_'));
   const amber = new THREE.Color('#ffc98a');
+  allLamps = floods.map((l) => new THREE.Vector3(...(l.position as [number, number, number])));
   shared.uPudLamps.value = [];
   shared.uPudLampCol.value = [];
   for (let i = 0; i < MAX_LAMPS; i++) {
-    const l = floods[i];
-    shared.uPudLamps.value.push(l ? new THREE.Vector3(...(l.position as [number, number, number])) : new THREE.Vector3(0, -100, 0));
-    shared.uPudLampCol.value.push(l ? new THREE.Vector3(amber.r, amber.g, amber.b).multiplyScalar(1.6) : new THREE.Vector3());
+    shared.uPudLamps.value.push(new THREE.Vector3(0, -100, 0));
+    shared.uPudLampCol.value.push(i < floods.length ? new THREE.Vector3(amber.r, amber.g, amber.b).multiplyScalar(1.6) : new THREE.Vector3());
   }
-  waterStatus.lamps = floods.length;
+  waterStatus.lamps = Math.min(MAX_LAMPS, floods.length);
 }
 
-/** Advances the ripples (call once per frame). */
-export function tickWater(t: number): void { shared.uPudTime.value = t; }
+const near: number[] = [];
+/** Advances the ripples and re-picks the floodlights mirrored in the water (call once per frame). */
+export function tickWater(t: number, camera?: THREE.Vector3): void {
+  shared.uPudTime.value = t;
+  if (!camera || !allLamps.length) return;
+  near.length = 0;
+  for (let i = 0; i < allLamps.length; i++) near.push(i);
+  near.sort((a, b) => allLamps[a].distanceToSquared(camera) - allLamps[b].distanceToSquared(camera));
+  for (let i = 0; i < MAX_LAMPS && i < near.length; i++) shared.uPudLamps.value[i].copy(allLamps[near[i]]);
+}
 
 /**
  * Standing-water shading for a ground material (the yard asphalt and the lane paint). `paint` lines keep a
@@ -177,14 +191,18 @@ float pdNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 
       diffuseColor.rgb *= mix(1.0, 0.62, pdDamp);
       diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * ${paint ? '0.2' : '0.16'} + vec3(0.004, 0.006, 0.008), pdWater);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-      // water is flat: the asphalt's bumps drown, a faint wind ripple moves across the surface
-      vec2 pdQ = vPudP.xz * 2.2 + vec2(uPudTime * 0.35, uPudTime * 0.21);
-      float pdE = 0.08;
-      float pdH0 = pdNoise(pdQ) + pdNoise(pdQ * 2.3 - uPudTime * 0.4) * 0.5;
-      float pdGx = (pdNoise(pdQ + vec2(pdE, 0.0)) + pdNoise((pdQ + vec2(pdE, 0.0)) * 2.3 - uPudTime * 0.4) * 0.5 - pdH0) / pdE;
-      float pdGz = (pdNoise(pdQ + vec2(0.0, pdE)) + pdNoise((pdQ + vec2(0.0, pdE)) * 2.3 - uPudTime * 0.4) * 0.5 - pdH0) / pdE;
-      vec3 pdNw = normalize(vec3(-pdGx * 0.035, 1.0, -pdGz * 0.035));
-      normal = normalize(mix(normal, normalize((viewMatrix * vec4(pdNw, 0.0)).xyz), pdWater));`)
+      // water is flat: the asphalt's bumps drown, a faint wind ripple moves across the surface (one noise octave,
+      // computed on water pixels only: the 70 % water detail of 17 Dec 2026)
+      vec3 pdNw = vec3(0.0, 1.0, 0.0);
+      if (pdWater > 0.002) {
+        vec2 pdQ = vPudP.xz * 2.2 + vec2(uPudTime * 0.35, uPudTime * 0.21);
+        float pdE = 0.08;
+        float pdH0 = pdNoise(pdQ);
+        float pdGx = (pdNoise(pdQ + vec2(pdE, 0.0)) - pdH0) / pdE;
+        float pdGz = (pdNoise(pdQ + vec2(0.0, pdE)) - pdH0) / pdE;
+        pdNw = normalize(vec3(-pdGx * 0.04, 1.0, -pdGz * 0.04));
+        normal = normalize(mix(normal, normalize((viewMatrix * vec4(pdNw, 0.0)).xyz), pdWater));
+      }`)
       .replace('#include <opaque_fragment>', `
       if (pdWater > 0.002) {
         vec3 pdV = normalize(cameraPosition - vPudP);
@@ -194,14 +212,15 @@ float pdNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 
         for (int i = 0; i < ${MAX_LAMPS}; i++) {
           vec3 pdL = uPudLamps[i] - vPudP;
           float pdS = max(dot(pdR, normalize(pdL)), 0.0);
-          pdAcc += uPudLampCol[i] * (pow(pdS, 1800.0) * 2.2 + pow(pdS, 420.0) * 0.07) * (0.35 + pdF);
+          float pdP = pow(pdS, 420.0); // the sharp streak is the broad glow to the 4.3rd power (one pow instead of two)
+          pdAcc += uPudLampCol[i] * (pdP * pdP * pdP * pdP * 2.2 + pdP * 0.07) * (0.35 + pdF);
         }
         outgoingLight += pdAcc * pdWater;
       }
       #include <opaque_fragment>`);
   };
   const key = m.customProgramCacheKey?.() ?? '';
-  m.customProgramCacheKey = () => `${key}-puddles-${paint ? 'paint' : 'ground'}`;
+  m.customProgramCacheKey = () => `${key}-puddles2-${paint ? 'paint' : 'ground'}`;
   m.needsUpdate = true;
   return m;
 }

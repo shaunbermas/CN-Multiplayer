@@ -54,7 +54,7 @@ export function buildObstacles(track: Track): Obstacle[] {
   [[30, 9, 0], [90, -9, 1.3], [134, 10, 2.6], [186, -6, 3.9]].forEach(([d, lat, o], i) => add(`LAKE_SNOWMAN_${i + 1}`, 'snowman', lk + d, lat, 5.2, o, 0));
   // decision 077: more Christmas candyland obstacles (lat before the 1.5x widening; glove/lollipop reach in metres)
   const [pz, , br, , , pu] = track.sections.map((x) => x.from);
-  // Decision 089 (owner, 18 Dec 2026: "reduce the obstacles a bit on the first half of the race ... by 30%-40%. Also
+  // Decision 090 (owner, 18 Dec 2026: "reduce the obstacles a bit on the first half of the race ... by 30%-40%. Also
   // scatter the obstacles more as there's too many in the start of the race. Reduce repeating obstacles"): the first
   // half keeps one of each kind, spread out, and the start straight is clear (11 moving obstacles -> 6).
   add('PLAZA_LOLLIPOP_1', 'lollipop', pz + 170, -10.2, 6, 0, 7.5);

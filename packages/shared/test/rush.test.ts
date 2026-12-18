@@ -800,7 +800,7 @@ describe('Canyon Cliff Jump and flips (owner, 15 Dec 2026)', () => {
     for (let i = 0; i < 12; i++) r.step(() => null);
     ev = [...ev, ...r.e.drainEvents()];
     expect(ev.filter((x) => x.kind === 'rewind')).toHaveLength(1);
-    expect(Math.hypot(p.x - before.x, p.z - before.z)).toBeGreaterThan(12); // about 3 s of driving back (decision 089)
+    expect(Math.hypot(p.x - before.x, p.z - before.z)).toBeGreaterThan(12); // about 3 s of driving back (decision 090)
     expect(st.flips).toBe(1);
     expect(r.e.results([p]).find((x) => x.id === 'f1')!.flips).toBe(1);
   });
