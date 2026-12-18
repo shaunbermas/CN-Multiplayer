@@ -19,7 +19,7 @@ export type PlayerStatus = 'active' | 'finished' | 'spotted' | 'waiting' | 'capt
 export const ROUND = {
   briefingS: 6,         // S1 (skippable)            [15]
   countdownS: 3,        // S2                         [3]
-  roundS: 90,           // R1 (owner, 3 Dec 2026: 1:30) [100; originally 120]
+  roundS: 120,          // R1 (owner, 18 Dec 2026, decision 098: 2:00; was 1:30 since 3 Dec)
   /** New: once the first player finishes, the others have this long before the round closes. */
   closeAfterFirstS: 30, //                            [none: the full timer always ran]
   greenMinS: 3, greenMaxS: 5.5, firstGreenMinS: 4, // S3 [3, 6, 5]
@@ -31,8 +31,9 @@ export const ROUND = {
   /** Decision 090 set this to 0.2 s; decision 092 (owner, 18 Dec 2026: "Please revert back the same delay in stage 1
    *  when being caught (Frozen). its too fast. players might not be able to finish it") puts it back to graceBaseS.
    *  Decision 096 made it 0.28 s; decision 097 (owner, 18 Dec 2026: "revert back the delay and remove the 30% reduce
-   *  when freezing players in stage 1") puts it back to 0.4 s. */
-  playerGraceS: 0.4,
+   *  when freezing players in stage 1") put it back to 0.4 s; decision 098 (owner, 18 Dec 2026: "Instead of 0.4s in
+   *  freezing in stage 1. Make it 0.35s") sets 0.35 s. */
+  playerGraceS: 0.35,
   speedLimit: 0.3,      // D2 m/s, averaged over speedWindow ticks
   speedWindow: 3,
   dispLimit: 0.15,      // D2 m since the grace window ended
