@@ -21,8 +21,11 @@ the owner's decision, recorded in `docs/DECISIONS.md`.
    - Blender or stage spec changes: `bash blender/scripts/run_stage.sh STG01` (installs `bpy==5.3.0`
      if missing; no Blender window needed)
 2. Commit on a branch and push. Never push to `main` directly.
-3. Open a pull request into `main`, watch its Checks (`app` and `test`), fix any failure at its root
-   cause, and **merge it yourself once both checks pass**. The owner asked for merges to happen
+3. Open a pull request into `main`, watch its Checks (`app`, `test` and `browser tests`, which sums up the
+   parallel `browser (...)` shards; decision 095), fix any failure at its root cause, and **merge it yourself once
+   they pass**. A docs-only PR runs no browser shard, and a PR that only touches one stage runs that stage's shards
+   (rules in `tests/ci/shards.mjs`); every push to `main` and a nightly run use every shard. When you add a browser
+   or bot test, put it in a shard there and keep each shard under ~8 min. The owner asked for merges to happen
    automatically after checks pass; GitHub auto-merge is not usable because `main` has no required
    checks, so you do the merge.
 4. Merging into `main` deploys: `.github/workflows/deploy.yml` builds and runs `wrangler deploy`

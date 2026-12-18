@@ -1,6 +1,10 @@
-# Runs on every pull request.
-# Job "app": typecheck, unit tests, a wrangler deploy dry run, and the 30-client load test and two-browser
-# test and the graphics quality check against the Worker + Durable Objects running under `wrangler dev`.
+# Runs on every pull request, every push to main and nightly.
+# Job "app" (the fast gate, ~2 min): typecheck, unit tests, web build and a wrangler deploy dry run.
+# Job "browser" (parallel shards, ~8-10 min): the 30-client load test, seeded bot rounds and the browser tests
+#   against the Worker + Durable Objects running under `wrangler dev`. Shards and the rule for which ones a pull
+#   request needs live in tests/ci/shards.mjs (docs-only PRs run none; a single-stage PR runs that stage's shards;
+#   anything else runs all). Pushes to main and the nightly run always run every shard.
+# Job "browser tests" sums the shards up into one check.
 # Job "test": asset pipeline checks for the Blender stages:
 #  - committed .blend passes validate_asset.py (pinned Blender 5.3.0, naming, spec measurements,
 #    budgets, Shepherd sightline from every spawn)
@@ -15,7 +19,16 @@ name: Checks
 
 on:
   pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 18 * * *' # nightly full run, 2 AM Manila
   workflow_dispatch:
+
+concurrency:
+  # a new push to a pull request cancels its older, still-running checks
+  group: checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -106,7 +119,7 @@ jobs:
 
   app:
     runs-on: ubuntu-latest
-    timeout-minutes: 45 # the browser steps take 25-30 min on a slow runner (PR #42 took 27 min, PR #43 hit 30 min on the last step)
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -133,97 +146,58 @@ jobs:
         env:
           WRANGLER_SEND_METRICS: "false"
 
-      - name: Install Chromium for the browser test
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Pick the browser shards this change needs
+        id: plan
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            shards=$(node tests/ci/shards.mjs --plan "${{ github.event.pull_request.base.sha }}")
+          else
+            shards=$(node tests/ci/shards.mjs --plan)
+          fi
+          echo "shards=$shards" >> "$GITHUB_OUTPUT"
+
+  browser:
+    needs: plan
+    if: needs.plan.outputs.shards != '[]'
+    name: browser (${{ matrix.shard.title }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Build the web client
+        run: npm run build
+
+      - name: Install Chromium for the browser tests
         run: |
           npm install --no-save --no-audit --no-fund playwright@1.63.0
           npx playwright install --with-deps chromium
 
-      - name: 30-client load test and walk timing
-        run: npm run test:load
-        env:
-          SKIP_BUILD: "1"
-          WRANGLER_SEND_METRICS: "false"
-
-      - name: Red Light, Green Light round with seeded bots
-        run: npm run test:round
-        env:
-          SKIP_BUILD: "1"
-          WRANGLER_SEND_METRICS: "false"
-
-      - name: Stage 03 · Christmas Rush with 30 karts (full race, fall and rewind, checkpoints, results)
-        run: npm run test:rush
-        env:
-          SKIP_BUILD: "1"
-          WRANGLER_SEND_METRICS: "false"
-
-      - name: Stage 03 · Christmas Rush in two browsers (karts, colours, HUD, driving, boost)
-        run: npm run test:e2e:rush
-        env:
-          SKIP_BUILD: "1"
-          WRANGLER_SEND_METRICS: "false"
-
-      - name: The Hunt (kept, out of the match order) with 30 players and a reconnect
-        run: npm run test:hunt
-        env:
-          SKIP_BUILD: "1"
-          WRANGLER_SEND_METRICS: "false"
-
-      - name: Stage 02 · Agawan Base teams and captains
-        run: npm run test:teams
-        env:
-          SKIP_BUILD: "1"
-          WRANGLER_SEND_METRICS: "false"
-
-      - name: Stage 02 · Agawan Base with 30 players, bots raiding and a reconnect
-        run: npm run test:agawan
-        env:
-          SKIP_BUILD: "1"
-          WRANGLER_SEND_METRICS: "false"
-
-      - name: Stage 02 · Agawan Base in a browser (street, HUD, team status, results)
-        run: npm run test:e2e:agawan
-        env:
-          SKIP_BUILD: "1"
-          WRANGLER_SEND_METRICS: "false"
-
-      - name: Stage switches in a browser (Stage 02 street stays full after 01 -> 02, lobby and match)
-        run: npm run test:e2e:switch
-        env:
-          SKIP_BUILD: "1"
-          WRANGLER_SEND_METRICS: "false"
-
-      - name: Winner ceremony in a browser (full 3-stage match ends on reveal + podium; 1-stage match does not)
-        run: npm run test:e2e:ceremony
-        env:
-          SKIP_BUILD: "1"
-          WRANGLER_SEND_METRICS: "false"
-
-      - name: Two browsers in one room
-        run: npm run test:e2e
-        env:
-          SKIP_BUILD: "1"
-          WRANGLER_SEND_METRICS: "false"
-
-      - name: Obstacle twist enforced by the server (Stage 1.5)
-        run: npm run test:obstacles
-        env:
-          SKIP_BUILD: "1"
-          WRANGLER_SEND_METRICS: "false"
-
-      - name: Contestant colourways (unique, kept on reconnect) and lobby emotes
-        run: npm run test:colorways
-        env:
-          SKIP_BUILD: "1"
-          WRANGLER_SEND_METRICS: "false"
-
-      - name: UI walkthrough, every screen and connection state (Stage 1.5)
-        run: npm run test:ui
-        env:
-          SKIP_BUILD: "1"
-          WRANGLER_SEND_METRICS: "false"
-
-      - name: Graphics quality tiers and the adaptive fallback
-        run: npm run test:quality
+      - name: Run shard ${{ matrix.shard.id }}
+        run: node tests/ci/shards.mjs --run ${{ matrix.shard.id }}
         env:
           SKIP_BUILD: "1"
           WRANGLER_SEND_METRICS: "false"
@@ -232,6 +206,19 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: app-test-reports
+          name: app-test-reports-${{ matrix.shard.id }}
           path: tests/reports
           retention-days: 7
+
+  browser-tests:
+    name: browser tests
+    needs: [plan, browser]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Every planned shard passed (or none was needed)
+        run: |
+          echo "plan: ${{ needs.plan.result }}, shards: ${{ needs.browser.result }}"
+          [ "${{ needs.plan.result }}" = "success" ] || exit 1
+          case "${{ needs.browser.result }}" in success|skipped) exit 0;; *) exit 1;; esac

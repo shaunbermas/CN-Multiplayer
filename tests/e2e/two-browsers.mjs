@@ -36,6 +36,11 @@ let greenClip = '', redClip = '', sigAtSpot = '', assetA = { watcherHeight: 0, w
 const worker = startWorker(PORT);
 let browser;
 
+// Screenshots are review material, not checks: on the slow software-rendered runner one can time out while the game
+// itself is fine (CI run 50212362316 lost a whole run to a 120 s screenshot timeout), so a missed one is noted, not failed.
+const missedShots = [];
+const shot = (page, file) => page.screenshot({ path: `${shots}/${file}`, timeout: 60_000 })
+  .catch((e) => { missedShots.push(file); console.log(`[e2e] screenshot ${file} skipped: ${String(e).split('\n')[0]}`); });
 const players = (page) => page.evaluate(() => window.__cn.players());
 const waitFor = async (fn, label, ms = 30_000) => {
   const t = Date.now();
@@ -83,7 +88,7 @@ try {
   await waitFor(async () => pageA.evaluate(() => { const r = window.__cn.renderInfo(); return r.probe.ms > 0 && r.calls > 0; }),
     'Stage 01 shaders compiled and drawing on Alpha', 300_000);
   await sleep(1500); // let the stage render and the camera settle
-  await pageA.screenshot({ path: `${shots}/s1-3_start_view.png`, timeout: 120_000 });
+  await shot(pageA, 's1-3_start_view.png');
 
   const idA = await pageA.evaluate(() => window.__cn.sessionId);
   const zBefore = (await players(pageB)).find((p) => p.id === idA).z;
@@ -118,8 +123,8 @@ try {
   if (!(seenGap <= 0.5)) errors.push(`B sees A ${seenGap.toFixed(2)} m away from where A's server state has it (expected <= 0.5 m)`);
   const predictionError = Math.hypot(predicted.x - serverA.x, predicted.z - serverA.z);
   if (predictionError > 0.5) errors.push(`Prediction differs from the server by ${predictionError.toFixed(2)} m after stopping`);
-  await pageA.screenshot({ path: `${shots}/s1-3_after_walk.png`, timeout: 120_000 });
-  await pageB.screenshot({ path: `${shots}/s1-3_other_player_view.png`, timeout: 120_000 });
+  await shot(pageA, 's1-3_after_walk.png');
+  await shot(pageB, 's1-3_other_player_view.png');
 
   // ---- S1-4: a full round through the UI. Alpha (host) starts; Beta keeps walking into the red light.
   const round = (page) => page.evaluate(() => window.__cn.round());
@@ -137,7 +142,7 @@ try {
   const histG = (await assets(pageB)).clipHistory.map(([c]) => c);
   greenClip = histG.includes('Watcher_GreenSignal') ? 'Watcher_GreenSignal' : histG.at(-1);
   if (!histG.includes('Watcher_TurnAway')) errors.push(`Watcher_TurnAway never played at GREEN (clips: ${histG.join(', ')})`);
-  await pageB.screenshot({ path: `${shots}/s1-4_green_view.png`, timeout: 120_000 });
+  await shot(pageB, 's1-4_green_view.png');
   step('green checked; Beta walks');
   // The Frozen banner can come and go faster than a check on a slow software-rendered page: record it in-page.
   await pageB.evaluate(() => {
@@ -174,7 +179,7 @@ try {
     if (drift > 0.05 || off > 0.05) errors.push(`A frozen contestant should hold still where caught (moved ${drift.toFixed(3)} m, ${off.toFixed(3)} m from the caught spot)`);
   }
   step('frozen checked');
-  await pageB.screenshot({ path: `${shots}/s1-4_frozen_view.png`, timeout: 120_000 });
+  await shot(pageB, 's1-4_frozen_view.png');
   // The server stamps each spotting with its round time; the seeded schedule says which signal that was.
   const spotEv = (await pageB.evaluate(() => window.__cn.events())).find((e) => e.kind === 'spotted' && e.id === idB);
   sigAtSpot = segmentAt(buildSchedule(12345, ROUND_S), spotEv?.roundT ?? -1)?.signal ?? 'none';
@@ -201,7 +206,7 @@ try {
   const skipped = reds.some((i) => hist[i + 1] === 'Watcher_RedSignal' || hist[i + 1] === 'Watcher_ScanSweep');
   const locked = reds.some((i) => hist[i + 1] === 'Watcher_FocusLock' || hist[i + 1] === 'Watcher_Detect');
   if (!reds.length || skipped || !locked) errors.push(`Neither Watcher_FocusLock nor Watcher_Detect opened the red (clips: ${hist.join(', ')})`);
-  await pageB.screenshot({ path: `${shots}/s1-4_red_view.png`, timeout: 120_000 });
+  await shot(pageB, 's1-4_red_view.png');
   step('detect checked');
   // Thaw: once the room's thaw time passes (2 s after the next GO), Beta is free to move again (still in the race).
   await waitFor(async () => { const b = (await players(pageB)).find((p) => p.id === idB); return b && !(b.frozen > 0) && b.status === 'active'; }, 'Beta thaws', 30_000)
@@ -218,7 +223,7 @@ try {
   if ((await round(pageB)).phase === 'results') {
     await waitFor(async () => /frozen \d+×/.test(await pageB.locator('[data-testid=stage-board]').innerText().catch(() => '')), 'results screen on Beta', 10_000)
       .catch(() => errors.push('Results screen does not say how often Beta was frozen'));
-    await pageB.screenshot({ path: `${shots}/s1-4_results_view.png`, timeout: 120_000 });
+    await shot(pageB, 's1-4_results_view.png');
   } else errors.push(`Results screen closed before the test could check it (Beta phase ${(await round(pageB)).phase})`);
   await pageA.bringToFront();
   await waitFor(async () => (await pageA.evaluate(() => window.__cn.results().length)) >= 2, 'results (seen by Alpha)', 30_000);
@@ -242,6 +247,7 @@ try {
     round: { results: 'Beta walked into red: frozen, thawed, still in the race', watcher_clips: { green: greenClip, red: redClip }, beta_spotted_during: sigAtSpot },
     assets: { watcher_height_m: assetA.watcherHeight, clips: assetA.watcherClips.length, quality: assetA.quality, problems: assetA.problems },
     screenshots: ['s1-3_start_view.png', 's1-3_after_walk.png', 's1-3_other_player_view.png', 's1-4_green_view.png', 's1-4_red_view.png', 's1-4_frozen_view.png', 's1-4_results_view.png'].map((f) => `tests/reports/screenshots/${f}`),
+    missed_screenshots: missedShots,
     renderer: 'headless Chromium, software WebGL (SwiftShader)',
     player_a_cpu_throttle: throttle,
     steps,
