@@ -1,0 +1,62 @@
+{
+  "date": "2026-12-18T13:08:20.644Z",
+  "rows": [
+    {
+      "long_frames": 14,
+      "longest_ms": 450,
+      "frames": 14,
+      "compiled_after_shown": 0,
+      "probe": {
+        "stage": "STAGE_01_RED_LIGHT",
+        "steps": [
+          "high@1x"
+        ],
+        "renderMs": 0,
+        "frameMs": 0,
+        "ms": 6320
+      },
+      "tier": "high",
+      "dpr": 1,
+      "stage": "01",
+      "shown_after_s": 8.4
+    },
+    {
+      "long_frames": 25,
+      "longest_ms": 117,
+      "frames": 58,
+      "compiled_after_shown": 0,
+      "probe": {
+        "stage": "STAGE_02_AGAWAN_BASE",
+        "steps": [
+          "high@1x"
+        ],
+        "renderMs": 0,
+        "frameMs": 0,
+        "ms": 2478
+      },
+      "tier": "high",
+      "dpr": 1,
+      "stage": "02",
+      "shown_after_s": 4.3
+    },
+    {
+      "long_frames": 40,
+      "longest_ms": 167,
+      "frames": 40,
+      "compiled_after_shown": 0,
+      "probe": {
+        "stage": "STAGE_03_CHRISTMAS_RUSH",
+        "steps": [
+          "high@1x"
+        ],
+        "renderMs": 0,
+        "frameMs": 0,
+        "ms": 3284
+      },
+      "tier": "high",
+      "dpr": 1,
+      "stage": "03",
+      "shown_after_s": 5.2
+    }
+  ]
+}

@@ -14,8 +14,9 @@ export const AGAWAN = {
   id: 'STAGE_02_AGAWAN_BASE',
 
   // ---- timing (seconds)
-  /** Match length (pack: 4:00). */
-  matchS: 240,
+  /** Match length (pack: 4:00; decision 098 made it 2:30; decision 099, owner 18 Dec 2026: "revert back the 3:00 game
+   *  in stage 2"). */
+  matchS: 180,
   /** Extra time when two or more teams share the top score: the first base capture by a tied team wins. */
   suddenDeathS: 30,
 
