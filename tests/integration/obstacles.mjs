@@ -43,7 +43,8 @@ async function walkCentre(bot, untilZ, maxS) {
   let seq = 1;
   const goLocal = Date.now() - bot.round.elapsed * 1000;
   const t0 = Date.now();
-  let minZ = Infinity;
+  let minZ = Infinity, xAtMin = 0, deepest = Infinity;
+  const r = MOVEMENT.capsuleRadius;
   while (Date.now() - t0 < maxS * 1000 && bot.round.phase === 'active') {
     const me = bot.self;
     const t = (Date.now() - goLocal) / 1000;
@@ -52,11 +53,16 @@ async function walkCentre(bot, untilZ, maxS) {
     const mz = go ? -1 : 0;
     const len = Math.hypot(mx, mz) || 1;
     bot.send({ t: 'input', seq: seq++, mx: mx / len, mz: mz / len, yaw: 0 });
-    minZ = Math.min(minZ, me.z);
+    if (me.z < minZ) { minZ = me.z; xAtMin = me.x; }
+    // how deep the capsule ever got into any barricade (0 = touching, positive = inside), from every snapshot
+    for (const b of obs.barricades) {
+      const d = Math.hypot(me.x - Math.max(b.minX, Math.min(me.x, b.maxX)), me.z - Math.max(b.minZ, Math.min(me.z, b.maxZ)));
+      deepest = Math.min(deepest, d - r);
+    }
     if (me.z < untilZ || me.status !== 'active') break;
     await sleep(33);
   }
-  return { z: bot.self.z, x: bot.self.x, minZ, status: bot.self.status };
+  return { z: bot.self.z, x: bot.self.x, minZ, xAtMin, penetration: deepest === Infinity ? 0 : +Math.max(0, -deepest).toFixed(3), status: bot.self.status };
 }
 
 try {
@@ -77,8 +83,18 @@ try {
   const r1 = await walkCentre(bot, closedRow.minZ - 3, 45);
   report.with_obstacles = { ...r1, closed_row_face_z: +closedRow.maxZ.toFixed(2), expected_stop_z: +stopAt.toFixed(2) };
   if (r1.status !== 'active') errors.push(`Walker was ${r1.status} with obstacles (walks only on green)`);
-  if (!(r1.minZ >= stopAt - 0.05)) errors.push(`Walker passed the closed barricade row: min z ${r1.minZ.toFixed(2)}, face at ${stopAt.toFixed(2)}`);
-  if (!(Math.abs(r1.z - stopAt) < 1.0)) errors.push(`Walker did not reach the barricade face: z ${r1.z.toFixed(2)} vs ${stopAt.toFixed(2)}`);
+  // The row is staggered (decision 057): the walker's lane is 1 m from the end of the piece in front of it, and the
+  // next piece's face is 0.37 m further back. On a slow runner the snapshots the walker steers by arrive late, so its
+  // sideways correction can swing it past that end, where it may legitimately walk on into the recess and stop at the
+  // next piece. What the server must guarantee is that the capsule never enters any barricade and never gets
+  // through the row, wherever along the row it arrives.
+  const row = obs.barricades.filter((b) => b.row === closedRow.row);
+  const rowBack = Math.min(...row.map((b) => b.minZ));
+  if (r1.penetration > 0.05) errors.push(`Walker entered a barricade by ${r1.penetration} m (min z ${r1.minZ.toFixed(2)} at x ${r1.xAtMin.toFixed(2)})`);
+  if (!(r1.minZ > rowBack)) errors.push(`Walker passed the closed barricade row: min z ${r1.minZ.toFixed(2)}, row back at ${rowBack.toFixed(2)}`);
+  // it stopped against the row: within reach of the face of a piece of this row
+  const faceHere = Math.max(...row.filter((b) => r1.x > b.minX - MOVEMENT.capsuleRadius && r1.x < b.maxX + MOVEMENT.capsuleRadius).map((b) => b.maxZ + MOVEMENT.capsuleRadius), -Infinity);
+  if (!(Math.abs(r1.z - stopAt) < 1.0 || Math.abs(r1.z - faceHere) < 0.2)) errors.push(`Walker did not reach the barricade face: z ${r1.z.toFixed(2)} vs ${stopAt.toFixed(2)}`);
   // The gate the server simulates is frozen through every red segment (pure function of green time).
   for (const s of schedule.filter((x) => x.signal === 'red')) {
     if (Math.abs(gateRect(obs, greenTime(schedule, s.start + 1e-3)).minX - gateRect(obs, greenTime(schedule, s.end - 1e-3)).minX) > 1e-9) errors.push('Gate moves during red');
